@@ -41,6 +41,7 @@
 - **Notification edge pulses:** Fleet arrivals, storage alerts, and trade-route warnings pulse a 1-native-pixel red border four times inside the game viewport with message sound (without blocking play).
 - **Research selection and disc motion:** Marks the selected invention with two blinking pixels and slides project discs smoothly in and out; completed inventions rest with closed drawers and inspecting them leaves active work undisturbed.
 - **Prompts, hover, and alert ordering:** **Select Destination** and **Add Trade Route** prompts blink even while paused; Advisor, Space Local, and Alien Talk choices highlight crimson across wrapped lines on hover; leaving an unpaid university offer returns to advisor selection with the quoted fee retained; satellite-loss launches play before their warning alert.
+- **Automatic clock pacing and focus pause:** Live campaign screens advance strategic time automatically at Open Reunion's `60 Hz` presentation clock (`101` ticks/hour, ~`1.68` s/hour vs ~`1.44` s/hour at `70` Hz DOS) while keeping `95`/`100` hold acceleration single-stepped (`10` and `60` hours/second). Unlike original DOS, time also pauses automatically whenever the desktop window loses focus or the `F12` Settings overlay is open; non-blocking group renaming on Group Composition keeps time running.
 - **Hold-to-repeat ship counts:** Holding left click (add) or right click (remove) on editable counts in Group Composition ramps adjustment speed while still enforcing stock and capacity limits:
 
   | Time held | Adjustments per second |

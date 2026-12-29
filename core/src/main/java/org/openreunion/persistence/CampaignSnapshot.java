@@ -211,12 +211,11 @@ public record CampaignSnapshot(
         if (capturedRevision < 0L || opportunityCounter < 0 || opportunityCounter > 65535 || elapsedHours < 0) {
             throw new IllegalArgumentException("Campaign counters out of range");
         }
+        SettledInteraction interaction = strategic.economy().interaction();
         var expectedContext = switch (activeScreen) {
             case "COMMAND_ROOM",
                     "COLONY_SURFACE",
                     "COLONY_INFO",
-                    "PERSONNEL",
-                    "SPACE_LOCAL",
                     "RESEARCH",
                     "INFO_BUY",
                     "STAR_MAP",
@@ -227,13 +226,20 @@ public record CampaignSnapshot(
                     "MESSAGES_LOG",
                     "MAIN_COMPUTER",
                     "TRADE_ROUTE_INSPECTOR" -> OpportunityGate.Context.RUNNING;
+            case "PERSONNEL" ->
+                interaction instanceof SettledInteraction.Advisor
+                        ? OpportunityGate.Context.DISK
+                        : OpportunityGate.Context.RUNNING;
+            case "SPACE_LOCAL" ->
+                interaction instanceof SettledInteraction.SpaceLocal
+                        ? OpportunityGate.Context.DISK
+                        : OpportunityGate.Context.RUNNING;
             case "CAMPAIGN_DISK", "ALIEN_TALK" -> OpportunityGate.Context.DISK;
             default -> throw new IllegalArgumentException("Unsupported saved screen: " + activeScreen);
         };
         if (admittedContext != expectedContext) {
             throw new IllegalArgumentException("Saved clock context does not match the screen");
         }
-        SettledInteraction interaction = strategic.economy().interaction();
         if ("ALIEN_TALK".equals(activeScreen) && !(interaction instanceof SettledInteraction.AlienTalk)) {
             throw new IllegalArgumentException("ALIEN_TALK screen requires an AlienTalk interaction");
         }
@@ -249,6 +255,11 @@ public record CampaignSnapshot(
         if (continuation == ContinuationKind.HOUR_READY
                 && !OpportunityGate.isDue(opportunityCounter, admittedPhase, admittedContext)) {
             throw new IllegalArgumentException("Hour-ready continuation requires an admitted due opportunity");
+        }
+        if (continuation == ContinuationKind.HOUR_READY
+                && admittedContext == OpportunityGate.Context.DISK
+                && !"CAMPAIGN_DISK".equals(activeScreen)) {
+            throw new IllegalArgumentException("Hour-ready continuation is not permitted on a paused dialogue screen");
         }
         if (credits < Integer.MIN_VALUE || credits > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Treasury balance exceeds the signed Credit range");

@@ -355,7 +355,7 @@ class SaveAndRecoveryTest {
         CampaignSnapshot personnelSnapshot =
                 storage.snapshotOf(new SaveSlot.ManualSlot(1)).orElseThrow();
         assertThat(personnelSnapshot.activeScreen()).isEqualTo("PERSONNEL");
-        assertThat(personnelSnapshot.admittedContext()).isEqualTo(OpportunityGate.Context.RUNNING);
+        assertThat(personnelSnapshot.admittedContext()).isEqualTo(OpportunityGate.Context.DISK);
         assertThat(personnelSnapshot.strategic().economy().interaction())
                 .isInstanceOf(SettledInteraction.Advisor.class);
 

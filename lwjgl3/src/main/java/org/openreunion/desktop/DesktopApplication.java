@@ -533,6 +533,9 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             f12ToggledThisFrame = toggleSettingsOverlay(projection);
         }
         int ticks = exitedIntroThisFrame ? 0 : presentationClock.consumeFrameTicks(deltaSeconds);
+        boolean canAutoTickClock = !chooserBlocking && (smokeCursorActive || liveWindowFocused);
+        boolean passiveEligibleBeforeInput = canAutoTickClock && !settingsOverlay.isOpen();
+        boolean lastTickClockStepped = false;
         for (int t = 0; t < ticks; t++) {
             uiState.advanceFrameTimers();
             SessionProjection timerProj = campaign.syncUiWithProjection(this, projection);
@@ -548,12 +551,14 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             KeyboardFocusController.stepOrbitingFocusFollow(
                     this, timerProj, uiState, inputRouter, followMouseButtonHeld);
             campaign.completePendingTransitions(textCatalogue, this::dispatchFromUi);
+            boolean clockSteppedThisTick = false;
             if (pollSystemPointer && !overlayOpen) {
                 if (inputPointerActive) {
+                    boolean[] pointerStepped = {false};
                     runInputWithMediaRecovery(() -> {
                         SessionProjection tickProjection = session.gateway().readProjection();
                         campaign.syncUiWithProjection(this, tickProjection);
-                        inputRouter.stepContinuousPointerHold(
+                        pointerStepped[0] = inputRouter.stepContinuousPointerHold(
                                 this,
                                 tickProjection,
                                 uiState,
@@ -563,13 +568,23 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                                 logicalW,
                                 logicalH);
                     });
+                    clockSteppedThisTick = pointerStepped[0];
                 }
-                if (hContinuedHold) {
-                    runInputWithMediaRecovery(this::stepHeldClockKey);
+                if (hContinuedHold && !clockSteppedThisTick) {
+                    boolean[] keyStepped = {false};
+                    runInputWithMediaRecovery(() -> keyStepped[0] = stepHeldClockKey());
+                    clockSteppedThisTick = keyStepped[0];
                 }
                 if (backspaceContinuedHold) {
                     runInputWithMediaRecovery(this::stepHeldBackspaceKey);
                 }
+            }
+            lastTickClockStepped = clockSteppedThisTick;
+            // Defer the final tick's passive clock step until after discrete pointer/keyboard input so an initial
+            // H press or clock click never shares the same frame with a passive step (avoiding double-steps or 2-hour
+            // jumps on press frames).
+            if (t < ticks - 1 && !clockSteppedThisTick && canAutoTickClock && !settingsOverlay.isOpen()) {
+                runInputWithMediaRecovery(() -> stepPassiveCampaignClock(timerProj));
             }
             projection = session.gateway().readProjection();
             if (projection.activeScreen() == NavigationScreen.EXITED) {
@@ -577,6 +592,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             }
         }
 
+        boolean discreteClockStepped = false;
         if (pollSystemPointer) {
             if (settingsOverlay.isOpen()) {
                 if (!exitedIntroThisFrame) {
@@ -587,18 +603,34 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 }
             } else {
                 if (inputPointerActive) {
-                    runInputWithMediaRecovery(() -> processPointerFrame(
+                    boolean[] pointerClock = {false};
+                    runInputWithMediaRecovery(() -> pointerClock[0] = processPointerFrame(
                             frameButtonMask, frameShiftHeld, frameCursor[0], frameCursor[1], logicalW, logicalH));
+                    discreteClockStepped |= pointerClock[0];
                     projection = session.gateway().readProjection();
                 } else {
                     processPointerOutsideWindow(frameButtonMask, projection);
                 }
                 if (inputKeyboardActive && !exitedIntroThisFrame && !f12ToggledThisFrame) {
                     SessionProjection keyboardProjection = projection;
-                    runInputWithMediaRecovery(() -> pollKeyboardDiscreteActions(frameShiftHeld, keyboardProjection));
+                    boolean[] keyClock = {false};
+                    runInputWithMediaRecovery(
+                            () -> keyClock[0] = pollKeyboardDiscreteActions(frameShiftHeld, keyboardProjection));
+                    discreteClockStepped |= keyClock[0];
                     projection = session.gateway().readProjection();
                 }
             }
+        }
+
+        if (ticks > 0
+                && !lastTickClockStepped
+                && !discreteClockStepped
+                && passiveEligibleBeforeInput
+                && !settingsOverlay.isOpen()
+                && projection.activeScreen() != NavigationScreen.EXITED) {
+            SessionProjection finalTickProj = campaign.syncUiWithProjection(this, projection);
+            runInputWithMediaRecovery(() -> stepPassiveCampaignClock(finalTickProj));
+            projection = session.gateway().readProjection();
         }
 
         projection = campaign.syncUiWithProjection(this, projection);
@@ -734,24 +766,24 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         }
     }
 
-    void processKeyDown(int keyCode, boolean shiftHeld) {
+    boolean processKeyDown(int keyCode, boolean shiftHeld) {
         SessionProjection projection = session.gateway().readProjection();
         if (keyCode == Input.Keys.F12) {
             toggleSettingsOverlay(projection);
-            return;
+            return false;
         }
         if (settingsOverlay.isOpen()) {
             settingsOverlay.handleKeyDown(mapToSettingsKey(keyCode));
             if (!settingsOverlay.isOpen()) {
                 onSettingsOverlayStateTransition(false);
             }
-            return;
+            return false;
         }
         if (intro.isActive()) {
             if (keyCode == Input.Keys.ESCAPE) {
                 intro.onEscapePressed();
             }
-            return;
+            return false;
         }
         campaign.syncUiWithProjection(this, projection);
         if (keyCode == Input.Keys.H
@@ -762,8 +794,10 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         } else if (keyCode == Input.Keys.BACKSPACE) {
             uiState.resetBackspaceHold();
         }
-        runInputWithMediaRecovery(() ->
+        boolean[] clockStepped = {false};
+        runInputWithMediaRecovery(() -> clockStepped[0] =
                 KeyboardFocusController.handleKeyDown(this, projection, uiState, inputRouter, keyCode, shiftHeld));
+        return clockStepped[0];
     }
 
     void processKeyHeldForTesting(int keyCode) {
@@ -907,10 +941,18 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
 
     @Override
     public CommandOutcome dispatchFromUi(GameCommand command) {
+        SessionProjection before = command instanceof GameCommand.AdvanceOpportunity
+                ? session.gateway().readProjection()
+                : null;
+        long beforeVisual = before != null ? session.visualRevisionFor(before) : -1L;
         CommandOutcome outcome =
                 session.gateway().submit(CommandEnvelope.of(session.sessionId(), CommandSource.POINTER, command));
         applyCommandPostEffects(command, outcome);
-        recordOutcome(outcome);
+        boolean skipSync = before != null
+                && outcome.status() == CommandStatus.APPLIED
+                && outcome.projection() != null
+                && session.visualRevisionFor(outcome.projection()) == beforeVisual;
+        recordOutcome(outcome, skipSync);
         return outcome;
     }
 
@@ -1059,9 +1101,10 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 });
     }
 
-    private void processPointerFrame(
+    private boolean processPointerFrame(
             int buttonMask, boolean shiftHeld, double logicalX, double logicalY, int viewportW, int viewportH) {
-        processPointerObservationInternal(buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH, false);
+        return processPointerObservationInternal(
+                buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH, false);
     }
 
     private void processPointerOutsideWindow(int buttonMask, SessionProjection projection) {
@@ -1098,7 +1141,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         }
     }
 
-    private void processPointerObservationInternal(
+    private boolean processPointerObservationInternal(
             int buttonMask,
             boolean shiftHeld,
             double logicalX,
@@ -1111,23 +1154,23 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             if (!settingsOverlay.isOpen()) {
                 onSettingsOverlayStateTransition(false);
             }
-            return;
+            return false;
         }
         if (intro.isActive()) {
             int fbw = lastBackBufferWidthFor(viewportW);
             int fbh = lastBackBufferHeightFor(viewportH);
             intro.observePointer(buttonMask, true, logicalX, logicalY, viewportW, viewportH, fbw, fbh);
-            return;
+            return false;
         }
         SessionProjection projection = session.gateway().readProjection();
         campaign.syncUiWithProjection(this, projection);
         NavigationScreen screen = projection.activeScreen();
         if (screen == NavigationScreen.EXITED) {
-            return;
+            return false;
         }
         if (DesktopBootstrapCoordinator.isNonOriginalView(screen)) {
             if (!bootstrap.admitPointer(buttonMask)) {
-                return;
+                return false;
             }
             if (screen == NavigationScreen.MEDIA_BOOTSTRAP) {
                 bootstrap.handleMediaBootstrapClick(
@@ -1136,15 +1179,17 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 bootstrap.handleNewGameSetupClick(
                         projection, logicalX, logicalY, viewportW, viewportH, this::recordOutcome);
             }
-            return;
+            return false;
         }
         if (stepRateBasedHolds) {
             runInputWithMediaRecovery(() -> inputRouter.processPointer(
                     this, projection, uiState, buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH));
-        } else {
-            runInputWithMediaRecovery(() -> inputRouter.processPointerFrame(
-                    this, projection, uiState, buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH));
+            return false;
         }
+        boolean[] clockStepped = {false};
+        runInputWithMediaRecovery(() -> clockStepped[0] = inputRouter.processPointerFrame(
+                this, projection, uiState, buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH));
+        return clockStepped[0];
     }
 
     private void applyLiveLanguageSelection(String localeCode) {
@@ -1261,12 +1306,18 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
     }
 
     private void recordOutcome(CommandOutcome outcome) {
+        recordOutcome(outcome, false);
+    }
+
+    private void recordOutcome(CommandOutcome outcome, boolean skipSync) {
         if (outcome.status() == CommandStatus.REJECTED || outcome.status() == CommandStatus.SESSION_FAULTED) {
             bootstrap.setStatusBanner(DesktopInputSupport.formatOutcomeDetail(outcome, textCatalogue));
         } else {
             bootstrap.clearStatusBanner();
         }
-        campaign.syncUiWithProjection(this, session.gateway().readProjection());
+        if (!skipSync) {
+            campaign.syncUiWithProjection(this, session.gateway().readProjection());
+        }
     }
 
     private void runInputWithMediaRecovery(Runnable action) {
@@ -1417,9 +1468,9 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 && (Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT));
     }
 
-    private void pollKeyboardDiscreteActions(boolean shift, SessionProjection projection) {
+    private boolean pollKeyboardDiscreteActions(boolean shift, SessionProjection projection) {
         if (Gdx.input == null) {
-            return;
+            return false;
         }
         NavigationScreen screen = projection.activeScreen();
         if (screen == NavigationScreen.ALIEN_SCENE
@@ -1427,20 +1478,21 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 || (screen == NavigationScreen.COMMAND_ROOM
                         && uiState.commandRoomHologram().isActive())) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.ANY_KEY)) {
-                processKeyDown(Input.Keys.SPACE, shift);
-                return;
+                return processKeyDown(Input.Keys.SPACE, shift);
             }
         }
+        boolean clockStepped = false;
         for (int key : POLLED_KEYS) {
             if (Gdx.input.isKeyJustPressed(key)) {
-                processKeyDown(key, shift);
+                clockStepped |= processKeyDown(key, shift);
             }
         }
+        return clockStepped;
     }
 
-    private void stepHeldClockKey() {
+    private boolean stepHeldClockKey() {
         if (uiState.isClockHoldKeyBlockedUntilRelease() || !uiState.isClockHoldKeyArmed()) {
-            return;
+            return false;
         }
         SessionProjection projection = session.gateway().readProjection();
         campaign.syncUiWithProjection(this, projection);
@@ -1450,8 +1502,15 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 && !(projection.activeScreen() == NavigationScreen.PERSONNEL && uiState.isHireAcceptancePending())) {
             if (!inputRouter.stepLiveClockFromKeyboard(this, projection, uiState)) {
                 uiState.disarmClockHoldKey();
+                return false;
             }
+            return true;
         }
+        return false;
+    }
+
+    private void stepPassiveCampaignClock(SessionProjection projection) {
+        inputRouter.stepPassiveClock(this, projection, uiState);
     }
 
     private void stepHeldBackspaceKey() {

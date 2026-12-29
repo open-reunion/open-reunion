@@ -273,6 +273,9 @@ class ProfileBehaviouralMatrixTest {
         assertApplied(sessionNoUni, new GameCommand.ConfirmCourseQuote());
         assertRejected(
                 sessionNoUni, new GameCommand.RequestCourseQuote(StaffRole.BUILDER, 0), RejectionReason.WRONG_PHASE);
+        // Active Advisor dialogue pauses QuickSave (Context.DISK); returning to Command Room re-enables it.
+        assertRejected(sessionNoUni, new GameCommand.QuickSave(), RejectionReason.WRONG_PHASE);
+        assertApplied(sessionNoUni, new GameCommand.ReturnToCommandRoom());
         assertApplied(sessionNoUni, new GameCommand.QuickSave());
         assertThat(autoStorage.has(new SaveSlot.RollingSlot())).isTrue();
         assertThat(KeyboardCommandTranslator.translate(

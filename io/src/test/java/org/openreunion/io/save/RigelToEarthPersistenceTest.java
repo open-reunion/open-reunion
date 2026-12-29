@@ -1717,7 +1717,11 @@ class RigelToEarthPersistenceTest {
                 0,
                 ContinuationKind.AWAITING_INPUT,
                 Phase.WAITING,
-                "ALIEN_TALK".equals(activeScreen) ? Context.DISK : Context.RUNNING,
+                ("ALIEN_TALK".equals(activeScreen)
+                                || interaction instanceof SettledInteraction.Advisor
+                                || interaction instanceof SettledInteraction.SpaceLocal)
+                        ? Context.DISK
+                        : Context.RUNNING,
                 activeScreen,
                 250_000L,
                 new OreAmounts(100, 100, 100, 100, 100, 100),

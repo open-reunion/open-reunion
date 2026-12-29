@@ -1236,7 +1236,7 @@ class AntaresAndLeaguePersistenceTest {
                 baseEco.starterTasks());
         CampaignSnapshot validLockedCampaign = replaceState(
                 base,
-                Context.RUNNING,
+                Context.DISK,
                 "SPACE_LOCAL",
                 new StrategicState(bothHostile, base.strategic().forces(), readyRecords, lockedEco));
         byte[] encodedValidLocked = NativeSaveCodec.encode(SaveKind.MANUAL, validLockedCampaign);
@@ -1273,7 +1273,7 @@ class AntaresAndLeaguePersistenceTest {
                 baseEco.starterTasks());
         CampaignSnapshot validBartenderCampaign = replaceState(
                 base,
-                Context.RUNNING,
+                Context.DISK,
                 "SPACE_LOCAL",
                 new StrategicState(bothHostile, base.strategic().forces(), readyRecords, bartenderEco));
         byte[] bartenderBytes = NativeSaveCodec.encode(SaveKind.MANUAL, validBartenderCampaign);
@@ -1349,7 +1349,7 @@ class AntaresAndLeaguePersistenceTest {
                 baseEco.starterTasks());
         CampaignSnapshot validOpenCampaign = replaceState(
                 base,
-                Context.RUNNING,
+                Context.DISK,
                 "SPACE_LOCAL",
                 new StrategicState(bothHostile, base.strategic().forces(), readyRecords, openEco));
         byte[] encodedOpen = NativeSaveCodec.encode(SaveKind.MANUAL, validOpenCampaign);
@@ -1377,7 +1377,7 @@ class AntaresAndLeaguePersistenceTest {
                     SaveKind.MANUAL,
                     replaceState(
                             base,
-                            Context.RUNNING,
+                            Context.DISK,
                             "SPACE_LOCAL",
                             new StrategicState(
                                     nonHostileLeague, base.strategic().forces(), readyRecords, openEco)));
@@ -1417,7 +1417,7 @@ class AntaresAndLeaguePersistenceTest {
                 SaveKind.MANUAL,
                 replaceState(
                         base,
-                        Context.RUNNING,
+                        Context.DISK,
                         "SPACE_LOCAL",
                         new StrategicState(bothHostile, base.strategic().forces(), readyRecords, menu2Eco)));
         byte[] badMenu2WithFlag5 = rechecksum(

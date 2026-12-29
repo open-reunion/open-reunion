@@ -16,4 +16,8 @@ Initial `1.0` public release baseline of Open Reunion:
 - Eight optional campaign Improvements, live ProTracker MOD / AdLib OPL2 FM switching, optional Music DSP enhancement, 14 GPU scaling filters, `F12` Settings overlay with live `en` / `en-classic` switching, native UTF-8 JSON saves, external `preferences.json` (`schemaVersion: 1`), Linux desktop integration, and headless JSON Lines runner (see [docs/features.md](docs/features.md)).
 - Linux x86-64, Windows x86-64, and macOS ARM64 release packaging (see [docs/roadmap.md](docs/roadmap.md) for post-1.0 plans).
 
+### Fixed
+
+- Automatic campaign time progression now runs on focused live `60 Hz` screens (`101` ticks/hour) with clock/`H` holds accelerating the same single opportunity step, pauses cleanly on unfocused windows, `F12` Settings, Destination Picker, Advisor Dialogue, Space Local Patron Dialogue, and blocking overlays/editors, preserves idle GL frame caching via `visualRevision`, and tightens native save `admittedContext` / `QuickSave` validation for paused Advisor and Space Local dialogues.
+
 [Unreleased]: https://github.com/open-reunion/open-reunion/commits/main

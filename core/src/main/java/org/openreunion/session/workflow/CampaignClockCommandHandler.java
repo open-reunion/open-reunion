@@ -21,18 +21,7 @@ final class CampaignClockCommandHandler {
         NavigationScreen screen = state.activeScreen();
         if (campaign == null
                 || !SessionCommandSupport.isCampaignScreen(screen)
-                || screen == NavigationScreen.CAMPAIGN_DISK
-                || screen == NavigationScreen.COLONISATION
-                || screen == NavigationScreen.ALIEN_TALK
-                || screen == NavigationScreen.ALIEN_SCENE
-                || screen == NavigationScreen.DESTINATION_PICKER
-                || screen == NavigationScreen.NEW_FLEET_GROUP
-                || screen == NavigationScreen.DEFEAT_ENDING
-                || screen == NavigationScreen.VICTORY_ENDING
-                || SessionCommandSupport.isCombatScreen(screen)
-                || campaign.hasLockedLocalReply()
-                || campaign.hasUnrepliedLocalDialogue()
-                || campaign.hasActiveAlienTalk()
+                || isClockPausedOnDiskContext(screen, campaign)
                 || campaign.hasOpenManufacturingEditor()) {
             if (campaign != null && campaign.isTerminal()) {
                 return SessionCommandSupport.terminalRejection(campaign);
@@ -73,17 +62,7 @@ final class CampaignClockCommandHandler {
             return new CommandDispatchResult.Rejected(
                     RejectionReason.WRONG_PHASE, "Cannot advance time while a blocking notice awaits acknowledgement");
         }
-        boolean pausedClock = screen == NavigationScreen.CAMPAIGN_DISK
-                || screen == NavigationScreen.COLONISATION
-                || screen == NavigationScreen.ALIEN_TALK
-                || screen == NavigationScreen.ALIEN_SCENE
-                || screen == NavigationScreen.NEW_FLEET_GROUP
-                || SessionCommandSupport.isCombatScreen(screen)
-                || campaign.hasLockedLocalReply()
-                || campaign.hasUnrepliedLocalDialogue()
-                || campaign.hasActiveAlienTalk()
-                || campaign.hasOpenManufacturingEditor();
-        Context context = pausedClock ? Context.DISK : Context.RUNNING;
+        Context context = resolveClockContext(screen, campaign);
         boolean hadOwedHour = campaign.owedHourPending();
         int elapsed;
         try {
@@ -118,6 +97,36 @@ final class CampaignClockCommandHandler {
         return new CommandDispatchResult.Applied(
                 elapsed > 0 ? "Advanced campaign by 1 hour" : "Opportunity evaluated (0 hours elapsed)",
                 PersistenceCommandHandler.combineChangedIdentities(deferred, navigated));
+    }
+
+    private static Context resolveClockContext(NavigationScreen screen, CampaignState campaign) {
+        if (screen == NavigationScreen.SPACE_COMBAT) {
+            return Context.SPACE_BATTLE;
+        }
+        if (campaign.hasOpenManufacturingEditor()) {
+            return Context.PRODUCTION_EDITOR;
+        }
+        if (isClockPausedOnDiskContext(screen, campaign)) {
+            return Context.DISK;
+        }
+        return Context.RUNNING;
+    }
+
+    static boolean isClockPausedOnDiskContext(NavigationScreen screen, CampaignState campaign) {
+        return screen == NavigationScreen.ENTRY_DISK
+                || screen == NavigationScreen.CAMPAIGN_DISK
+                || screen == NavigationScreen.COLONISATION
+                || screen == NavigationScreen.DESTINATION_PICKER
+                || screen == NavigationScreen.NEW_FLEET_GROUP
+                || screen == NavigationScreen.ALIEN_TALK
+                || screen == NavigationScreen.ALIEN_SCENE
+                || screen == NavigationScreen.DEFEAT_ENDING
+                || screen == NavigationScreen.VICTORY_ENDING
+                || SessionCommandSupport.isCombatScreen(screen)
+                || (screen == NavigationScreen.PERSONNEL && campaign.hasActiveAdvisorDialogue())
+                || (screen == NavigationScreen.SPACE_LOCAL
+                        && (campaign.hasLockedLocalReply() || campaign.hasUnrepliedLocalDialogue()))
+                || campaign.hasActiveAlienTalk();
     }
 
     static CommandDispatchResult handleAcknowledgeNotice(

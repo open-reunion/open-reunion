@@ -43,7 +43,7 @@ final class DesktopCampaignCoordinator {
 
     record PresentedFrameKey(
             SessionId sessionId,
-            long revision,
+            long visualRevision,
             String locale,
             DesktopUiState.VisualSnapshot uiVisualSnapshot,
             List<SurveyScreenHotspots.StarMapBodyPlacement> starMapPlacements,
@@ -336,7 +336,7 @@ final class DesktopCampaignCoordinator {
             if (ticks == 0
                     && lastPresentedFrameKey != null
                     && lastPresentedFrameKey.sessionId().equals(projection.sessionId())
-                    && lastPresentedFrameKey.revision() == projection.revision()
+                    && lastPresentedFrameKey.visualRevision() == session.visualRevisionFor(projection)
                     && !lastPresentedFrameKey.summaries().isEmpty()) {
                 summaries = lastPresentedFrameKey.summaries();
             } else {
@@ -510,7 +510,7 @@ final class DesktopCampaignCoordinator {
         }
         return new PresentedFrameKey(
                 projection.sessionId(),
-                projection.revision(),
+                session.visualRevisionFor(projection),
                 locale,
                 uiState.visualSnapshot(DesktopModalRenderer.hasBlockingModal(uiState, projection)),
                 starMapPlacements,

@@ -123,10 +123,9 @@ final class PersistenceCommandHandler {
         NavigationScreen suspended =
                 state.activeScreen() == NavigationScreen.CAMPAIGN_DISK ? state.suspendedInteractionScreen() : null;
         NavigationScreen snapshotScreen = suspended != null ? suspended : state.activeScreen();
-        Context snapshotContext = ((state.activeScreen() == NavigationScreen.CAMPAIGN_DISK && suspended == null)
-                        || snapshotScreen == NavigationScreen.ALIEN_TALK)
+        Context snapshotContext = (state.activeScreen() == NavigationScreen.CAMPAIGN_DISK && suspended == null)
                 ? Context.DISK
-                : Context.RUNNING;
+                : campaign.savedClockContext(snapshotScreen);
         CampaignSnapshot snapshot = campaign.toSnapshot(
                 currentRevision,
                 catalogue,
@@ -269,6 +268,8 @@ final class PersistenceCommandHandler {
         }
         if (campaign.hasPendingNotice()
                 || campaign.owedHourPending()
+                || campaign.hasActiveAdvisorDialogue()
+                || campaign.hasUnrepliedLocalDialogue()
                 || campaign.hasLockedLocalReply()
                 || campaign.hasLockedAlienReply()
                 || campaign.hasOpenManufacturingEditor()
@@ -326,10 +327,9 @@ final class PersistenceCommandHandler {
         NavigationScreen suspended =
                 screen == NavigationScreen.CAMPAIGN_DISK ? state.suspendedInteractionScreen() : null;
         NavigationScreen snapshotScreen = suspended != null ? suspended : screen;
-        Context snapshotContext = ((screen == NavigationScreen.CAMPAIGN_DISK && suspended == null)
-                        || snapshotScreen == NavigationScreen.ALIEN_TALK)
+        Context snapshotContext = (screen == NavigationScreen.CAMPAIGN_DISK && suspended == null)
                 ? Context.DISK
-                : Context.RUNNING;
+                : campaign.savedClockContext(snapshotScreen);
         CampaignSnapshot snapshot = campaign.toSnapshot(
                 settledRevision,
                 catalogue,

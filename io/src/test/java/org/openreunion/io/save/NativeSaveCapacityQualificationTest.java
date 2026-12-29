@@ -512,7 +512,7 @@ class NativeSaveCapacityQualificationTest {
                 base.opportunityCounter(),
                 base.continuation(),
                 base.admittedPhase(),
-                base.admittedContext(),
+                Context.DISK,
                 "SPACE_LOCAL",
                 base.credits(),
                 base.homeOres(),

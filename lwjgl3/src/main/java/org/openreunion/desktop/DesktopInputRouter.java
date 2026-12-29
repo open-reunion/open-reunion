@@ -68,9 +68,10 @@ final class DesktopInputRouter {
 
     /**
      * Processes one render-frame pointer observation without stepping rate-based holds (which step on the {@code 60 Hz}
-     * {@link PresentationClock} tick cadence).
+     * {@link PresentationClock} tick cadence), returning {@code true} when a discrete clock press stepped or boosted
+     * the campaign clock.
      */
-    void processPointerFrame(
+    boolean processPointerFrame(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -80,12 +81,15 @@ final class DesktopInputRouter {
             double logicalY,
             int viewportW,
             int viewportH) {
-        processPointerInternal(
+        return processPointerInternal(
                 host, projection, ui, buttonMask, shiftHeld, logicalX, logicalY, viewportW, viewportH, false);
     }
 
-    /** Steps active rate-based pointer holds once per {@code 60 Hz} {@link PresentationClock} tick. */
-    void stepContinuousPointerHold(
+    /**
+     * Steps active rate-based pointer holds once per {@code 60 Hz} {@link PresentationClock} tick, returning
+     * {@code true} when this tick already advanced the campaign clock.
+     */
+    boolean stepContinuousPointerHold(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -95,7 +99,7 @@ final class DesktopInputRouter {
             int viewportW,
             int viewportH) {
         if (!isRateBasedHold(ui.activeHold())) {
-            return;
+            return false;
         }
         NavigationScreen screen = projection.activeScreen();
         int activeButtons = buttonMask & PointerButtons.ACTIVE_BUTTONS_MASK;
@@ -113,14 +117,14 @@ final class DesktopInputRouter {
                         && (ui.heroConfirmationSplash() != null || ui.isCommandRoomDoorAnimating()))
                 || (screen == NavigationScreen.PERSONNEL && ui.isHireAcceptancePending())) {
             ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
-            return;
+            return false;
         }
         var sceneOpt = host.activeLogicalViewportFor(viewportW, viewportH).viewportToScene(logicalX, logicalY);
         if (sceneOpt.isEmpty()) {
             ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
-            return;
+            return false;
         }
-        updateRateBasedHold(
+        return updateRateBasedHold(
                 host,
                 projection,
                 ui,
@@ -143,7 +147,7 @@ final class DesktopInputRouter {
         entryPointerAdapter.observe(buttonMask, Double.NaN, Double.NaN, OriginalCanvasPresenter.logicalViewport(1, 1));
     }
 
-    private void processPointerInternal(
+    private boolean processPointerInternal(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -155,7 +159,7 @@ final class DesktopInputRouter {
             int viewportH,
             boolean stepRateBasedHolds) {
         if (viewportW <= 0 || viewportH <= 0) {
-            return;
+            return false;
         }
         SceneViewport viewport = host.activeLogicalViewportFor(viewportW, viewportH);
         var sceneOpt = viewport.viewportToScene(logicalX, logicalY);
@@ -170,7 +174,7 @@ final class DesktopInputRouter {
             resetOffSceneDragHolds(ui);
             scenePressGate.admit(buttonMask);
             entryPointerAdapter.observe(buttonMask, logicalX, logicalY, viewport);
-            return;
+            return false;
         }
 
         int sx = keepKeyboardFocus ? ui.pointerSceneX() : physX;
@@ -183,17 +187,17 @@ final class DesktopInputRouter {
             entryPointerAdapter
                     .observe(buttonMask, logicalX, logicalY, viewport)
                     .ifPresent(action -> dispatchEntryMenuAction(host, action));
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.HERO_SELECTION) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (!scenePressGate.admit(buttonMask)) {
-                return;
+                return false;
             }
             selectHeroAt(host, ui, sx, sy);
-            return;
+            return false;
         }
 
         // Inline editors and blocking modals lock out toolbar, clock, and underlying hotspots.
@@ -203,7 +207,7 @@ final class DesktopInputRouter {
             if ((buttonMask & PointerButtons.ACTIVE_BUTTONS_MASK) == 0) {
                 scenePressGate.admit(0);
             }
-            return;
+            return false;
         }
 
         if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
@@ -214,7 +218,7 @@ final class DesktopInputRouter {
                 dismissNonEditableModal(host, projection, ui);
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
@@ -224,7 +228,7 @@ final class DesktopInputRouter {
                 ui.clearHeroConfirmationSplash();
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.COMMAND_ROOM && ui.isCommandRoomDoorAnimating()) {
@@ -233,7 +237,7 @@ final class DesktopInputRouter {
             if ((buttonMask & PointerButtons.ACTIVE_BUTTONS_MASK) == 0) {
                 scenePressGate.admit(0);
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.PERSONNEL && ui.isHireAcceptancePending()) {
@@ -242,7 +246,7 @@ final class DesktopInputRouter {
             if ((buttonMask & PointerButtons.ACTIVE_BUTTONS_MASK) == 0) {
                 scenePressGate.admit(0);
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.COMMAND_ROOM && ui.commandRoomHologram().isActive()) {
@@ -252,7 +256,7 @@ final class DesktopInputRouter {
                 ui.commandRoomHologram().requestDismiss();
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.ALIEN_SCENE) {
@@ -262,7 +266,7 @@ final class DesktopInputRouter {
                 host.dispatchFromUi(new GameCommand.DismissAlienScene());
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.DEFEAT_ENDING) {
@@ -272,13 +276,13 @@ final class DesktopInputRouter {
                 ui.advanceDefeatEndingSlide();
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.VICTORY_ENDING) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
-            return;
+            return false;
         }
 
         if (screen == NavigationScreen.ALIEN_TALK && ui.isPrisonerIntroActive()) {
@@ -289,7 +293,7 @@ final class DesktopInputRouter {
                 host.audioController().stopRegularVoices();
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         if (ui.survey().isSatelliteAnimActive()) {
@@ -299,7 +303,7 @@ final class DesktopInputRouter {
                 ui.survey().dismissSatelliteLaunchOverlay();
                 disarmAll();
             }
-            return;
+            return false;
         }
 
         ToolbarSlots toolbarCmds =
@@ -324,24 +328,24 @@ final class DesktopInputRouter {
             updateDialogueHover(host, projection, ui, hoverResult, sx, sy);
             endActiveDragHold(host, projection, ui);
             scenePressGate.admit(0);
-            return;
+            return false;
         }
 
         if (ui.activeHold() != DesktopUiState.ActiveHold.NONE) {
             continueActiveHold(host, projection, ui, activeButtons, sx, sy, stepRateBasedHolds);
-            return;
+            return false;
         }
 
         if (!scenePressGate.admit(buttonMask)) {
-            return;
+            return false;
         }
 
-        dispatchResolvedClick(
+        return dispatchResolvedClick(
                 host, projection, ui, hoverResult, toolbarCmds, hotspots, activeButtons, shiftHeld, sx, sy);
     }
 
     /** Activates an arbitrary scene point programmatically (used by {@link KeyboardFocusController}). */
-    void activateSyntheticClick(
+    boolean activateSyntheticClick(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -350,67 +354,67 @@ final class DesktopInputRouter {
             int sx,
             int sy) {
         if (ui.inlineEditorKind() != DesktopUiState.InlineEditorKind.NONE) {
-            return;
+            return false;
         }
         if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
             dismissNonEditableModal(host, projection, ui);
             disarmAll();
-            return;
+            return false;
         }
         NavigationScreen screen = projection.activeScreen();
         if (screen == NavigationScreen.ENTRY_MENU) {
             EntryMenuHotspots.resolve(sx, sy).ifPresent(action -> dispatchEntryMenuAction(host, action));
-            return;
+            return false;
         }
         if (screen == NavigationScreen.HERO_SELECTION) {
             selectHeroAt(host, ui, sx, sy);
-            return;
+            return false;
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
             ui.clearHeroConfirmationSplash();
             disarmAll();
-            return;
+            return false;
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.isCommandRoomDoorAnimating()) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
-            return;
+            return false;
         }
         if (screen == NavigationScreen.PERSONNEL && ui.isHireAcceptancePending()) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
-            return;
+            return false;
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.commandRoomHologram().isActive()) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             ui.commandRoomHologram().requestDismiss();
             disarmAll();
-            return;
+            return false;
         }
         if (screen == NavigationScreen.ALIEN_SCENE) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             host.dispatchFromUi(new GameCommand.DismissAlienScene());
             disarmAll();
-            return;
+            return false;
         }
         if (screen == NavigationScreen.DEFEAT_ENDING) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             ui.advanceDefeatEndingSlide();
             disarmAll();
-            return;
+            return false;
         }
         if (screen == NavigationScreen.VICTORY_ENDING) {
             ui.setHoverCaption("");
             ui.setCursorId(0);
-            return;
+            return false;
         }
         if (ui.survey().isSatelliteAnimActive()) {
             ui.survey().dismissSatelliteLaunchOverlay();
             disarmAll();
-            return;
+            return false;
         }
 
         ToolbarSlots toolbarCmds =
@@ -425,7 +429,8 @@ final class DesktopInputRouter {
                 hasSecondPage,
                 isClockLiveScreen(projection, ui),
                 rects);
-        dispatchResolvedClick(host, projection, ui, hit, toolbarCmds, hotspots, buttonMask, shiftHeld, sx, sy);
+        boolean clockStepped =
+                dispatchResolvedClick(host, projection, ui, hit, toolbarCmds, hotspots, buttonMask, shiftHeld, sx, sy);
         if (ui.activeHold() == DesktopUiState.ActiveHold.ADVISOR_MENU_DRAG) {
             int row = PersonnelAndCommandRoomInput.advisorHoverRowAt(sx, sy, ui);
             ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
@@ -452,6 +457,7 @@ final class DesktopInputRouter {
         } else {
             ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
         }
+        return clockStepped;
     }
 
     /** Executes one toolbar command directly (also used by keyboard shortcuts). */
@@ -845,6 +851,25 @@ final class DesktopInputRouter {
         };
     }
 
+    /**
+     * Returns whether automatic {@code 60 Hz} strategic clock ticking may dispatch an opportunity right now, excluding
+     * paused screens, blocking modals, blocking inline text editors, and blocking desktop overlays.
+     */
+    static boolean canAutoAdvanceClock(SessionProjection projection, DesktopUiState ui) {
+        return isClockLiveScreen(projection, ui)
+                && !DesktopModalRenderer.hasBlockingModal(ui, projection)
+                && ui.inlineEditorKind() == DesktopUiState.InlineEditorKind.NONE
+                && !ui.isPrisonerIntroActive();
+    }
+
+    /** Advances the campaign clock by one passive {@code 60 Hz} opportunity step when allowed. */
+    void stepPassiveClock(DesktopScreenHost host, SessionProjection projection, DesktopUiState ui) {
+        if (!canAutoAdvanceClock(projection, ui)) {
+            return;
+        }
+        host.dispatchFromUi(new GameCommand.AdvanceOpportunity(Phase.WAITING));
+    }
+
     static boolean isClockLiveScreen(SessionProjection projection, DesktopUiState ui) {
         if (projection.activeScreen() == NavigationScreen.ENTRY_DISK
                 || projection.activeScreen() == NavigationScreen.CAMPAIGN_DISK
@@ -965,7 +990,7 @@ final class DesktopInputRouter {
         }
     }
 
-    private void dispatchResolvedClick(
+    private boolean dispatchResolvedClick(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -976,7 +1001,7 @@ final class DesktopInputRouter {
             boolean shiftHeld,
             int sx,
             int sy) {
-        switch (hit) {
+        return switch (hit) {
             case ScreenHotspotTable.HotspotResult.Toolbar(ScreenToolbar.ToolbarHit tbHit) -> {
                 switch (tbHit) {
                     case ScreenToolbar.ToolbarHit.PageToggle() -> {
@@ -987,6 +1012,7 @@ final class DesktopInputRouter {
                     case ScreenToolbar.ToolbarHit.Slot slot ->
                         toolbarCmds.commandAt(slot).ifPresent(cmd -> executeToolbarCommand(host, projection, ui, cmd));
                 }
+                yield false;
             }
             case ScreenHotspotTable.HotspotResult.ClockControl() ->
                 handleClockClick(host, projection, ui, activeButtons);
@@ -994,6 +1020,7 @@ final class DesktopInputRouter {
                 if (idx >= 0 && idx < hotspots.size()) {
                     handleScreenHotspotPress(host, projection, ui, hotspots.get(idx), activeButtons, shiftHeld, sx, sy);
                 }
+                yield false;
             }
             case ScreenHotspotTable.HotspotResult.Miss() -> {
                 if (ui.isTypewriterTyping() && isTypewriterTextClick(projection, ui, sy)) {
@@ -1011,25 +1038,30 @@ final class DesktopInputRouter {
                     ui.resetTypewriter();
                     disarmAll();
                 }
+                yield false;
             }
-        }
+        };
     }
 
-    private void handleClockClick(
+    private boolean handleClockClick(
             DesktopScreenHost host, SessionProjection projection, DesktopUiState ui, int activeButtons) {
         if (!isClockLiveScreen(projection, ui)) {
-            return;
+            return false;
         }
         commitPendingFleetRenameIfNeeded(host, projection, ui);
         boolean fast = (activeButtons & PointerButtons.RIGHT_BUTTON_BIT) != 0;
         ui.setActiveHold(fast ? DesktopUiState.ActiveHold.CLOCK_FAST : DesktopUiState.ActiveHold.CLOCK_SLOW);
         if (fast) {
             advanceClockStep(host, true);
-        } else if (projection.campaign() instanceof CampaignView.Active active
+            return true;
+        }
+        if (projection.campaign() instanceof CampaignView.Active active
                 && !active.owedHourPending()
                 && active.opportunityCounter() < 95) {
             host.dispatchFromUi(new GameCommand.BoostClock(ClockGesture.LEFT_HELD));
+            return true;
         }
+        return false;
     }
 
     private void advanceClockStep(DesktopScreenHost host, boolean fast) {
@@ -1131,7 +1163,7 @@ final class DesktopInputRouter {
         }
     }
 
-    private void updateRateBasedHold(
+    private boolean updateRateBasedHold(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -1146,6 +1178,7 @@ final class DesktopInputRouter {
                         && isClockLiveScreen(projection, ui)) {
                     if (performStep) {
                         advanceClockStep(host, true);
+                        return true;
                     }
                 } else {
                     ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
@@ -1158,6 +1191,7 @@ final class DesktopInputRouter {
                         && isClockLiveScreen(projection, ui)) {
                     if (performStep) {
                         advanceClockStep(host, false);
+                        return true;
                     }
                 } else {
                     ui.setActiveHold(DesktopUiState.ActiveHold.NONE);
@@ -1305,6 +1339,7 @@ final class DesktopInputRouter {
             }
             default -> {}
         }
+        return false;
     }
 
     private static boolean isRateBasedHold(DesktopUiState.ActiveHold hold) {

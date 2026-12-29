@@ -93,11 +93,12 @@ import org.openreunion.time.OpportunityGate.Phase;
 class SaveWireSchemaTest {
     private static final DefinitionCatalogue CATALOGUE = DefinitionCatalogueLoader.loadDefault();
     private static final String FIXED_CAMPAIGN_ID = "11111111-2222-3333-4444-555555555555";
+    // Updated after tightening PERSONNEL+Advisor saves to clock="disk" (-3 bytes vs prior 64064-byte golden).
     private static final String GOLDEN_RICH_FILE_SHA256 =
-            "a1d1a2c70793b64621c840cfb68e935278260b0c019eab46ba8791f0e5eff86a";
+            "6cdcae890c842d8b5f0e61185bfa8f44d2440a1c527d24d123581927dec4ac13";
     private static final String GOLDEN_RICH_ENVELOPE_SHA256 =
-            "3109903ea63320269124655381c8385bbb6cd8daa29ac71f0117f161bced8e64";
-    private static final int GOLDEN_RICH_LENGTH = 64064;
+            "f52e3b83ea7c67b741275d9318074fd594866e112e8222d75aa9ddced39cd92b";
+    private static final int GOLDEN_RICH_LENGTH = 64061;
 
     record IdsDto(
             SystemId system,
@@ -690,7 +691,7 @@ class SaveWireSchemaTest {
                 0,
                 ContinuationKind.AWAITING_INPUT,
                 Phase.WAITING,
-                Context.RUNNING,
+                Context.DISK,
                 "PERSONNEL",
                 120_000L,
                 new OreAmounts(2, 3, 5, 7, 11, 13),

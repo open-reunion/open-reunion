@@ -447,7 +447,7 @@ class NativeSaveCodecTest {
                     base.opportunityCounter(),
                     base.continuation(),
                     base.admittedPhase(),
-                    base.admittedContext(),
+                    "SPACE_LOCAL".equals(screen) ? Context.DISK : base.admittedContext(),
                     screen,
                     base.credits(),
                     base.homeOres(),
@@ -1312,23 +1312,23 @@ class NativeSaveCodecTest {
                         Optional.empty()),
                 new Case(
                         "PERSONNEL",
-                        Context.RUNNING,
+                        Context.DISK,
                         new SettledInteraction.Advisor(StaffRole.DEVELOPER, 2, false, 0),
                         Optional.empty()),
                 new Case(
                         "PERSONNEL",
-                        Context.RUNNING,
+                        Context.DISK,
                         new SettledInteraction.Advisor(StaffRole.BUILDER, 1, true, 3),
                         Optional.empty()),
                 new Case(
                         "SPACE_LOCAL",
-                        Context.RUNNING,
+                        Context.DISK,
                         new SettledInteraction.SpaceLocal(false),
                         Optional.of(new PendingLocalOffer(
                                 LocalActor.PIRATE, 4, List.of(4), false, 0, 0, 0, 0, 100_000L, 0, 6))),
                 new Case(
                         "SPACE_LOCAL",
-                        Context.RUNNING,
+                        Context.DISK,
                         new SettledInteraction.SpaceLocal(true),
                         Optional.of(pendingOffer)));
 
@@ -1477,7 +1477,41 @@ class NativeSaveCodecTest {
                                 "\"interaction\":{\"kind\":\"none\"}"));
                 assertThatThrownBy(() -> NativeSaveCodec.decode(clearedInteraction, CATALOGUE))
                         .isInstanceOf(StrictJsonException.class);
+                byte[] wrongRunningClock =
+                        rechecksum(encoded, new Mutation("\"clock\":\"disk\"", "\"clock\":\"running\""));
+                assertThatThrownBy(() -> NativeSaveCodec.decode(wrongRunningClock, CATALOGUE))
+                        .isInstanceOf(StrictJsonException.class);
             }
+            if ("PERSONNEL".equals(testCase.screen())) {
+                byte[] wrongRunningClock =
+                        rechecksum(encoded, new Mutation("\"clock\":\"disk\"", "\"clock\":\"running\""));
+                assertThatThrownBy(() -> NativeSaveCodec.decode(wrongRunningClock, CATALOGUE))
+                        .isInstanceOf(StrictJsonException.class);
+            }
+        }
+
+        // Reject DISK context on bare PERSONNEL (Commanders) and bare SPACE_LOCAL (Bar) at both builder and wire level.
+        assertThatThrownBy(() -> base.toBuilder()
+                        .activeScreen("PERSONNEL")
+                        .admittedContext(Context.DISK)
+                        .build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Saved clock context does not match the screen");
+        assertThatThrownBy(() -> base.toBuilder()
+                        .activeScreen("SPACE_LOCAL")
+                        .admittedContext(Context.DISK)
+                        .build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Saved clock context does not match the screen");
+        for (String bareScreen : List.of("PERSONNEL", "SPACE_LOCAL")) {
+            CampaignSnapshot bareSnap = base.toBuilder()
+                    .activeScreen(bareScreen)
+                    .admittedContext(Context.RUNNING)
+                    .build();
+            byte[] bareBytes = NativeSaveCodec.encode(SaveKind.MANUAL, bareSnap);
+            byte[] wrongDiskClock = rechecksum(bareBytes, new Mutation("\"clock\":\"running\"", "\"clock\":\"disk\""));
+            assertThatThrownBy(() -> NativeSaveCodec.decode(wrongDiskClock, CATALOGUE))
+                    .isInstanceOf(StrictJsonException.class);
         }
 
         // Reject forged interactions, mismatched phases/screens, variant null pollution, orphaned offers,

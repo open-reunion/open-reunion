@@ -29,6 +29,7 @@ import org.openreunion.session.command.RevisionExpectation;
 import org.openreunion.session.projection.CampaignDiagnostics;
 import org.openreunion.session.projection.CampaignView;
 import org.openreunion.session.projection.NavigationScreen;
+import org.openreunion.session.projection.SaveRequestStatus;
 import org.openreunion.session.projection.SessionProjection;
 import org.openreunion.session.workflow.CommandDispatchResult;
 import org.openreunion.session.workflow.SessionCommandHandler;
@@ -56,12 +57,20 @@ public final class PlaySession {
     private SessionHealth health = SessionHealth.HEALTHY;
     private String faultDetail = "";
     private long revision;
+    private long visualRevision;
+    private long visualRevisionSinceRevision;
     private final SessionProjectionAssembler assembler = new SessionProjectionAssembler();
     private SessionProjection cachedProjection;
+
+    private void bumpVisualRevisionLocked() {
+        visualRevision++;
+        visualRevisionSinceRevision = revision;
+    }
 
     private void mutate(Runnable action) {
         sessionLock.runLocked(() -> {
             cachedProjection = null;
+            bumpVisualRevisionLocked();
             action.run();
         });
     }
@@ -280,6 +289,25 @@ public final class PlaySession {
         return gateway;
     }
 
+    /**
+     * Returns the monotonic non-negative visual revision corresponding to {@code projection}.
+     *
+     * <p>Clock-only opportunity counter updates leave the visual revision unchanged so any projection sharing the
+     * current {@code sessionId} and {@code health} within {@code [visualRevisionSinceRevision, revision]} resolves to
+     * the same non-negative visual revision. Stale projections from an earlier visual state, a different session, or a
+     * different health state return {@code -(projection.revision() + 1L)}, which is strictly negative and cannot alias
+     * any live visual revision.
+     */
+    public long visualRevisionFor(SessionProjection projection) {
+        Objects.requireNonNull(projection, "projection");
+        return sessionLock.supplyLocked(() -> projection.sessionId().equals(sessionId)
+                        && projection.health() == health
+                        && projection.revision() >= visualRevisionSinceRevision
+                        && projection.revision() <= revision
+                ? visualRevision
+                : -(projection.revision() + 1L));
+    }
+
     /** Assembles an immutable point-in-time read projection without side effects or RNG draws. */
     public SessionProjection projection() {
         return sessionLock.supplyLocked(this::buildProjectionLocked);
@@ -408,6 +436,7 @@ public final class PlaySession {
         cachedProjection = null;
         workflowState.recordMediaFailure(rejection);
         revision++;
+        bumpVisualRevisionLocked();
     }
 
     /**
@@ -454,6 +483,7 @@ public final class PlaySession {
                 return;
             }
             cachedProjection = null;
+            bumpVisualRevisionLocked();
             health = SessionHealth.SESSION_FAULTED;
             faultDetail = detail.isBlank() ? "Session faulted" : detail;
             workflowState.failPendingSaveOnFault(faultDetail);
@@ -496,6 +526,9 @@ public final class PlaySession {
 
         SessionProjection prior = cachedProjection;
         cachedProjection = null;
+        NavigationScreen priorScreen = workflowState.activeScreen();
+        Optional<MediaRejection> priorRejection = workflowState.lastRejection();
+        SaveRequestStatus priorSaveStatus = workflowState.saveRequestStatus();
         GameCommand command = envelope.command();
         CommandDispatchResult dispatched;
         try {
@@ -519,6 +552,7 @@ public final class PlaySession {
         } catch (RuntimeException failure) {
             workflowState.consumeClockOnlyProjectionReuse();
             cachedProjection = null;
+            bumpVisualRevisionLocked();
             health = SessionHealth.SESSION_FAULTED;
             faultDetail = failure.getMessage() == null || failure.getMessage().isBlank()
                     ? failure.getClass().getSimpleName()
@@ -546,6 +580,7 @@ public final class PlaySession {
                 revision++;
                 SessionProjection projection = tryReuseClockOnlyProjectionLocked(prior, loadCommand, clockOnlyReuse);
                 if (projection == null) {
+                    bumpVisualRevisionLocked();
                     projection = buildProjectionLocked();
                 }
                 yield new CommandOutcome(
@@ -568,10 +603,20 @@ public final class PlaySession {
                         List.of(),
                         buildProjectionLocked(),
                         LocalisedText.NONE);
-            case CommandDispatchResult.Rejected(RejectionReason reason, String detail, LocalisedText localisedDetail) ->
-                rejectedLocked(reason, detail, localisedDetail);
+            case CommandDispatchResult.Rejected(
+                    RejectionReason reason,
+                    String detail,
+                    LocalisedText localisedDetail) -> {
+                if (workflowState.activeScreen() != priorScreen
+                        || !workflowState.lastRejection().equals(priorRejection)
+                        || !workflowState.saveRequestStatus().equals(priorSaveStatus)) {
+                    bumpVisualRevisionLocked();
+                }
+                yield rejectedLocked(reason, detail, localisedDetail);
+            }
             case CommandDispatchResult.Terminal(String detail, List<String> changedIdentities) -> {
                 revision++;
+                bumpVisualRevisionLocked();
                 yield new CommandOutcome(
                         CommandStatus.TERMINAL,
                         RejectionReason.NONE,

@@ -120,7 +120,8 @@ final class KeyboardFocusController {
     private KeyboardFocusController() {}
 
     /** Handles key-down transitions for gameplay shortcuts, inline editing, and {@code QuickSave}. */
-    static void handleKeyDown(
+    /** Returns {@code true} when a discrete clock key or clock click stepped or boosted the campaign clock. */
+    static boolean handleKeyDown(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -131,35 +132,35 @@ final class KeyboardFocusController {
         if (activeScreen == NavigationScreen.EXITED
                 || activeScreen == NavigationScreen.MEDIA_BOOTSTRAP
                 || activeScreen == NavigationScreen.VICTORY_ENDING) {
-            return;
+            return false;
         }
 
         if (ui.inlineEditorKind() != DesktopUiState.InlineEditorKind.NONE) {
             handleInlineKeyDown(host, projection, ui, input, keyCode);
-            return;
+            return false;
         }
 
         if (ui.fleet().isInlineTextActive(activeScreen)) {
             handleFleetInlineKeyDown(host, projection, ui, input, activeScreen, keyCode);
-            return;
+            return false;
         }
 
         if (ui.survey().isSatelliteAnimActive()) {
             ui.blockClockHoldKeyUntilRelease();
             ui.survey().dismissSatelliteLaunchOverlay();
-            return;
+            return false;
         }
 
         if (tryQuickSave(host, projection, ui, keyCode)) {
-            return;
+            return false;
         }
 
         if (tryDismissOverlayOrBlockPendingTransition(host, ui, input, activeScreen)) {
-            return;
+            return false;
         }
 
         if (!projection.improvementSelections().isEnabled(Improvement.KEYBOARD_INPUT)) {
-            return;
+            return false;
         }
 
         if (activeScreen == NavigationScreen.NEW_GAME_SETUP) {
@@ -168,17 +169,17 @@ final class KeyboardFocusController {
             } else if (keyCode == Input.Keys.ESCAPE) {
                 host.dispatchFromUi(new GameCommand.ReturnToEntryMenu());
             }
-            return;
+            return false;
         }
 
         if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
             if (keyCode == Input.Keys.ENTER || keyCode == Input.Keys.NUMPAD_ENTER || keyCode == Input.Keys.SPACE) {
                 input.activateSyntheticClick(host, projection, ui, PointerButtons.LEFT_BUTTON_BIT, false, 160, 120);
             }
-            return;
+            return false;
         }
 
-        dispatchKeyboardShortcut(host, projection, ui, input, keyCode, shiftHeld);
+        return dispatchKeyboardShortcut(host, projection, ui, input, keyCode, shiftHeld);
     }
 
     /** Handles typed characters for active inline editors. */
@@ -465,15 +466,18 @@ final class KeyboardFocusController {
         return false;
     }
 
-    private static void dispatchKeyboardShortcut(
+    private static boolean dispatchKeyboardShortcut(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
             DesktopInputRouter input,
             int keyCode,
             boolean shiftHeld) {
-        switch (keyCode) {
-            case Input.Keys.TAB -> moveFocusLinear(host, projection, ui, input, shiftHeld ? -1 : 1);
+        return switch (keyCode) {
+            case Input.Keys.TAB -> {
+                moveFocusLinear(host, projection, ui, input, shiftHeld ? -1 : 1);
+                yield false;
+            }
             case Input.Keys.UP, Input.Keys.DOWN, Input.Keys.LEFT, Input.Keys.RIGHT -> {
                 CardinalDirection direction =
                         CardinalDirection.fromKeyCode(keyCode).orElseThrow();
@@ -482,6 +486,7 @@ final class KeyboardFocusController {
                 } else {
                     moveFocusDirectional(host, projection, ui, input, direction);
                 }
+                yield false;
             }
             case Input.Keys.ENTER, Input.Keys.NUMPAD_ENTER ->
                 input.activateSyntheticClick(
@@ -493,47 +498,88 @@ final class KeyboardFocusController {
                         ui.pointerSceneX(),
                         ui.pointerSceneY());
             case Input.Keys.SPACE -> handleSpaceAction(host, projection, ui, input, shiftHeld);
-            case Input.Keys.ESCAPE -> handleEscapeBack(host, projection, ui, input);
+            case Input.Keys.ESCAPE -> {
+                handleEscapeBack(host, projection, ui, input);
+                yield false;
+            }
             case Input.Keys.H -> handleHourStepKey(host, projection, ui, input);
             case Input.Keys.NUM_1,
                     Input.Keys.NUM_2,
                     Input.Keys.NUM_3,
                     Input.Keys.NUM_4,
                     Input.Keys.NUM_5,
-                    Input.Keys.NUM_6 -> activateToolbarSlot(host, projection, ui, input, keyCode - Input.Keys.NUM_1);
-            case Input.Keys.NUM_7 -> toggleToolbarPageShortcut(host, projection, ui);
+                    Input.Keys.NUM_6 -> {
+                activateToolbarSlot(host, projection, ui, input, keyCode - Input.Keys.NUM_1);
+                yield false;
+            }
+            case Input.Keys.NUM_7 -> {
+                toggleToolbarPageShortcut(host, projection, ui);
+                yield false;
+            }
             case Input.Keys.F2 -> {
                 if (!isManufacturingEditorOpen(projection)) {
                     executeBackToCommandRoom(host, projection, ui, input);
                 }
+                yield false;
             }
-            case Input.Keys.F3 -> jumpRoomShortcut(host, projection, ui, input, 9);
-            case Input.Keys.F4 -> jumpRoomShortcut(host, projection, ui, input, 12);
-            case Input.Keys.F5 -> jumpRoomShortcut(host, projection, ui, input, 11);
-            case Input.Keys.F6 -> jumpRoomShortcut(host, projection, ui, input, 10);
-            case Input.Keys.F7 -> jumpRoomShortcut(host, projection, ui, input, 5);
-            case Input.Keys.F8 -> jumpRoomShortcut(host, projection, ui, input, 7);
-            case Input.Keys.F9 -> jumpRoomShortcut(host, projection, ui, input, 8);
-            case Input.Keys.F10 -> jumpRoomShortcut(host, projection, ui, input, 6);
-            case Input.Keys.D -> handleLetterD(host, projection, input);
-            case Input.Keys.T -> handleLetterT(host, projection);
-            default -> {}
-        }
+            case Input.Keys.F3 -> {
+                jumpRoomShortcut(host, projection, ui, input, 9);
+                yield false;
+            }
+            case Input.Keys.F4 -> {
+                jumpRoomShortcut(host, projection, ui, input, 12);
+                yield false;
+            }
+            case Input.Keys.F5 -> {
+                jumpRoomShortcut(host, projection, ui, input, 11);
+                yield false;
+            }
+            case Input.Keys.F6 -> {
+                jumpRoomShortcut(host, projection, ui, input, 10);
+                yield false;
+            }
+            case Input.Keys.F7 -> {
+                jumpRoomShortcut(host, projection, ui, input, 5);
+                yield false;
+            }
+            case Input.Keys.F8 -> {
+                jumpRoomShortcut(host, projection, ui, input, 7);
+                yield false;
+            }
+            case Input.Keys.F9 -> {
+                jumpRoomShortcut(host, projection, ui, input, 8);
+                yield false;
+            }
+            case Input.Keys.F10 -> {
+                jumpRoomShortcut(host, projection, ui, input, 6);
+                yield false;
+            }
+            case Input.Keys.D -> {
+                handleLetterD(host, projection, input);
+                yield false;
+            }
+            case Input.Keys.T -> {
+                handleLetterT(host, projection);
+                yield false;
+            }
+            default -> false;
+        };
     }
 
-    private static void handleHourStepKey(
+    private static boolean handleHourStepKey(
             DesktopScreenHost host, SessionProjection projection, DesktopUiState ui, DesktopInputRouter input) {
         if (isManufacturingEditorOpen(projection)) {
             ui.disarmClockHoldKey();
-            return;
+            return false;
         }
         ui.setKeyboardPointerLocation(268, 40, false);
         input.refreshHoverAtCurrentPointer(host, projection, ui);
         if (input.stepLiveClockFromKeyboard(host, projection, ui)) {
             ui.armClockHoldKey();
-        } else {
-            ui.disarmClockHoldKey();
+            return true;
         }
+        ui.disarmClockHoldKey();
+        return false;
     }
 
     private static void toggleToolbarPageShortcut(
@@ -864,7 +910,7 @@ final class KeyboardFocusController {
         }
     }
 
-    private static void handleSpaceAction(
+    private static boolean handleSpaceAction(
             DesktopScreenHost host,
             SessionProjection projection,
             DesktopUiState ui,
@@ -878,9 +924,9 @@ final class KeyboardFocusController {
                 shiftHeld ? KeyAction.SHIFT_SPACE : KeyAction.SPACE);
         if (translated.isPresent()) {
             host.dispatchFromUi(translated.get());
-            return;
+            return false;
         }
-        input.activateSyntheticClick(
+        return input.activateSyntheticClick(
                 host, projection, ui, PointerButtons.RIGHT_BUTTON_BIT, false, ui.pointerSceneX(), ui.pointerSceneY());
     }
 
@@ -1182,6 +1228,11 @@ final class KeyboardFocusController {
                 || ui.isCommandRoomDoorAnimating()
                 || ui.isHireAcceptancePending()
                 || ui.commandRoomHologram().isActive()
+                || (projection.activeScreen() == NavigationScreen.PERSONNEL
+                        && ui.personnelSubscreen() == DesktopUiState.PersonnelSubscreen.ADVISOR_DIALOGUE)
+                || (projection.activeScreen() == NavigationScreen.SPACE_LOCAL
+                        && active.economy().spaceLocal().pendingOffer()
+                                instanceof SpaceLocalView.PendingOfferView.Active)
                 || active.owedHourPending()
                 || hasLockedLocalReply(active)
                 || active.economy().manufacturing().editor()

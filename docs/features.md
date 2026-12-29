@@ -44,7 +44,7 @@ Additional bindings when **Keyboard input** is enabled:
 | `Space` / `Shift+Space` | Secondary (right) click on focused control; clock boost / sustained boost in Command Room; acknowledge notices |
 | `1`–`6` | Activate toolbar slots 1–6 |
 | `7` | Toggle toolbar page (when page 2 is available) |
-| `H` | Step or hold the game clock |
+| `H` | Accelerate / hold the game clock (`6` ticks/hour) |
 | `T` | Advance the game clock one step (Command Room) |
 | `D` | Open Disk Operations |
 | `Esc` | Back / cancel / return to Command Room (exit prompt from Command Room) |
@@ -58,6 +58,12 @@ Additional bindings when **Keyboard input** is enabled:
 | `F9` | Info-Buy |
 | `F10` | Messages |
 | `F11` | Quick-save (requires **Autosave**) |
+
+## Gameplay clock
+
+- Strategic time starts running automatically on live campaign screens at `60 Hz` (`101` ticks per game hour, ~`1.68` s/hour), matching the original game's progression model.
+- Left-holding the top-bar clock (or holding `H` when **Keyboard input** is enabled) accelerates to `1` hour every `6` ticks (`10` hours/second); right-holding accelerates to `1` hour per tick (`60` hours/second).
+- Time pauses automatically on Disk Operations, Credits, Info-Buy quantity editing, Destination Picker, New Unit, Colonisation, Advisor Dialogue, Space Local Patron Dialogue, Alien scenes and diplomacy, combat screens, blocking notices and inline editors, `F12` Settings, directory dialogs, minimised windows, and whenever the desktop window loses focus. Non-blocking fleet-group renaming on Group Composition keeps time running.
 
 ## Audio
 

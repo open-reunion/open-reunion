@@ -534,11 +534,20 @@ final class CampaignState {
                 activeScreen,
                 owedHourPending ? ContinuationKind.HOUR_READY : ContinuationKind.AWAITING_INPUT,
                 lastInputPhase,
-                (activeScreen == NavigationScreen.CAMPAIGN_DISK || activeScreen == NavigationScreen.ALIEN_TALK)
-                        ? Context.DISK
-                        : Context.RUNNING);
+                savedClockContext(activeScreen));
         this.rollingCandidateId++;
         this.midnightsSinceLastRollingWrite = 0;
+    }
+
+    Context savedClockContext(NavigationScreen screen) {
+        lock.requireHeld();
+        if (screen == NavigationScreen.CAMPAIGN_DISK
+                || screen == NavigationScreen.ALIEN_TALK
+                || (screen == NavigationScreen.PERSONNEL && hasActiveAdvisorDialogue())
+                || (screen == NavigationScreen.SPACE_LOCAL && (hasUnrepliedLocalDialogue() || hasLockedLocalReply()))) {
+            return Context.DISK;
+        }
+        return Context.RUNNING;
     }
 
     void enableWorkingDeveloperForTesting() {
@@ -607,10 +616,17 @@ final class CampaignState {
             return 0;
         }
         syncWatchedSurfaceContext(activeScreen, admittedMedia, syntheticTest);
-        if (isSavableSnapshotScreen(activeScreen)) {
+        if (isSavableSnapshotScreen(activeScreen)
+                && (context == Context.RUNNING || activeScreen == NavigationScreen.CAMPAIGN_DISK)
+                && !hasOpenManufacturingEditor()
+                && !hasOpenColonisationEditor()
+                && !hasGroupRenameActive()
+                && context == savedClockContext(activeScreen)) {
             rollingCandidateId++;
             rollingCandidate =
                     toSnapshot(currentRevision, catalogue, activeScreen, ContinuationKind.HOUR_READY, phase, context);
+        } else {
+            rollingCandidate = null;
         }
         return startAdmittedHour(saveStorage);
     }
@@ -1604,6 +1620,9 @@ final class CampaignState {
                 && screen != NavigationScreen.CAMPAIGN_DISK
                 && liveInteraction instanceof LiveInteraction.Advisor) {
             liveInteraction = new LiveInteraction.None();
+        }
+        if (screen != NavigationScreen.SPACE_LOCAL && screen != NavigationScreen.CAMPAIGN_DISK) {
+            closeLocalDialogueIfUnreplied();
         }
     }
 
@@ -4203,6 +4222,11 @@ final class CampaignState {
         lock.requireHeld();
         int cur = stores.oresOn(ColonyCivilSimulator.HOME_BODY).get(ore);
         stores.addOreWrapped(ColonyCivilSimulator.HOME_BODY, ore, targetAmount - cur);
+    }
+
+    boolean hasActiveAdvisorDialogue() {
+        lock.requireHeld();
+        return liveInteraction instanceof LiveInteraction.Advisor;
     }
 
     boolean hasActiveAlienTalk() {

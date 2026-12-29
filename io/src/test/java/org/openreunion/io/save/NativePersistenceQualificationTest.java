@@ -1443,6 +1443,14 @@ class NativePersistenceQualificationTest {
     }
 
     private static CampaignSnapshot withStrategic(CampaignSnapshot base, String screen, StrategicState strategic) {
+        SettledInteraction interaction = strategic.economy().interaction();
+        Context context = (interaction instanceof SettledInteraction.Advisor
+                        || interaction instanceof SettledInteraction.SpaceLocal
+                        || interaction instanceof SettledInteraction.AlienTalk
+                        || "CAMPAIGN_DISK".equals(screen)
+                        || "ALIEN_TALK".equals(screen))
+                ? Context.DISK
+                : Context.RUNNING;
         return new CampaignSnapshot(
                 base.campaignId(),
                 base.capturedRevision(),
@@ -1456,7 +1464,7 @@ class NativePersistenceQualificationTest {
                 base.opportunityCounter(),
                 base.continuation(),
                 base.admittedPhase(),
-                Context.RUNNING,
+                context,
                 screen,
                 base.credits(),
                 base.homeOres(),
