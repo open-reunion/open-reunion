@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Setup help and general questions
+    url: https://github.com/open-reunion/open-reunion/discussions
+    about: Ask setup, configuration, or gameplay questions in Discussions.
   - name: Roadmap and non-goals
     url: https://github.com/open-reunion/open-reunion/blob/main/docs/roadmap.md
     about: Check planned enhancements and non-goals before opening a feature request.
