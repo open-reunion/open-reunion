@@ -1,0 +1,218 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.DocsType
+import org.gradle.api.attributes.Usage
+
+plugins {
+    id 'base'
+    id 'com.diffplug.spotless' version '8.12.0'
+}
+
+spotless {
+    java {
+        target 'core/src/**/*.java', 'io/src/**/*.java', 'headless/src/**/*.java', 'lwjgl3/src/**/*.java'
+
+        palantirJavaFormat('2.103.0')
+                .style('PALANTIR')
+                .formatJavadoc(true)
+
+        forbidWildcardImports()
+    }
+
+    format 'misc', {
+        target '*.gradle',
+                '**/*.gradle',
+                '*.md',
+                '**/*.md',
+                '*.properties',
+                '**/*.properties',
+                '.gitignore',
+                '.gitattributes'
+
+        targetExclude '.gradle/**', '**/build/**'
+
+        trimTrailingWhitespace()
+    }
+}
+
+def resolvedVersion = providers.gradleProperty('releaseVersion').getOrElse('0.0.0-SNAPSHOT')
+
+allprojects {
+    group = 'org.openreunion'
+    version = resolvedVersion
+    repositories { mavenCentral() }
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'checkstyle'
+
+    checkstyle {
+        // Supports Java 25 syntax and runs on the repository's Java 25 toolchain.
+        toolVersion = '14.6.0'
+        configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+    }
+    // Checkstyle runs in a forked worker daemon shared across tasks; its ANTLR DFA cache outgrows 512 MB across all 12 tasks.
+    tasks.withType(Checkstyle).configureEach {
+        maxHeapSize = '1536m'
+    }
+
+    java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    tasks.withType(Test).configureEach { useJUnitPlatform() }
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+}
+
+tasks.register('verifyBaseline') {
+    group = 'verification'
+    description = 'Verify the foundation Gradle runtime and Java toolchains.'
+    // Capture configuration-time values so the action does not reference the project model.
+    def gradleVersion = gradle.gradleVersion
+    def compilers = subprojects.collectEntries { [(it.path): it.javaToolchains.compilerFor(it.java.toolchain)] }
+    doLast {
+        if (gradleVersion != '9.9.4') {
+            throw new GradleException("Expected Gradle 9.9.4; actual: ${gradleVersion}")
+        }
+        if (JavaVersion.current() != JavaVersion.VERSION_25) {
+            throw new GradleException("Gradle must run on Java 25; actual: ${System.getProperty('java.version')}")
+        }
+        compilers.each { path, provider ->
+            def compiler = provider.get()
+            if (compiler.metadata.languageVersion.asInt() != 25) {
+                throw new GradleException("${path}: compiler is not Java 25")
+            }
+            println "${path}: Java compiler ${compiler.metadata.installationPath}"
+        }
+        println "Foundation: Gradle ${gradleVersion}; Java ${System.getProperty('java.version')}"
+    }
+}
+
+tasks.named('check') {
+    dependsOn ':core:check', ':io:check', ':headless:check', ':lwjgl3:check', 'verifyBaseline', 'spotlessCheck'
+}
+tasks.named('build') {
+    dependsOn ':core:build', ':io:build', ':headless:build', ':lwjgl3:build'
+}
+
+tasks.register('runCommandRunner') {
+    group = 'application'
+    description = 'Alias to run the headless JSON Lines command runner.'
+    dependsOn ':headless:runCommandRunner'
+}
+
+tasks.register('resolveDependencyDocs') {
+    group = 'documentation'
+    description = 'Cache sources and Javadocs for the selected external Java dependencies.'
+    notCompatibleWithConfigurationCache('Resolves project configurations and detached dependencies at execution time.')
+    doLast {
+        def javaModules = [:]
+        def external = [] as Set
+        def platforms = [] as Set
+        def natives = [] as Set
+        def projects = [] as Set
+        int classpaths = 0
+        subprojects.each { owner ->
+            owner.sourceSets.each { sourceSet ->
+                [sourceSet.compileClasspathConfigurationName, sourceSet.runtimeClasspathConfigurationName].each { name ->
+                    def classpath = owner.configurations.getByName(name)
+                    classpaths++
+                    def graph = classpath.incoming.resolutionResult
+                    graph.allComponents.each { component ->
+                        def id = component.id
+                        if (id instanceof ModuleComponentIdentifier) {
+                            external.add(id)
+                            if (component.variants.any { it.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name in
+                                    [Category.REGULAR_PLATFORM, Category.ENFORCED_PLATFORM] }) {
+                                platforms.add(id)
+                            }
+                        } else if (id instanceof ProjectComponentIdentifier && id != graph.rootComponent.get().id) {
+                            projects.add(id.projectPath)
+                        }
+                    }
+                    // Resolve only external artefacts. A native classifier can share an ID with a Java JAR.
+                    def binaries = classpath.incoming.artifactView {
+                        componentFilter { it instanceof ModuleComponentIdentifier }
+                    }.artifacts
+                    binaries.artifacts.each { artifact ->
+                        def id = artifact.id.componentIdentifier
+                        def filename = artifact.file.name
+                        if (filename.startsWith("${id.module}-${id.version}-natives-")) {
+                            natives.add(id)
+                        } else if (filename.endsWith('.jar')) {
+                            javaModules.putIfAbsent(id, [owner, classpath])
+                        }
+                    }
+                }
+            }
+        }
+
+        def modules = javaModules.keySet().sort { it.displayName }
+        def nativeOnly = natives - javaModules.keySet()
+        def metadataOnly = platforms - javaModules.keySet() - nativeOnly
+        def other = external - javaModules.keySet() - nativeOnly - metadataOnly
+        logger.lifecycle("Dependency documentation for ${modules.size()} JVM modules across ${classpaths} classpaths")
+        logger.lifecycle("Skipped platforms/BOMs: ${metadataOnly*.displayName.sort()}")
+        logger.lifecycle("Skipped native-only modules: ${nativeOnly*.displayName.sort()}")
+        logger.lifecycle("Skipped project dependencies: ${projects.sort()}")
+        logger.lifecycle("Other components without JVM JARs: ${other*.displayName.sort()}")
+
+        boolean failed = false
+        [DocsType.SOURCES, DocsType.JAVADOC].each { kind ->
+            def counts = [resolved: 0, unavailable: 0, failed: 0]
+            modules.each { id ->
+                def (owner, classpath) = javaModules[id]
+                def docs = classpath.incoming.artifactView {
+                    withVariantReselection()
+                    lenient = true
+                    componentFilter { it == id }
+                    attributes {
+                        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.DOCUMENTATION))
+                        attribute(DocsType.DOCS_TYPE_ATTRIBUTE, objects.named(DocsType, kind))
+                        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+                    }
+                }.artifacts
+                if (docs.artifacts.empty && docs.failures.empty) {
+                    // Gradle suppresses retrieval errors for Maven-derived optional documentation.
+                    // Give the required lookup its own artifact type so it cannot reuse the optional JAR result.
+                    def request = owner.dependencyFactory.create(id.group, id.module, id.version)
+                    request.version { strictly(id.version) }
+                    request.artifact { artifact ->
+                        artifact.name = id.module
+                        artifact.type = kind
+                        artifact.extension = 'jar'
+                        artifact.classifier = kind
+                    }
+                    def exact = owner.configurations.detachedConfiguration(request)
+                    exact.transitive = false
+                    docs = exact.incoming.artifactView { lenient = true }.artifacts
+                }
+
+                def files = docs.artifacts.collect { it.file.name }.sort()
+                if (docs.failures.empty && !files.empty && files.every { it.endsWith('.jar') } &&
+                        docs.artifacts.every { it.id.componentIdentifier == id }) {
+                    counts.resolved++
+                    logger.lifecycle("${id.displayName} ${kind}: resolved ${files.join(', ')}")
+                } else if (files.empty && !docs.failures.empty && docs.failures.every {
+                    // ArtifactCollection exposes Throwable, so recognise only Gradle's specific not-found result.
+                    it.class.name == 'org.gradle.internal.resolve.ArtifactNotFoundException'
+                }) {
+                    counts.unavailable++
+                    logger.lifecycle("${id.displayName} ${kind}: unavailable")
+                } else {
+                    counts.failed++
+                    failed = true
+                    logger.error("${id.displayName} ${kind}: failed to resolve documentation for the selected component")
+                    docs.failures.each { logger.error(it.message) }
+                }
+            }
+            logger.lifecycle("${kind}: ${counts.resolved} resolved, ${counts.unavailable} unavailable, ${counts.failed} failed")
+        }
+        if (failed) {
+            throw new GradleException('Dependency documentation resolution failed. See the artefact results above.')
+        }
+    }
+}

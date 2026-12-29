@@ -1,0 +1,910 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.universe",
+  "systems": [
+    {
+      "id": "amnesty",
+      "planets": [
+        {
+          "surfaceProfile": "too-hot",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 50,
+                "texon": 20
+              }
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "desert",
+          "mapVariant": 0,
+          "oreRichness": {
+            "kremir": 20,
+            "lepitium": 20,
+            "raenium": 30,
+            "texon": 40
+          },
+          "moons": [
+            {
+              "surfaceProfile": "tropical",
+              "mapVariant": 4
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 2,
+              "oreRichness": {
+                "detoxin": 50,
+                "energon": 70,
+                "kremir": 10,
+                "lepitium": 20,
+                "raenium": 50
+              }
+            },
+            {
+              "surfaceProfile": "too-hot",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "watery",
+          "mapVariant": 1,
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "earth-like",
+              "mapVariant": 7,
+              "oreRichness": {
+                "raenium": 90,
+                "texon": 70
+              }
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 20,
+                "kremir": 30,
+                "raenium": 20,
+                "texon": 20
+              }
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 0,
+          "oreRichness": {
+            "detoxin": 70,
+            "energon": 30,
+            "kremir": 20,
+            "lepitium": 30
+          },
+          "moons": [
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 0,
+              "oreRichness": {
+                "detoxin": 50,
+                "energon": 10,
+                "kremir": 30,
+                "lepitium": 10,
+                "raenium": 90
+              }
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "swampy",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "tropical",
+          "mapVariant": 0,
+          "oreRichness": {
+            "detoxin": 90,
+            "energon": 20,
+            "kremir": 20,
+            "lepitium": 30,
+            "texon": 10
+          },
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "earth-like",
+              "mapVariant": 8,
+              "oreRichness": {
+                "detoxin": 20,
+                "energon": 90,
+                "raenium": 80,
+                "texon": 40
+              }
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 20,
+                "kremir": 70,
+                "texon": 60
+              }
+            },
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 0,
+              "oreRichness": {
+                "kremir": 90,
+                "lepitium": 30,
+                "raenium": 30,
+                "texon": 60
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phoenix",
+      "planets": [
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "oreRichness": {
+            "energon": 50,
+            "kremir": 20,
+            "lepitium": 50,
+            "raenium": 30,
+            "texon": 20
+          }
+        },
+        {
+          "surfaceProfile": "tropical",
+          "mapVariant": 1,
+          "oreRichness": {
+            "energon": 20,
+            "kremir": 50,
+            "lepitium": 30,
+            "raenium": 20,
+            "texon": 30
+          }
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 2,
+          "oreRichness": {
+            "detoxin": 60,
+            "energon": 70,
+            "kremir": 70,
+            "lepitium": 30,
+            "raenium": 50,
+            "texon": 30
+          },
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 2
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "too-hot",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "detoxin": 10,
+                "lepitium": 20,
+                "texon": 30
+              }
+            },
+            {
+              "surfaceProfile": "too-hot",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "desert",
+          "mapVariant": 1,
+          "oreRichness": {
+            "raenium": 10
+          },
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mirach",
+      "planets": [
+        {
+          "surfaceProfile": "no-atmosphere",
+          "mapVariant": 1
+        },
+        {
+          "surfaceProfile": "desert",
+          "mapVariant": 2,
+          "moons": [
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "too-hot",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "tropical",
+          "mapVariant": 2,
+          "oreRichness": {
+            "detoxin": 40,
+            "energon": 40,
+            "kremir": 40,
+            "lepitium": 40,
+            "raenium": 20,
+            "texon": 30
+          },
+          "moons": [
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "oreRichness": {
+            "energon": 20,
+            "lepitium": 60,
+            "texon": 90
+          },
+          "moons": [
+            {
+              "surfaceProfile": "earth-like",
+              "mapVariant": 8,
+              "oreRichness": {
+                "detoxin": 30,
+                "energon": 30,
+                "kremir": 20,
+                "lepitium": 10,
+                "raenium": 30,
+                "texon": 80
+              }
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 3
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "no-atmosphere",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 20,
+                "lepitium": 30,
+                "texon": 70
+              }
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "antares",
+      "planets": [
+        {
+          "surfaceProfile": "no-atmosphere",
+          "mapVariant": 0
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 9,
+          "oreRichness": {
+            "detoxin": 20,
+            "energon": 30,
+            "kremir": 20,
+            "lepitium": 10,
+            "raenium": 20,
+            "texon": 10
+          },
+          "moons": [
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 4,
+              "oreRichness": {
+                "lepitium": 40
+              }
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 5
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "oreRichness": {
+            "detoxin": 30,
+            "energon": 70,
+            "kremir": 30,
+            "lepitium": 10,
+            "raenium": 60
+          },
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "orionis",
+      "planets": [
+        {
+          "surfaceProfile": "too-hot",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 40,
+                "kremir": 30,
+                "lepitium": 20,
+                "raenium": 20,
+                "texon": 20
+              }
+            },
+            {
+              "surfaceProfile": "tropical",
+              "mapVariant": 5
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "desert",
+          "mapVariant": 2,
+          "oreRichness": {
+            "detoxin": 30,
+            "energon": 10,
+            "texon": 20
+          },
+          "moons": [
+            {
+              "surfaceProfile": "tropical",
+              "mapVariant": 6
+            },
+            {
+              "surfaceProfile": "watery",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 23,
+                "kremir": 24,
+                "raenium": 20
+              }
+            },
+            {
+              "surfaceProfile": "earth-like",
+              "mapVariant": 9
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 3,
+          "oreRichness": {
+            "detoxin": 90,
+            "energon": 80,
+            "kremir": 60,
+            "lepitium": 50,
+            "raenium": 90,
+            "texon": 90
+          },
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lyrae",
+      "planets": [
+        {
+          "surfaceProfile": "no-atmosphere",
+          "mapVariant": 0
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "oreRichness": {
+            "detoxin": 80,
+            "texon": 30
+          },
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 4,
+          "oreRichness": {
+            "detoxin": 90,
+            "energon": 90,
+            "kremir": 90,
+            "lepitium": 67,
+            "raenium": 35,
+            "texon": 90
+          },
+          "moons": [
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "energon": 10,
+                "raenium": 20
+              }
+            },
+            {
+              "surfaceProfile": "tropical",
+              "mapVariant": 7
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 5,
+          "oreRichness": {
+            "detoxin": 20,
+            "energon": 20,
+            "kremir": 20
+          },
+          "moons": [
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "icy",
+          "mapVariant": 9,
+          "moons": [
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 6,
+              "oreRichness": {
+                "energon": 30,
+                "texon": 20
+              }
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "tropical",
+              "mapVariant": 8,
+              "oreRichness": {
+                "detoxin": 30,
+                "energon": 55,
+                "kremir": 40,
+                "lepitium": 60,
+                "raenium": 40
+              }
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 7
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 8,
+              "oreRichness": {
+                "energon": 50,
+                "kremir": 60
+              }
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "gaseous",
+          "mapVariant": 1,
+          "moons": [
+            {
+              "surfaceProfile": "swampy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "too-hot",
+              "mapVariant": 1
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 6,
+          "oreRichness": {
+            "detoxin": 40,
+            "energon": 40,
+            "kremir": 20,
+            "lepitium": 30,
+            "raenium": 70,
+            "texon": 10
+          },
+          "moons": [
+            {
+              "surfaceProfile": "desert",
+              "mapVariant": 1,
+              "oreRichness": {
+                "raenium": 70,
+                "texon": 40
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rigel",
+      "planets": [
+        {
+          "surfaceProfile": "desert",
+          "mapVariant": 2,
+          "oreRichness": {
+            "energon": 40,
+            "kremir": 25,
+            "raenium": 17,
+            "texon": 32
+          }
+        },
+        {
+          "surfaceProfile": "unclassified",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "unclassified",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "unclassified",
+              "mapVariant": 2
+            },
+            {
+              "surfaceProfile": "unclassified",
+              "mapVariant": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sun",
+      "planets": [
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 1
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0
+        },
+        {
+          "surfaceProfile": "earth-like",
+          "mapVariant": 1,
+          "oreRichness": {
+            "detoxin": 33,
+            "energon": 27,
+            "raenium": 24,
+            "texon": 29
+          },
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1,
+              "oreRichness": {
+                "kremir": 19,
+                "raenium": 27
+              }
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "rocky",
+          "mapVariant": 0,
+          "oreRichness": {
+            "energon": 18,
+            "kremir": 23,
+            "lepitium": 14
+          },
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "gaseous",
+          "mapVariant": 1,
+          "moons": [
+            {
+              "surfaceProfile": "too-hot",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "icy",
+              "mapVariant": 3
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "gaseous",
+          "mapVariant": 1,
+          "moons": [
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "gaseous",
+          "mapVariant": 0,
+          "moons": [
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            },
+            {
+              "surfaceProfile": "no-atmosphere",
+              "mapVariant": 0
+            }
+          ]
+        },
+        {
+          "surfaceProfile": "gaseous",
+          "mapVariant": 1,
+          "moons": [
+            {
+              "surfaceProfile": "gaseous",
+              "mapVariant": 0
+            },
+            {
+              "surfaceProfile": "rocky",
+              "mapVariant": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

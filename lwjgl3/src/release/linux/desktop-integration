@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Explicit per-user desktop registration for either portable Linux distribution.
+set -euo pipefail
+case $#:${1:-} in
+    1:install|1:remove) ;;
+    *) echo "Usage: $0 install|remove" >&2; exit 2 ;;
+esac
+root=$(dirname -- "$(realpath -- "$0")")
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+[[ $data == /* ]] || data=$HOME/.local/share
+entry="$data/applications/org.openreunion.desktop"
+marker='X-OpenReunion-Portable=true'
+# Keep the first executable constant for launchers that check its existence
+# before expanding %% in the archive path. env passes the path without a shell.
+# Desktop Exec quoting is separate from shell quoting. Double literal percent
+# signs and escape reserved characters before applying desktop string escaping.
+launcher() {
+    printf '%s' "$1/open-reunion" | sed 's/[%]/%%/g; s/["$\x60\\]/\\&/g; s/\\/\\\\/g'
+}
+sizes=(16 32 48 128 256)
+icon() { printf 'icons/hicolor/%sx%s/apps/org.openreunion.png' "$1" "$1"; }
+if [[ -e $entry || -L $entry ]]; then
+    if [[ -L $entry || ! -f $entry ]] || ! grep -Fxq "$marker" "$entry"; then
+        echo "Refusing to replace an unrelated desktop entry" >&2
+        exit 1
+    fi
+elif [[ $1 == remove ]]; then
+    exit 0
+fi
+for size in "${sizes[@]}"; do
+    file="$data/$(icon "$size")"
+    suffix="/share/$(icon "$size")"
+    if [[ $1 == install && ! -f $root$suffix ]]; then
+        echo "Incomplete icon set" >&2
+        exit 1
+    fi
+    if [[ -e $file || -L $file ]]; then
+        link=$(readlink -- "$file" || true)
+        if [[ ! -f $entry || $link != *"$suffix" ]] ||
+                ! grep -Fxq "Exec=/usr/bin/env \"$(launcher "${link%"$suffix"}")\"" "$entry"; then
+            echo "Refusing to replace an unrelated icon" >&2
+            exit 1
+        fi
+    fi
+done
+if [[ $1 == remove ]]; then
+    for size in "${sizes[@]}"; do
+        rm -f -- "$data/$(icon "$size")"
+    done
+    rm -- "$entry"
+    exit 0
+fi
+
+[[ -x $root/open-reunion && $root != *[[:cntrl:]]* ]] || exit 1
+execPath=$(launcher "$root")
+mkdir -p -- "$data/applications"
+tmp=$(mktemp "$data/applications/.org.openreunion.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+while IFS= read -r line; do
+    if [[ $line == Exec=* ]]; then
+        printf 'Exec=/usr/bin/env "%s"\n' "$execPath"
+    else
+        printf '%s\n' "$line"
+    fi
+done < "$root/share/applications/org.openreunion.desktop" > "$tmp"
+echo "$marker" >> "$tmp"
+chmod 644 "$tmp"
+for size in "${sizes[@]}"; do
+    path=$(icon "$size")
+    mkdir -p -- "$(dirname -- "$data/$path")"
+    ln -sfnT -- "$root/share/$path" "$data/$path"
+done
+mv -fT -- "$tmp" "$entry"

@@ -1,0 +1,668 @@
+<?xml version="1.0"?>
+<!DOCTYPE import-control PUBLIC
+    "-//Checkstyle//DTD ImportControl Configuration 1.4//EN"
+    "https://checkstyle.org/dtds/import_control_1_4.dtd">
+<import-control pkg="org.openreunion" strategyOnMismatch="allowed">
+    <disallow pkg="tools.jackson"/>
+    <disallow pkg="com.fasterxml.jackson"/>
+    <disallow pkg="org.openreunion.diplomacy"/>
+    <subpackage name="collections">
+        <allow pkg="org.openreunion.collections"/>
+        <disallow pkg="org.openreunion"/>
+    </subpackage>
+    <subpackage name="model">
+        <allow pkg="org.openreunion.model"/>
+        <allow pkg="org.openreunion.collections"/>
+        <disallow pkg="org.openreunion"/>
+    </subpackage>
+    <subpackage name="i18n">
+        <allow pkg="org.openreunion.i18n"/>
+        <allow pkg="org.openreunion.collections"/>
+        <disallow pkg="org.openreunion"/>
+    </subpackage>
+    <subpackage name="io">
+        <allow pkg="org.openreunion.model"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.session"/>
+        <subpackage name="i18n">
+            <allow pkg="org.openreunion.io.i18n"/>
+            <allow pkg="org.openreunion.i18n"/>
+            <allow pkg="org.openreunion.io.json"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+        <subpackage name="media">
+            <allow pkg="org.openreunion.io.media"/>
+            <allow pkg="org.openreunion.io.json"/>
+            <allow pkg="org.openreunion.media.admission"/>
+            <allow pkg="org.openreunion.media.asset"/>
+            <allow pkg="org.openreunion.testing"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+        <subpackage name="catalogue">
+            <disallow pkg="org.openreunion.entity"/>
+        </subpackage>
+        <subpackage name="json">
+            <allow pkg="tools.jackson"/>
+            <allow pkg="com.fasterxml.jackson"/>
+            <disallow pkg="org.openreunion.definitions"/>
+            <disallow pkg="org.openreunion.entity"/>
+        </subpackage>
+        <subpackage name="preferences">
+            <disallow pkg="org.openreunion.definitions"/>
+            <disallow pkg="org.openreunion.entity"/>
+        </subpackage>
+        <subpackage name="platform">
+            <allow pkg="org.openreunion.io.platform"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="integration">
+        <allow pkg="org.openreunion.integration"/>
+        <allow pkg="org.openreunion.io.media"/>
+        <allow pkg="org.openreunion.media.asset"/>
+        <allow pkg="org.openreunion.media.admission"/>
+        <allow pkg="org.openreunion.media.presentation"/>
+        <allow pkg="org.openreunion.media.format"/>
+        <allow pkg="org.openreunion.testing"/>
+        <allow pkg="org.openreunion.collections"/>
+        <disallow pkg="org.openreunion"/>
+    </subpackage>
+    <subpackage name="diagnostics">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.session"/>
+    </subpackage>
+    <subpackage name="media">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <subpackage name="asset">
+            <allow pkg="org.openreunion.media.asset"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+        <subpackage name="admission">
+            <allow pkg="org.openreunion.media.admission"/>
+            <allow pkg="org.openreunion.media.asset"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+        <subpackage name="format">
+            <disallow pkg="org.openreunion.media.admission"/>
+            <disallow pkg="org.openreunion.media.presentation"/>
+            <subpackage name="pic">
+                <allow pkg="org.openreunion.media.format.pic"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="map">
+                <allow pkg="org.openreunion.media.format.map"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="icon">
+                <allow pkg="org.openreunion.media.format.icon"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="text">
+                <allow pkg="org.openreunion.media.format.text"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="init">
+                <allow pkg="org.openreunion.media.format.init"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="smp">
+                <allow pkg="org.openreunion.media.format.smp"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="mod">
+                <allow pkg="org.openreunion.media.format.mod"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="adlib">
+                <allow pkg="org.openreunion.media.format.adlib"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+            <subpackage name="vec">
+                <allow pkg="org.openreunion.media.format.vec"/>
+                <disallow pkg="org.openreunion.media"/>
+            </subpackage>
+        </subpackage>
+        <subpackage name="presentation">
+            <allow pkg="org.openreunion.media.asset"/>
+            <allow pkg="org.openreunion.media.admission"/>
+            <allow pkg="org.openreunion.media.format"/>
+            <allow pkg="org.openreunion.media.presentation"/>
+            <disallow pkg="org.openreunion.media"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="preferences">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+    </subpackage>
+    <subpackage name="random">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.session"/>
+    </subpackage>
+    <subpackage name="session">
+        <allow class="org.openreunion.definitions.DefinitionCatalogue"/>
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <allow class="org.openreunion.random.DrawTapeEntry"/>
+        <allow class="org.openreunion.random.DrawTapeRandom"/>
+        <allow class="org.openreunion.random.ReunionLcg32"/>
+        <allow class="org.openreunion.random.SemanticRandom"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <allow pkg="org.openreunion.media.asset"/>
+        <allow pkg="org.openreunion.media.admission"/>
+        <disallow pkg="org.openreunion.media"/>
+        <subpackage name="projection">
+            <allow pkg="org.openreunion.model"/>
+            <allow class="org.openreunion.session.SessionId"/>
+            <allow class="org.openreunion.session.SessionHealth"/>
+            <allow pkg="org.openreunion.session.projection"/>
+            <disallow pkg="org.openreunion.session"/>
+            <disallow pkg="org.openreunion.definitions"/>
+            <disallow pkg="org.openreunion.random"/>
+            <disallow pkg="org.openreunion.treasury"/>
+            <disallow pkg="org.openreunion.stores"/>
+            <disallow pkg="org.openreunion.personnel"/>
+            <disallow pkg="org.openreunion.colonies"/>
+            <disallow pkg="org.openreunion.facilities"/>
+            <disallow pkg="org.openreunion.forces"/>
+            <disallow pkg="org.openreunion.spacelocal"/>
+            <disallow pkg="org.openreunion.politics"/>
+            <disallow pkg="org.openreunion.technology"/>
+            <disallow pkg="org.openreunion.manufacturing"/>
+        </subpackage>
+        <subpackage name="command">
+            <allow pkg="org.openreunion.model"/>
+            <allow class="org.openreunion.session.SessionId"/>
+            <allow pkg="org.openreunion.session.projection"/>
+            <allow pkg="org.openreunion.session.command"/>
+            <disallow pkg="org.openreunion.session"/>
+            <disallow pkg="org.openreunion.definitions"/>
+            <disallow pkg="org.openreunion.media"/>
+            <disallow pkg="org.openreunion.random"/>
+        </subpackage>
+        <subpackage name="workflow">
+            <allow pkg="org.openreunion.model"/>
+            <allow pkg="org.openreunion.diplomacy"/>
+            <allow class="org.openreunion.definitions.DefinitionCatalogue"/>
+            <allow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.FacilityTypeId"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.FactionId"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.InventionId"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.ItemId"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.RecipeId"/>
+            <allow class="org.openreunion.definitions.DefinitionKey.SystemId"/>
+            <allow class="org.openreunion.definitions.manufacturing.ManufacturingRecipe"/>
+            <allow class="org.openreunion.definitions.technology.InventionDefinition"/>
+            <allow class="org.openreunion.definitions.universe.BodyDefinition"/>
+            <allow class="org.openreunion.definitions.universe.BodyRef"/>
+            <allow class="org.openreunion.definitions.universe.SystemDefinition"/>
+            <allow class="org.openreunion.entity.EntityId"/>
+            <allow class="org.openreunion.entity.EntityIdAllocator"/>
+            <allow class="org.openreunion.entity.EntityKind"/>
+            <allow class="org.openreunion.entity.OrderedEntityRegistry"/>
+            <allow class="org.openreunion.random.DrawTapeEntry"/>
+            <allow class="org.openreunion.random.DrawTapeRandom"/>
+            <allow class="org.openreunion.random.ReunionLcg32"/>
+            <allow class="org.openreunion.random.SemanticRandom"/>
+            <allow pkg="org.openreunion.session.command"/>
+            <allow pkg="org.openreunion.session.projection"/>
+            <allow pkg="org.openreunion.session.workflow"/>
+            <disallow pkg="org.openreunion.session"/>
+            <disallow pkg="org.openreunion.definitions"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="entity">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+    </subpackage>
+    <subpackage name="definitions">
+        <allow pkg="org.openreunion.model"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <subpackage name="universe">
+            <disallow class="org\.openreunion\.definitions\.DefinitionCatalogue(?:\..*)?$" regex="true"/>
+            <disallow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <disallow pkg="org.openreunion.definitions.facilities"/>
+            <disallow pkg="org.openreunion.definitions.technology"/>
+            <disallow pkg="org.openreunion.definitions.manufacturing"/>
+            <disallow pkg="org.openreunion.definitions.forces"/>
+        </subpackage>
+        <subpackage name="facilities">
+            <disallow class="org\.openreunion\.definitions\.DefinitionCatalogue(?:\..*)?$" regex="true"/>
+            <disallow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <disallow pkg="org.openreunion.definitions.universe"/>
+            <disallow pkg="org.openreunion.definitions.technology"/>
+            <disallow pkg="org.openreunion.definitions.manufacturing"/>
+            <disallow pkg="org.openreunion.definitions.forces"/>
+        </subpackage>
+        <subpackage name="technology">
+            <disallow class="org\.openreunion\.definitions\.DefinitionCatalogue(?:\..*)?$" regex="true"/>
+            <disallow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <disallow pkg="org.openreunion.definitions.universe"/>
+            <disallow pkg="org.openreunion.definitions.facilities"/>
+            <disallow pkg="org.openreunion.definitions.manufacturing"/>
+            <disallow pkg="org.openreunion.definitions.forces"/>
+        </subpackage>
+        <subpackage name="manufacturing">
+            <disallow class="org\.openreunion\.definitions\.DefinitionCatalogue(?:\..*)?$" regex="true"/>
+            <disallow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <disallow pkg="org.openreunion.definitions.universe"/>
+            <disallow pkg="org.openreunion.definitions.facilities"/>
+            <disallow pkg="org.openreunion.definitions.technology"/>
+            <disallow pkg="org.openreunion.definitions.forces"/>
+        </subpackage>
+        <subpackage name="forces">
+            <disallow class="org\.openreunion\.definitions\.DefinitionCatalogue(?:\..*)?$" regex="true"/>
+            <disallow class="org\.openreunion\.definitions\.StandardCampaignKeys(?:\..*)?$" regex="true"/>
+            <disallow pkg="org.openreunion.definitions.universe"/>
+            <disallow pkg="org.openreunion.definitions.facilities"/>
+            <disallow pkg="org.openreunion.definitions.technology"/>
+            <disallow pkg="org.openreunion.definitions.manufacturing"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="persistence">
+        <allow class="org.openreunion.diplomacy.catalogue.AlienTalkCatalogue"/>
+    </subpackage>
+    <subpackage name="diplomacy">
+        <allow class="org\.openreunion\.diplomacy\.AlienTalkTable(?:\..*)?$" regex="true"/>
+        <allow pkg="org.openreunion.testing"/>
+        <allow pkg="org.openreunion.collections"/>
+        <disallow pkg="org.openreunion"/>
+        <subpackage name="catalogue">
+            <allow pkg="org.openreunion.diplomacy.catalogue"/>
+            <allow pkg="org.openreunion.diplomacy.eran"/>
+            <allow pkg="org.openreunion.diplomacy.jaanosian"/>
+            <allow pkg="org.openreunion.diplomacy.kall"/>
+            <allow pkg="org.openreunion.diplomacy.morgrul"/>
+            <allow pkg="org.openreunion.diplomacy.phelonian"/>
+            <allow pkg="org.openreunion.diplomacy.syonian"/>
+        </subpackage>
+        <subpackage name="eran">
+            <allow pkg="org.openreunion.diplomacy.eran"/>
+        </subpackage>
+        <subpackage name="jaanosian">
+            <allow pkg="org.openreunion.diplomacy.jaanosian"/>
+        </subpackage>
+        <subpackage name="kall">
+            <allow pkg="org.openreunion.diplomacy.kall"/>
+        </subpackage>
+        <subpackage name="morgrul">
+            <allow pkg="org.openreunion.diplomacy.morgrul"/>
+        </subpackage>
+        <subpackage name="phelonian">
+            <allow pkg="org.openreunion.diplomacy.phelonian"/>
+        </subpackage>
+        <subpackage name="syonian">
+            <allow pkg="org.openreunion.diplomacy.syonian"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="ui">
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.facilities"/>
+        <disallow pkg="org.openreunion.forces"/>
+        <disallow pkg="org.openreunion.treasury"/>
+        <disallow pkg="org.openreunion.stores"/>
+        <disallow pkg="org.openreunion.personnel"/>
+        <disallow pkg="org.openreunion.colonies"/>
+        <disallow pkg="org.openreunion.spacelocal"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+        <disallow pkg="org.openreunion.politics"/>
+        <disallow pkg="org.openreunion.technology"/>
+        <disallow pkg="org.openreunion.manufacturing"/>
+        <disallow pkg="org.openreunion.time"/>
+        <subpackage name="geometry">
+            <disallow pkg="org.openreunion.i18n"/>
+            <disallow pkg="org.openreunion.ui.hit"/>
+            <disallow pkg="org.openreunion.ui.input"/>
+            <disallow pkg="org.openreunion.ui.screen"/>
+        </subpackage>
+        <subpackage name="hit">
+            <disallow pkg="org.openreunion.i18n"/>
+            <disallow pkg="org.openreunion.ui.geometry"/>
+            <disallow pkg="org.openreunion.ui.input"/>
+            <disallow pkg="org.openreunion.ui.screen"/>
+        </subpackage>
+        <subpackage name="input">
+            <disallow pkg="org.openreunion.i18n"/>
+            <disallow pkg="org.openreunion.ui.geometry"/>
+            <disallow pkg="org.openreunion.ui.hit"/>
+            <disallow pkg="org.openreunion.ui.screen"/>
+        </subpackage>
+        <subpackage name="screen">
+            <allow pkg="org.openreunion.media.asset"/>
+            <subpackage name="toolbar">
+                <allow pkg="org.openreunion.ui.screen.toolbar"/>
+                <disallow pkg="org.openreunion.ui.screen"/>
+            </subpackage>
+            <subpackage name="entry">
+                <allow pkg="org.openreunion.ui.screen.entry"/>
+                <disallow pkg="org.openreunion.ui.screen"/>
+            </subpackage>
+            <subpackage name="colony">
+                <allow pkg="org.openreunion.ui.screen.colony"/>
+                <allow pkg="org.openreunion.ui.screen.toolbar"/>
+                <disallow pkg="org.openreunion.ui.screen"/>
+            </subpackage>
+            <subpackage name="fleet">
+                <allow pkg="org.openreunion.ui.screen.fleet"/>
+                <allow pkg="org.openreunion.ui.screen.toolbar"/>
+                <disallow pkg="org.openreunion.ui.screen"/>
+            </subpackage>
+            <subpackage name="survey">
+                <allow pkg="org.openreunion.ui.screen.survey"/>
+                <allow pkg="org.openreunion.ui.screen.toolbar"/>
+                <disallow pkg="org.openreunion.ui.screen"/>
+            </subpackage>
+        </subpackage>
+    </subpackage>
+    <subpackage name="treasury">
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="stores">
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="manufacturing">
+        <disallow pkg="org.openreunion.entity"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.random"/>
+        <disallow pkg="org.openreunion.i18n"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="personnel">
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="colonies">
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="facilities">
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="forces">
+        <disallow pkg="org.openreunion.forces.space"/>
+        <disallow pkg="org.openreunion.forces.ground"/>
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+        <subpackage name="space">
+            <allow pkg="org.openreunion.forces.space"/>
+            <disallow pkg="org.openreunion.forces.ground"/>
+        </subpackage>
+        <subpackage name="ground">
+            <allow pkg="org.openreunion.forces.ground"/>
+            <disallow pkg="org.openreunion.forces.space"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="spacelocal">
+        <disallow pkg="org.openreunion.diagnostics"/>
+        <disallow pkg="org.openreunion.session"/>
+        <disallow pkg="org.openreunion.media"/>
+        <disallow pkg="org.openreunion.preferences"/>
+        <disallow pkg="org.openreunion.ui"/>
+        <disallow pkg="org.openreunion.io"/>
+        <disallow pkg="org.openreunion.headless"/>
+        <disallow pkg="org.openreunion.desktop"/>
+        <disallow pkg="org.openreunion.initialisation"/>
+        <disallow pkg="org.openreunion.persistence"/>
+    </subpackage>
+    <subpackage name="headless">
+        <allow pkg="org.openreunion.model"/>
+        <disallow pkg="org.openreunion.forces.ground"/>
+        <disallow pkg="org.openreunion.forces.space"/>
+        <disallow pkg="org.openreunion.spacelocal"/>
+        <disallow pkg="org.openreunion.colonies"/>
+        <allow class="org.openreunion.definitions.DefinitionCatalogue"/>
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <allow pkg="org.openreunion.media.asset"/>
+        <allow pkg="org.openreunion.media.admission"/>
+        <disallow pkg="org.openreunion.media"/>
+        <allow class="org.openreunion.session.PlaySession"/>
+        <allow class="org.openreunion.session.CommandGateway"/>
+        <allow class="org.openreunion.session.SessionId"/>
+        <allow class="org.openreunion.session.SessionHealth"/>
+        <allow pkg="org.openreunion.session.command"/>
+        <allow pkg="org.openreunion.session.projection"/>
+        <disallow pkg="org.openreunion.session"/>
+        <subpackage name="playthrough">
+            <disallow pkg="org.openreunion.ui"/>
+            <disallow pkg="org.openreunion.desktop"/>
+        </subpackage>
+    </subpackage>
+    <subpackage name="desktop">
+        <allow pkg="org.openreunion.model"/>
+        <disallow pkg="org.openreunion.forces.ground"/>
+        <disallow pkg="org.openreunion.forces.space"/>
+        <disallow pkg="org.openreunion.spacelocal"/>
+        <disallow pkg="org.openreunion.colonies"/>
+        <allow class="org.openreunion.definitions.DefinitionCatalogue"/>
+        <disallow pkg="org.openreunion.definitions"/>
+        <disallow pkg="org.openreunion.entity"/>
+        <allow pkg="org.openreunion.media.asset"/>
+        <allow pkg="org.openreunion.media.admission"/>
+        <allow pkg="org.openreunion.media.presentation"/>
+        <disallow pkg="org.openreunion.media"/>
+        <allow class="org.openreunion.session.PlaySession"/>
+        <allow class="org.openreunion.session.CommandGateway"/>
+        <allow class="org.openreunion.session.SessionId"/>
+        <allow class="org.openreunion.session.SessionHealth"/>
+        <allow pkg="org.openreunion.session.command"/>
+        <allow pkg="org.openreunion.session.projection"/>
+        <disallow pkg="org.openreunion.session"/>
+        <subpackage name="platform">
+            <allow pkg="org.openreunion.desktop.platform"/>
+            <allow pkg="org.openreunion.io.platform"/>
+            <allow pkg="org.openreunion.diagnostics"/>
+            <allow pkg="org.openreunion.i18n"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+        </subpackage>
+        <subpackage name="scaling">
+            <allow pkg="org.openreunion.desktop.scaling"/>
+            <allow pkg="org.openreunion.preferences"/>
+            <allow pkg="org.openreunion.ui.geometry"/>
+            <allow pkg="org.openreunion.diagnostics"/>
+            <allow pkg="org.openreunion.i18n"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+            <subpackage name="regular">
+                <disallow pkg="org.openreunion.desktop.scaling.highend"/>
+                <disallow pkg="org.openreunion.desktop.scaling.experimental"/>
+                <disallow pkg="com.badlogic.gdx"/>
+                <disallow pkg="org.lwjgl"/>
+            </subpackage>
+            <subpackage name="highend">
+                <disallow pkg="org.openreunion.desktop.scaling.regular"/>
+                <disallow pkg="org.openreunion.desktop.scaling.experimental"/>
+                <disallow pkg="com.badlogic.gdx"/>
+                <disallow pkg="org.lwjgl"/>
+            </subpackage>
+            <subpackage name="experimental">
+                <disallow pkg="org.openreunion.desktop.scaling.regular"/>
+                <disallow pkg="org.openreunion.desktop.scaling.highend"/>
+                <disallow pkg="com.badlogic.gdx"/>
+                <disallow pkg="org.lwjgl"/>
+            </subpackage>
+        </subpackage>
+        <subpackage name="settings">
+            <disallow pkg="org.openreunion.desktop.settings.render"/>
+            <allow pkg="org.openreunion.desktop.settings"/>
+            <allow pkg="org.openreunion.desktop.scaling"/>
+            <allow pkg="org.openreunion.preferences"/>
+            <allow pkg="org.openreunion.ui.input"/>
+            <allow pkg="org.openreunion.diagnostics"/>
+            <allow pkg="org.openreunion.i18n"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+            <disallow pkg="com.badlogic.gdx"/>
+            <disallow pkg="org.lwjgl"/>
+            <disallow pkg="java.awt"/>
+            <disallow pkg="javax.swing"/>
+            <subpackage name="render">
+                <allow pkg="com.badlogic.gdx"/>
+                <allow pkg="org.openreunion.desktop.settings.render"/>
+                <allow pkg="org.openreunion.desktop.settings"/>
+                <allow pkg="org.openreunion.desktop.scaling"/>
+                <allow pkg="org.openreunion.preferences"/>
+                <allow pkg="org.openreunion.diagnostics"/>
+                <allow class="org.openreunion.desktop.DesktopUiFont"/>
+                <allow pkg="org.openreunion.i18n"/>
+                <allow pkg="org.openreunion.collections"/>
+                <disallow pkg="org.openreunion"/>
+            </subpackage>
+        </subpackage>
+        <subpackage name="cutscene">
+            <disallow pkg="org.openreunion.desktop.cutscene.classic"/>
+            <allow pkg="org.openreunion.desktop.cutscene"/>
+            <allow pkg="org.openreunion.media.asset"/>
+            <allow pkg="org.openreunion.media.admission"/>
+            <allow pkg="org.openreunion.ui.geometry"/>
+            <allow pkg="org.openreunion.ui.input"/>
+            <allow pkg="org.openreunion.i18n"/>
+            <allow pkg="org.openreunion.collections"/>
+            <disallow pkg="org.openreunion"/>
+            <disallow pkg="com.badlogic.gdx"/>
+            <disallow pkg="org.lwjgl"/>
+            <disallow pkg="java.awt"/>
+            <disallow pkg="javax.swing"/>
+            <subpackage name="classic">
+                <allow pkg="org.openreunion.desktop.cutscene.classic"/>
+                <allow pkg="org.openreunion.desktop.cutscene"/>
+                <allow pkg="org.openreunion.media.asset"/>
+                <allow pkg="org.openreunion.media.admission"/>
+                <allow pkg="org.openreunion.media.presentation"/>
+                <allow pkg="org.openreunion.ui.geometry"/>
+                <allow pkg="org.openreunion.i18n"/>
+                <allow pkg="org.openreunion.collections"/>
+                <disallow pkg="org.openreunion"/>
+                <disallow pkg="com.badlogic.gdx"/>
+                <disallow pkg="org.lwjgl"/>
+                <disallow pkg="java.awt"/>
+                <disallow pkg="javax.swing"/>
+            </subpackage>
+        </subpackage>
+    </subpackage>
+</import-control>

@@ -1,0 +1,17 @@
+package org.openreunion.model;
+
+/** Canonical identifiers for the twelve Space Local bar progression flags. */
+public enum SpaceLocalFlag {
+    SPY_HUNTER_INTRODUCED,
+    SPY_CONTACTED,
+    BARTENDER_SPY_HINT_GIVEN,
+    INFORMER_PIRATE_INTRO_PAID,
+    BARTENDER_LEAGUE_TIP_PAID,
+    ERAN_LEAGUE_MISSION_ACCEPTED,
+    MKA_CONTACT_DISCLOSED,
+    BOUNTY_HUNTER_REFUSED,
+    PIRATE_DEAL_WINDOWS_OPENED,
+    BARTENDER_PIRATE_HINT_GIVEN,
+    BOUNTY_HUNTER_MET,
+    UNDORLING_PATRON_SPOKEN
+}

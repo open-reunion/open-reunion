@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.technology",
+  "inventions": [
+    {
+      "id": "nuclear-generator",
+      "research": {
+        "baseTime": 0
+      }
+    },
+    {
+      "id": "miner-droid",
+      "research": {
+        "baseTime": 200,
+        "requiredSkills": {
+          "physics": 1,
+          "electronics": 1
+        }
+      }
+    },
+    {
+      "id": "satellite",
+      "research": {
+        "baseTime": 140,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 1,
+          "electronics": 1
+        }
+      }
+    },
+    {
+      "id": "satellite-carrier",
+      "research": {
+        "baseTime": 270,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 2,
+          "electronics": 2
+        }
+      }
+    },
+    {
+      "id": "miner-station",
+      "research": {
+        "baseTime": 550,
+        "requiredSkills": {
+          "physics": 2,
+          "electronics": 2,
+          "artificialIntelligence": 1
+        }
+      }
+    },
+    {
+      "id": "transfer-ship",
+      "research": {
+        "baseTime": 2180,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 2,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "control-centre",
+      "research": {
+        "baseTime": 1550,
+        "requiredSkills": {
+          "physics": 4,
+          "electronics": 2
+        }
+      }
+    },
+    {
+      "id": "communicator",
+      "research": {
+        "baseTime": 1100,
+        "requiredSkills": {
+          "mathematics": 1,
+          "electronics": 1,
+          "artificialIntelligence": 2
+        }
+      }
+    },
+    {
+      "id": "trade-ship",
+      "research": {
+        "baseTime": 1900,
+        "requiredSkills": {
+          "mathematics": 3,
+          "physics": 4,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "hunter",
+      "research": {
+        "baseTime": 3300,
+        "requiredSkills": {
+          "mathematics": 3,
+          "physics": 3,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "laser-cannon",
+      "research": {
+        "baseTime": 1100,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 3,
+          "electronics": 1
+        }
+      }
+    },
+    {
+      "id": "radio",
+      "research": {
+        "baseTime": 1000,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 2
+        }
+      }
+    },
+    {
+      "id": "twin-laser-gun",
+      "research": {
+        "baseTime": 200,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 3,
+          "electronics": 2
+        }
+      }
+    },
+    {
+      "id": "hyperspace-drive",
+      "research": {
+        "baseTime": 6500,
+        "requiredSkills": {
+          "mathematics": 5,
+          "physics": 5,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "galleon",
+      "research": {
+        "baseTime": 4600,
+        "requiredSkills": {
+          "mathematics": 5,
+          "physics": 5,
+          "electronics": 4
+        }
+      }
+    },
+    {
+      "id": "starfighter",
+      "research": {
+        "baseTime": 3490,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 4,
+          "electronics": 4
+        }
+      }
+    },
+    {
+      "id": "trooper",
+      "research": {
+        "baseTime": 1400,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 4,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "tractor-beam",
+      "research": {
+        "baseTime": 2000,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 6,
+          "electronics": 3
+        }
+      }
+    },
+    {
+      "id": "pirate-ship",
+      "research": {
+        "baseTime": 2800,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 5,
+          "electronics": 5
+        }
+      }
+    },
+    {
+      "id": "spy-satellite",
+      "research": {
+        "baseTime": 3900,
+        "requiredSkills": {
+          "mathematics": 2,
+          "physics": 4,
+          "electronics": 5,
+          "artificialIntelligence": 4
+        }
+      }
+    },
+    {
+      "id": "battle-tank",
+      "research": {
+        "baseTime": 2100,
+        "requiredSkills": {
+          "mathematics": 3,
+          "physics": 5,
+          "electronics": 5
+        }
+      }
+    },
+    {
+      "id": "missile",
+      "research": {
+        "baseTime": 2600,
+        "requiredSkills": {
+          "mathematics": 3,
+          "physics": 3,
+          "electronics": 3,
+          "artificialIntelligence": 3
+        }
+      }
+    },
+    {
+      "id": "destroyer",
+      "research": {
+        "baseTime": 9500,
+        "requiredSkills": {
+          "mathematics": 6,
+          "physics": 6,
+          "electronics": 5
+        }
+      }
+    },
+    {
+      "id": "space-station",
+      "research": {
+        "baseTime": 7100,
+        "requiredSkills": {
+          "mathematics": 7,
+          "physics": 5,
+          "electronics": 7
+        }
+      }
+    },
+    {
+      "id": "spy-ship",
+      "research": {
+        "baseTime": 4050,
+        "requiredSkills": {
+          "mathematics": 6,
+          "physics": 6,
+          "electronics": 7,
+          "artificialIntelligence": 6
+        }
+      }
+    },
+    {
+      "id": "aircraft",
+      "research": {
+        "baseTime": 2500,
+        "requiredSkills": {
+          "mathematics": 6,
+          "physics": 7,
+          "electronics": 5,
+          "artificialIntelligence": 1
+        }
+      }
+    },
+    {
+      "id": "solar-plant",
+      "research": {
+        "baseTime": 6000,
+        "requiredSkills": {
+          "mathematics": 7,
+          "physics": 8,
+          "electronics": 3,
+          "artificialIntelligence": 3
+        }
+      }
+    },
+    {
+      "id": "meteor-disintegrator",
+      "research": {
+        "baseTime": 2000,
+        "requiredSkills": {
+          "mathematics": 4,
+          "physics": 7,
+          "electronics": 3,
+          "artificialIntelligence": 7
+        }
+      }
+    },
+    {
+      "id": "ion-cannon",
+      "research": {
+        "baseTime": 3900,
+        "requiredSkills": {
+          "mathematics": 4,
+          "physics": 6,
+          "electronics": 5,
+          "artificialIntelligence": 8
+        }
+      }
+    },
+    {
+      "id": "radiation-shield",
+      "research": {
+        "baseTime": 4000,
+        "requiredSkills": {
+          "mathematics": 1,
+          "physics": 8,
+          "electronics": 2
+        }
+      }
+    },
+    {
+      "id": "plasma-gun",
+      "research": {
+        "baseTime": 6600,
+        "requiredSkills": {
+          "mathematics": 3,
+          "physics": 8,
+          "electronics": 4
+        }
+      }
+    },
+    {
+      "id": "missile-launcher",
+      "research": {
+        "baseTime": 1000,
+        "requiredSkills": {
+          "mathematics": 5,
+          "physics": 6,
+          "electronics": 5,
+          "artificialIntelligence": 7
+        }
+      }
+    },
+    {
+      "id": "cruiser",
+      "research": {
+        "baseTime": 11000,
+        "requiredSkills": {
+          "mathematics": 6,
+          "physics": 8,
+          "electronics": 8,
+          "artificialIntelligence": 3
+        }
+      }
+    },
+    {
+      "id": "mental-radar",
+      "research": {
+        "baseTime": 10000,
+        "requiredSkills": {
+          "mathematics": 8,
+          "physics": 5,
+          "electronics": 8,
+          "artificialIntelligence": 9
+        }
+      }
+    },
+    {
+      "id": "energy-shield",
+      "research": {
+        "baseTime": 5000,
+        "requiredSkills": {
+          "mathematics": 9,
+          "physics": 9,
+          "electronics": 6,
+          "artificialIntelligence": 1
+        }
+      }
+    }
+  ]
+}

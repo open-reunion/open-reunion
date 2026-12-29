@@ -1,0 +1,2 @@
+rootProject.name = 'open-reunion'
+include 'core', 'io', 'headless', 'lwjgl3'

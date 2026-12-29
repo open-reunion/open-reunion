@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+
+app_path=$0
+while [ -L "$app_path" ]; do
+    app_dir=$(CDPATH= cd -P -- "$(dirname -- "$app_path")" && pwd)
+    link=$(readlink "$app_path" 2>/dev/null || true)
+    if [ -z "$link" ]; then
+        ls_out=$(ls -ld -- "$app_path")
+        link=${ls_out#*' -> '}
+    fi
+    case "$link" in
+        /*) app_path=$link ;;
+        *)  app_path="$app_dir/$link" ;;
+    esac
+done
+
+APP_HOME=$(CDPATH= cd -P -- "$(dirname -- "$app_path")" && pwd)
+
+java_major_version() {
+    ver_line=$("$1" -version 2>&1 | grep -m 1 'version "' || true)
+    ver_quoted=${ver_line#*\"}
+    ver_raw=${ver_quoted%%\"*}
+    major=${ver_raw%%.*}
+    major=${major%%_*}
+    major=${major%%-*}
+    major=${major%%+*}
+    case "$major" in
+        ''|*[!0-9]*) printf '0\n' ;;
+        *) printf '%s\n' "$major" ;;
+    esac
+}
+
+if [ -x "$APP_HOME/runtime/bin/java" ]; then
+    JAVA_BIN="$APP_HOME/runtime/bin/java"
+else
+    if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+        JAVA_BIN="$JAVA_HOME/bin/java"
+    else
+        JAVA_BIN=$(command -v java || true)
+    fi
+    if [ -z "$JAVA_BIN" ] || [ ! -x "$JAVA_BIN" ]; then
+        printf 'Error: Java 25 or newer is required to run Open Reunion.\n' >&2
+        printf 'Install Java 25+ (or set JAVA_HOME), or use the bundled-runtime release.\n' >&2
+        exit 1
+    fi
+    MAJOR=$(java_major_version "$JAVA_BIN")
+    if [ "$MAJOR" -lt 25 ]; then
+        printf 'Error: Open Reunion requires Java 25 or newer (found major version %s from %s).\n' "$MAJOR" "$JAVA_BIN" >&2
+        exit 1
+    fi
+fi
+
+DARWIN_ARG=""
+case "$(uname -s)" in
+    Darwin*) DARWIN_ARG="-XstartOnFirstThread" ;;
+esac
+
+if [ -n "${OPEN_REUNION_OPTS:-}" ]; then
+    set -f
+    # shellcheck disable=SC2086
+    exec "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" ${DARWIN_ARG:+"$DARWIN_ARG"} $OPEN_REUNION_OPTS -cp "$APP_HOME/lib/*" org.openreunion.desktop.DesktopLauncher "$@"
+else
+    exec "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" ${DARWIN_ARG:+"$DARWIN_ARG"} -cp "$APP_HOME/lib/*" org.openreunion.desktop.DesktopLauncher "$@"
+fi

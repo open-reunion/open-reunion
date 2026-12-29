@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Open Reunion
+Exec=open-reunion
+Icon=org.openreunion
+StartupWMClass=org.openreunion
+Terminal=false
+Categories=Game;StrategyGame;

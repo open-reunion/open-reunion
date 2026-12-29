@@ -1,0 +1,602 @@
+package org.openreunion.desktop;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalInt;
+import org.openreunion.definitions.DefinitionCatalogue;
+import org.openreunion.i18n.TextCatalogue;
+import org.openreunion.i18n.TextKey;
+import org.openreunion.media.admission.AdmittedMediaSet;
+import org.openreunion.media.admission.MediaVerificationException;
+import org.openreunion.media.asset.UiScreenPictureAsset;
+import org.openreunion.media.presentation.CharsetBlitter;
+import org.openreunion.media.presentation.CharsetGlyphSheet;
+import org.openreunion.media.presentation.IndexedCanvas;
+import org.openreunion.media.presentation.IndexedIcon;
+import org.openreunion.media.presentation.IndexedPicture;
+import org.openreunion.media.presentation.MediaRoleRepository;
+import org.openreunion.media.presentation.VgaDac;
+import org.openreunion.model.HeroId;
+import org.openreunion.persistence.SaveSlot;
+import org.openreunion.persistence.SaveSlotSummary;
+import org.openreunion.preferences.Improvement;
+import org.openreunion.session.projection.CampaignView;
+import org.openreunion.session.projection.ManufacturingView;
+import org.openreunion.session.projection.NavigationScreen;
+import org.openreunion.session.projection.SessionProjection;
+import org.openreunion.time.GameDate;
+import org.openreunion.ui.screen.entry.EntryMenuAction;
+import org.openreunion.ui.screen.entry.EntryMenuHotspots;
+import org.openreunion.ui.screen.toolbar.ToolbarCommand;
+import org.openreunion.ui.screen.toolbar.ToolbarSlots;
+
+/**
+ * Pure {@code 320x200} indexed compositor for all Original gameplay screens, Entry Menu, Hero Selection, shared
+ * {@code 320x49} top chrome, modal overlay dispatch, and hardware-aligned cursors.
+ */
+final class DesktopScreenCompositor {
+    private DesktopScreenCompositor() {}
+
+    /**
+     * Composites the active {@code 320x200} Original screen into {@code presenter}.
+     *
+     * @throws MediaVerificationException if any required admitted media member fails live runtime verification
+     */
+    static String renderOriginalFrame(
+            OriginalCanvasPresenter presenter,
+            MediaRoleRepository repo,
+            AdmittedMediaSet mediaSet,
+            DefinitionCatalogue catalogue,
+            SessionProjection projection,
+            DesktopUiState ui,
+            List<SaveSlotSummary> saveSlotSummaries,
+            SaveSlotLabelStore labelStore) {
+        Objects.requireNonNull(presenter, "presenter");
+        Objects.requireNonNull(repo, "repo");
+        Objects.requireNonNull(mediaSet, "mediaSet");
+        Objects.requireNonNull(catalogue, "catalogue");
+        Objects.requireNonNull(projection, "projection");
+        Objects.requireNonNull(ui, "ui");
+        Objects.requireNonNull(saveSlotSummaries, "saveSlotSummaries");
+        Objects.requireNonNull(labelStore, "labelStore");
+
+        IndexedCanvas canvas = presenter.canvas();
+        VgaDac dac = presenter.dac();
+        NavigationScreen screen = projection.activeScreen();
+
+        if (screen == NavigationScreen.ENTRY_MENU) {
+            renderEntryMenu(repo, mediaSet, canvas, dac, ui);
+            return "ENTRY_MENU:" + ui.pointerSceneX() + "," + ui.pointerSceneY();
+        }
+        if (screen == NavigationScreen.HERO_SELECTION) {
+            HeroId splash = ui.heroConfirmationSplash();
+            if (splash != null) {
+                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, splash);
+                return "HERO_SPLASH:" + splash.name();
+            }
+            renderHeroSelection(repo, mediaSet, canvas, dac, ui);
+            return "HERO_SELECTION:" + ui.pointerSceneX() + "," + ui.pointerSceneY();
+        }
+        if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
+            HeroId splash = ui.heroConfirmationSplash();
+            renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, splash);
+            return "HERO_SPLASH:" + splash.name();
+        }
+        if (screen == NavigationScreen.ALIEN_SCENE) {
+            dac.clearAlertFlash();
+            SpaceLocalAndDiplomacyRenderer.renderAlienScene(canvas, dac, repo, mediaSet, projection.campaign(), ui);
+            if (ui.isPointerInScene()) {
+                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+                dac.loadCursorPalette(iconMain);
+                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+            }
+            return "ALIEN_SCENE:" + projection.revision() + ":" + ui.alienSceneFrame();
+        }
+        if (screen == NavigationScreen.DEFEAT_ENDING) {
+            dac.clearAlertFlash();
+            GroundBattleScreensRenderer.renderDefeatEnding(canvas, dac, repo, mediaSet, projection.campaign(), ui);
+            if (ui.isPointerInScene()) {
+                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+                dac.loadCursorPalette(iconMain);
+                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+            }
+            return "DEFEAT_ENDING:" + projection.revision() + ":" + ui.defeatEndingSlide() + ":" + ui.defeatAnimFrame();
+        }
+        if (screen == NavigationScreen.VICTORY_ENDING) {
+            dac.clearAlertFlash();
+            if (ui.victoryEndingPresentation().rendersToIndexedCanvas()) {
+                ui.victoryEndingPresentation().renderToIndexedCanvas(canvas, dac, repo, mediaSet, ui);
+            }
+            return "VICTORY_ENDING:"
+                    + projection.revision()
+                    + ":"
+                    + ui.victoryStage().name()
+                    + ":"
+                    + ui.victoryStageTick();
+        }
+        if (screen == NavigationScreen.ALIEN_TALK && ui.isPrisonerIntroActive()) {
+            dac.clearAlertFlash();
+            SpaceLocalAndDiplomacyRenderer.renderPrisonerIntroScene10(canvas, dac, repo, mediaSet, ui);
+            if (ui.isPointerInScene()) {
+                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+                dac.loadCursorPalette(iconMain);
+                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+            }
+            return "ALIEN_TALK_SCENE10:" + projection.revision() + ":" + ui.prisonerIntroFrame();
+        }
+
+        // All in-game and disk screens share the canonical 320x49 top chrome.
+        IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+        IndexedPicture textPic = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.TEXT);
+        List<IndexedIcon> icons = repo.readToolbarIcons(mediaSet);
+        CharsetGlyphSheet charset = repo.readCharsetSheet(mediaSet);
+
+        dac.initialiseSharedChrome(iconMain, textPic);
+
+        if (screen == NavigationScreen.ENTRY_DISK) {
+            TextCatalogue textCatalogue = ui.textCatalogue();
+            renderSharedTopChrome(
+                    canvas,
+                    dac,
+                    iconMain,
+                    textPic,
+                    icons,
+                    charset,
+                    DesktopToolbarResolver.activeToolbar(catalogue, projection, ui),
+                    ui,
+                    Header.preview(saveSlotSummaries, ui.diskSelectedSlot(), textCatalogue),
+                    projection);
+            DiskOperationsRenderer.renderDiskScreen(
+                    canvas,
+                    dac,
+                    repo,
+                    mediaSet,
+                    charset,
+                    projection,
+                    ui,
+                    saveSlotSummaries,
+                    labelStore,
+                    false,
+                    autosaveLabels(textCatalogue));
+            applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
+            return "ENTRY_DISK:" + projection.revision();
+        }
+
+        if (!(projection.campaign() instanceof CampaignView.Active active)) {
+            canvas.clear(0x40);
+            applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
+            return "INACTIVE";
+        }
+
+        ToolbarSlots toolbarCmds = DesktopToolbarResolver.activeToolbar(catalogue, projection, ui);
+        long headerCredits = active.resources().credits();
+        if (screen == NavigationScreen.INFO_BUY
+                && active.economy().manufacturing().editor()
+                        instanceof ManufacturingView.ActiveManufacturingEditorView.Open open) {
+            headerCredits += open.netCreditDelta();
+        }
+        boolean preview = screen == NavigationScreen.CAMPAIGN_DISK
+                && !ui.survey().isCreditsSubscreenActive()
+                && ui.inlineEditorKind() != DesktopUiState.InlineEditorKind.DISK_SAVE_NAME;
+        TextCatalogue textCatalogue = ui.textCatalogue();
+        Header header = preview
+                ? Header.preview(saveSlotSummaries, ui.diskSelectedSlot(), textCatalogue)
+                : Header.values(headerCredits, active.date(), ui.isCreditsFlashActive());
+        renderSharedTopChrome(canvas, dac, iconMain, textPic, icons, charset, toolbarCmds, ui, header, projection);
+
+        switch (screen) {
+            case COMMAND_ROOM ->
+                CommandRoomAndPersonnelRenderer.renderCommandRoom(canvas, dac, repo, mediaSet, active, ui);
+            case PERSONNEL -> {
+                if (ui.personnelSubscreen() == DesktopUiState.PersonnelSubscreen.ADVISOR_DIALOGUE) {
+                    CommandRoomAndPersonnelRenderer.renderAdvisorDialogue(
+                            canvas, dac, repo, mediaSet, charset, active, ui);
+                } else {
+                    CommandRoomAndPersonnelRenderer.renderCommandersHiring(
+                            canvas, dac, repo, mediaSet, charset, active, ui);
+                }
+            }
+            case COLONY_SURFACE -> {
+                if (ui.isSurfaceShowingMine()) {
+                    ColonySurfaceRenderer.renderMineControl(canvas, dac, repo, mediaSet, catalogue, charset, active);
+                } else {
+                    ColonySurfaceRenderer.renderColonySurface(
+                            canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+                }
+            }
+            case COLONY_INFO ->
+                PlanetInfoAndColonisationRenderer.renderPlanetInfo(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case RESEARCH ->
+                ResearchAndManufacturingRenderer.renderResearch(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case INFO_BUY ->
+                ResearchAndManufacturingRenderer.renderInfoBuy(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case STAR_MAP ->
+                StarMapMessagesAndCreditsRenderer.renderStarMap(canvas, dac, repo, mediaSet, catalogue, active, ui);
+            case SHIP_INFO ->
+                FleetDesktopRenderer.renderShipInfo(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, textCatalogue);
+            case FLEET_CONTROL ->
+                FleetDesktopRenderer.renderFleetControl(canvas, dac, repo, mediaSet, catalogue, active, ui);
+            case CARGO_MANIFEST ->
+                FleetDesktopRenderer.renderCargoManifest(canvas, dac, repo, mediaSet, charset, active, ui);
+            case DESTINATION_PICKER ->
+                FleetDesktopRenderer.renderDestinationPicker(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case NEW_FLEET_GROUP ->
+                FleetDesktopRenderer.renderNewFleetGroup(canvas, dac, repo, mediaSet, charset, active, ui);
+            case GROUP_COMPOSITION ->
+                FleetDesktopRenderer.renderGroupComposition(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case TRADE_ROUTE_INSPECTOR ->
+                TradeRouteInspectorRenderer.render(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, textCatalogue);
+            case MESSAGES_LOG ->
+                StarMapMessagesAndCreditsRenderer.renderMessagesLog(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, ui);
+            case SPACE_LOCAL ->
+                SpaceLocalAndDiplomacyRenderer.renderSpaceLocal(canvas, dac, repo, mediaSet, charset, active, ui);
+            case ALIEN_TALK ->
+                SpaceLocalAndDiplomacyRenderer.renderAlienTalk(canvas, dac, repo, mediaSet, charset, active, ui);
+            case COLONISATION ->
+                PlanetInfoAndColonisationRenderer.renderColonisation(
+                        canvas, dac, repo, mediaSet, catalogue, charset, active, textCatalogue);
+            case MAIN_COMPUTER ->
+                MainComputerRenderer.renderMainComputer(canvas, dac, repo, mediaSet, charset, active, ui);
+            case SPACE_COMBAT -> SpaceCombatRadarRenderer.renderSpaceCombat(canvas, dac, repo, mediaSet, active, ui);
+            case SPACE_COMBAT_RESULT ->
+                SpaceCombatRadarRenderer.renderSpaceCombatResult(canvas, dac, repo, mediaSet, charset, active);
+            case GROUND_ASSIGNMENT ->
+                GroundBattleScreensRenderer.renderGroundAssignment(
+                        canvas, dac, repo, mediaSet, charset, active, ui.textCatalogue());
+            case GROUND_COMBAT -> {
+                if (ui.groundCombatPresentation().rendersToIndexedCanvas()) {
+                    ui.groundCombatPresentation()
+                            .renderToIndexedCanvas(
+                                    canvas,
+                                    dac,
+                                    repo,
+                                    mediaSet,
+                                    charset,
+                                    active.economy().groundCombat().pendingEncounter());
+                }
+            }
+            case GROUND_COMBAT_RESULT ->
+                GroundBattleScreensRenderer.renderGroundCombatResult(canvas, dac, repo, mediaSet, charset, active, ui);
+            case CAMPAIGN_DISK -> {
+                if (ui.survey().isCreditsSubscreenActive()) {
+                    StarMapMessagesAndCreditsRenderer.renderCredits(canvas, dac, charset, ui);
+                } else {
+                    DiskOperationsRenderer.renderDiskScreen(
+                            canvas,
+                            dac,
+                            repo,
+                            mediaSet,
+                            charset,
+                            projection,
+                            ui,
+                            saveSlotSummaries,
+                            labelStore,
+                            true,
+                            autosaveLabels(textCatalogue));
+                }
+            }
+            default -> {}
+        }
+
+        if (ui.survey().isSatelliteAnimActive()) {
+            StarMapMessagesAndCreditsRenderer.renderSatelliteLaunchOverlay(
+                    canvas,
+                    dac,
+                    repo,
+                    mediaSet,
+                    ui.survey().satelliteAnimKind(),
+                    ui.survey().satelliteAnimStep());
+        }
+
+        applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
+        return screen.name() + ":" + projection.revision() + ":" + ui.animTick();
+    }
+
+    private static DiskOperationsRenderer.AutosaveLabels autosaveLabels(TextCatalogue textCatalogue) {
+        return new DiskOperationsRenderer.AutosaveLabels(
+                textCatalogue.get(TextKey.DISK_AUTOSAVE_CORRUPT),
+                (year, month, day) -> textCatalogue.format(
+                        TextKey.DISK_AUTOSAVE_SLOT, Map.of("year", year, "month", month, "day", day)));
+    }
+
+    /** Renders the hero confirmation splash ({@code GRAFIKA/HERO1.PIC} or {@code HERO2.PIC}). */
+    static void renderHeroConfirmationSplash(
+            MediaRoleRepository repo, AdmittedMediaSet mediaSet, IndexedCanvas canvas, VgaDac dac, HeroId hero) {
+        UiScreenPictureAsset splashAsset =
+                hero == HeroId.HERO_TWO ? UiScreenPictureAsset.HERO2 : UiScreenPictureAsset.HERO1;
+        IndexedPicture splash = repo.readIndexedPicture(mediaSet, splashAsset);
+        canvas.clear(0);
+        dac.clearAlertFlash();
+        dac.loadFullScreenPalette(splash);
+        canvas.blitOpaque(splash, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
+    }
+
+    private static void renderEntryMenu(
+            MediaRoleRepository repo, AdmittedMediaSet mediaSet, IndexedCanvas canvas, VgaDac dac, DesktopUiState ui) {
+        IndexedPicture optionsPic = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.OPTIONS);
+        canvas.clear(0);
+        dac.clearAlertFlash();
+        dac.loadFullScreenPalette(optionsPic);
+        canvas.blitOpaque(optionsPic, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
+        boolean replayHighlighted = (ui.isPointerInScene() || ui.isKeyboardFocusVisible())
+                && EntryMenuHotspots.resolve(ui.pointerSceneX(), ui.pointerSceneY())
+                        .filter(action -> action == EntryMenuAction.REPLAY_INTRO)
+                        .isPresent();
+        renderReplayIntroCornerButton(canvas, replayHighlighted, ui.textCatalogue());
+        if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
+            IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+            dac.loadCursorPalette(iconMain);
+            canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+        }
+    }
+
+    private static void renderReplayIntroCornerButton(
+            IndexedCanvas canvas, boolean highlighted, TextCatalogue textCatalogue) {
+        // Use OPTIONS.PIC's own metallic greyscale ramp (0x21..0x3E) so DAC palette slots remain unmodified.
+        int topLeftFrame = highlighted ? 0x30 : 0x3A;
+        int bottomRightFrame = highlighted ? 0x35 : 0x3D;
+        int boxMinX = 236;
+        int boxMaxX = 311;
+        int boxMinY = 182;
+        int boxMaxY = 193;
+        for (int x = boxMinX; x <= boxMaxX; x++) {
+            canvas.setPixel(x, boxMinY, topLeftFrame);
+            canvas.setPixel(x, boxMaxY, bottomRightFrame);
+        }
+        for (int y = boxMinY + 1; y < boxMaxY; y++) {
+            canvas.setPixel(boxMinX, y, topLeftFrame);
+            canvas.setPixel(boxMaxX, y, bottomRightFrame);
+        }
+
+        int[] rowColours = highlighted
+                ? new int[] {0x25, 0x28, 0x2B, 0x2E, 0x31, 0x34}
+                : new int[] {0x2F, 0x31, 0x34, 0x35, 0x38, 0x3A};
+        String label = textCatalogue.get(TextKey.HOTSPOT_REPLAY_INTRO);
+        int cursorX = 240;
+        int originY = 185;
+        for (int i = 0; i < label.length(); i++) {
+            char ch = label.charAt(i);
+            if (ch == ' ') {
+                cursorX += 4;
+                continue;
+            }
+            int[] rows = metallicCornerGlyphRows(ch);
+            for (int r = 0; r < rows.length; r++) {
+                int bits = rows[r];
+                int colour = rowColours[r];
+                for (int c = 0; c < 5; c++) {
+                    if ((bits & (1 << (4 - c))) != 0) {
+                        canvas.setPixel(cursorX + c, originY + r, colour);
+                    }
+                }
+            }
+            cursorX += 6;
+        }
+    }
+
+    private static int[] metallicCornerGlyphRows(char ch) {
+        return switch (ch) {
+            case 'R' -> new int[] {0b11110, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001};
+            case 'E' -> new int[] {0b11111, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111};
+            case 'P' -> new int[] {0b11110, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000};
+            case 'L' -> new int[] {0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111};
+            case 'A' -> new int[] {0b01110, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001};
+            case 'Y' -> new int[] {0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100};
+            case 'I' -> new int[] {0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b11111};
+            case 'N' -> new int[] {0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001};
+            case 'T' -> new int[] {0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100};
+            case 'O' -> new int[] {0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110};
+            default -> new int[6];
+        };
+    }
+
+    private static void renderHeroSelection(
+            MediaRoleRepository repo, AdmittedMediaSet mediaSet, IndexedCanvas canvas, VgaDac dac, DesktopUiState ui) {
+        IndexedPicture choisePic = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.CHOISE);
+        canvas.clear(0);
+        dac.clearAlertFlash();
+        dac.loadFullScreenPalette(choisePic);
+        canvas.blitOpaque(choisePic, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
+        if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
+            IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+            dac.loadCursorPalette(iconMain);
+            canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+        }
+    }
+
+    private static void renderSharedTopChrome(
+            IndexedCanvas canvas,
+            VgaDac dac,
+            IndexedPicture iconMain,
+            IndexedPicture textPic,
+            List<IndexedIcon> icons,
+            CharsetGlyphSheet charset,
+            ToolbarSlots toolbarCommands,
+            DesktopUiState ui,
+            Header header,
+            SessionProjection projection) {
+        boolean tradeRoutes = projection.improvementSelections().isEnabled(Improvement.TRADE_ROUTES);
+        if (tradeRoutes) {
+            dac.loadGreenAccentRamp();
+        }
+        boolean hasPageTwo = toolbarCommands.hasPageTwo();
+        int effectivePage = hasPageTwo ? ui.toolbarPage() : 0;
+        int pageOffset = effectivePage * ToolbarSlots.SLOTS_PER_PAGE;
+        for (int c = 0; c < ToolbarSlots.SLOTS_PER_PAGE; c++) {
+            canvas.blitOpaque(iconMain, 0, 0, 48, 32, c * 48, 0, 2);
+            var commandOpt = toolbarCommands.commandAt(pageOffset + c);
+            if (commandOpt.isPresent()) {
+                ToolbarCommand command = commandOpt.get();
+                if (command.isAvailable(tradeRoutes)) {
+                    OptionalInt iconIdxOpt = command.iconIndex();
+                    if (iconIdxOpt.isPresent()) {
+                        int iconIdx = iconIdxOpt.getAsInt();
+                        if (iconIdx < icons.size()) {
+                            canvas.blitToolbarIcon(icons.get(iconIdx), c);
+                        }
+                    } else {
+                        drawSynthesisedToolbarBadge(canvas, charset, c, command, ui.textCatalogue());
+                    }
+                }
+            }
+        }
+        int arrowSrcX;
+        if (!hasPageTwo) {
+            arrowSrcX = 112;
+        } else if (effectivePage == 0) {
+            arrowSrcX = 80;
+        } else {
+            arrowSrcX = 48;
+        }
+        canvas.blitOpaque(iconMain, arrowSrcX, 0, 32, 32, 288, 0, 2);
+        canvas.blitOpaque(textPic, 0, 0, 320, 17, 0, 32, 0x24);
+
+        String hoverText = resolveHeaderLeftText(ui, projection);
+        if (!hoverText.isEmpty()) {
+            int charsToDraw = Math.min(18, hoverText.length());
+            CharsetBlitter.drawText6x8(canvas, charset, 16, 37, charsToDraw, hoverText, 0x34);
+        }
+
+        CharsetBlitter.drawText6x8(canvas, charset, 144, 37, 10, header.credits(), header.creditsColour());
+        CharsetBlitter.drawText6x8(canvas, charset, 224, 37, 13, header.date(), header.dateColour());
+    }
+
+    private static void drawSynthesisedToolbarBadge(
+            IndexedCanvas canvas,
+            CharsetGlyphSheet charset,
+            int slotCol,
+            ToolbarCommand command,
+            TextCatalogue textCatalogue) {
+        int dstX = (slotCol * 48) + 4;
+        int dstY = 4;
+        canvas.fillRect(dstX, dstY, IndexedIcon.WIDTH, IndexedIcon.HEIGHT, 0x01);
+        canvas.fillRect(dstX + 1, dstY + 1, IndexedIcon.WIDTH - 2, IndexedIcon.HEIGHT - 2, 0x00);
+        switch (command) {
+            case ROUTE_ADD ->
+                CharsetBlitter.drawText6x8(
+                        canvas,
+                        charset,
+                        dstX + 10,
+                        dstY + 8,
+                        3,
+                        textCatalogue.get(TextKey.CHROME_ROUTE_ICON_ADD),
+                        0x38);
+            case ROUTE_DELETE ->
+                CharsetBlitter.drawText6x8(
+                        canvas,
+                        charset,
+                        dstX + 10,
+                        dstY + 8,
+                        3,
+                        textCatalogue.get(TextKey.CHROME_ROUTE_ICON_DEL),
+                        0xFC);
+            case ROUTE_UNDO ->
+                CharsetBlitter.drawText6x8(
+                        canvas,
+                        charset,
+                        dstX + 7,
+                        dstY + 8,
+                        4,
+                        textCatalogue.get(TextKey.CHROME_ROUTE_ICON_UNDO),
+                        0xF9);
+            default -> {}
+        }
+    }
+
+    private record Header(String credits, String date, int creditsColour, int dateColour) {
+        static Header values(long credits, GameDate date, boolean flash) {
+            String stamp = date.year() + "-" + date.month() + "-" + date.day() + "-" + date.hour();
+            return new Header(Long.toString(credits), stamp, flash ? 0xFC : 0x34, 0x34);
+        }
+
+        static Header preview(List<SaveSlotSummary> summaries, int selected, TextCatalogue textCatalogue) {
+            Header blank = new Header("", "", 0x34, 0x34);
+            for (var summary : summaries) {
+                int row = switch (summary.slot()) {
+                    case SaveSlot.ManualSlot(int index) -> index;
+                    case SaveSlot.RollingSlot _ -> SaveSlot.ManualSlot.MAX_SLOT + 1;
+                };
+                if (row == selected) {
+                    return switch (summary) {
+                        case SaveSlotSummary.Occupied save -> values(save.credits(), save.date(), false);
+                        case SaveSlotSummary.Empty _ -> blank;
+                        case SaveSlotSummary.Corrupt _ -> {
+                            String err = textCatalogue.get(TextKey.CHROME_STATUS_ERROR);
+                            yield new Header(err, err, 0xFC, 0xFC);
+                        }
+                    };
+                }
+            }
+            return blank;
+        }
+    }
+
+    private static String resolveHeaderLeftText(DesktopUiState ui, SessionProjection projection) {
+        if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
+            if (ui.inlineEditorKind() == DesktopUiState.InlineEditorKind.DISCOVERY_PLANET_NAME) {
+                return "";
+            }
+            return ui.isModalBlinkPromptVisible() ? ui.textCatalogue().get(TextKey.CHROME_PRESS_MOUSE_BUTTON) : "";
+        }
+        String flash = ui.statusFlashMessage();
+        if (!flash.isEmpty()) {
+            return flash;
+        }
+        return ui.hoverCaption();
+    }
+
+    private static void applyChromeOverlaysAndCursor(
+            IndexedCanvas canvas,
+            VgaDac dac,
+            IndexedPicture iconMain,
+            MediaRoleRepository repo,
+            AdmittedMediaSet mediaSet,
+            DefinitionCatalogue catalogue,
+            CharsetGlyphSheet charset,
+            SessionProjection projection,
+            DesktopUiState ui) {
+        dac.restoreSceneFontRamps();
+        if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
+            DesktopModalRenderer.renderActiveModalBox(canvas, repo, mediaSet, catalogue, charset, projection, ui);
+        }
+        if (ui.alertFlashStep() >= 0) {
+            dac.setAlertFlashStep(ui.alertFlashStep());
+            // Some scenes have no index-zero pixels. Leave edge artwork intact between pulses.
+            if (dac.sixBitChannel(0, 0) > 0) {
+                canvas.drawRectOutlineZeroBased(0, 0, IndexedCanvas.WIDTH - 1, IndexedCanvas.HEIGHT - 1, 0);
+            }
+        } else {
+            dac.clearAlertFlash();
+        }
+        if (projection.improvementSelections().isEnabled(Improvement.KEYBOARD_INPUT) && ui.isKeyboardFocusVisible()) {
+            drawKeyboardFocusCrosshair(canvas, ui.pointerSceneX(), ui.pointerSceneY());
+        }
+        if (ui.isPointerInScene()) {
+            canvas.blitCursor(iconMain, ui.cursorId(), ui.pointerSceneX(), ui.pointerSceneY());
+        }
+    }
+
+    private static void drawKeyboardFocusCrosshair(IndexedCanvas canvas, int x, int y) {
+        for (int dx = -2; dx <= 2; dx++) {
+            int px = x + dx;
+            if (px >= 0 && px < IndexedCanvas.WIDTH && y >= 0 && y < IndexedCanvas.HEIGHT && Math.abs(dx) == 2) {
+                canvas.setPixel(px, y, 0x35);
+            }
+        }
+        for (int dy = -2; dy <= 2; dy++) {
+            int py = y + dy;
+            if (x >= 0 && x < IndexedCanvas.WIDTH && py >= 0 && py < IndexedCanvas.HEIGHT && Math.abs(dy) == 2) {
+                canvas.setPixel(x, py, 0x35);
+            }
+        }
+    }
+}

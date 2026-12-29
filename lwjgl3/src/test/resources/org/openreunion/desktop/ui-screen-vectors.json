@@ -1,0 +1,608 @@
+{
+  "sharedChrome": {
+    "toolbarSlots": [
+      { "slot": 1, "x1": 0, "y1": 0, "x2": 47, "y2": 32 },
+      { "slot": 2, "x1": 48, "y1": 0, "x2": 95, "y2": 32 },
+      { "slot": 3, "x1": 96, "y1": 0, "x2": 143, "y2": 32 },
+      { "slot": 4, "x1": 144, "y1": 0, "x2": 191, "y2": 32 },
+      { "slot": 5, "x1": 192, "y1": 0, "x2": 239, "y2": 32 },
+      { "slot": 6, "x1": 240, "y1": 0, "x2": 287, "y2": 32 }
+    ],
+    "pageArrow": { "id": 13, "x1": 288, "y1": 0, "x2": 319, "y2": 32 },
+    "clockControl": { "id": 14, "x1": 218, "y1": 34, "x2": 319, "y2": 45, "caption": "Game date" },
+    "hoverRegion": { "x1": 16, "y1": 37, "x2": 123, "y2": 44 },
+    "creditsRegion": { "x1": 144, "y1": 37, "x2": 203, "y2": 44 },
+    "dateRegion": { "x1": 224, "y1": 37, "x2": 301, "y2": 44 }
+  },
+  "screens": [
+    {
+      "key": "ENTRY_MENU",
+      "descriptor": 0,
+      "backdropPath": "GRAFIKA/OPTIONS.PIC",
+      "clockLive": false,
+      "toolbar": ["", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "NEW GAME", "x1": 75, "y1": 48, "x2": 250, "y2": 75 },
+        { "id": 2, "name": "LOAD GAME", "x1": 75, "y1": 76, "x2": 250, "y2": 104 },
+        { "id": 3, "name": "QUIT", "x1": 75, "y1": 105, "x2": 250, "y2": 132 }
+      ],
+      "excludedRegions": [
+        { "name": "TOP_MARGIN", "x1": 75, "y1": 0, "x2": 250, "y2": 47 },
+        { "name": "BOTTOM_MARGIN", "x1": 75, "y1": 133, "x2": 250, "y2": 199 },
+        { "name": "LEFT_MARGIN", "x1": 0, "y1": 48, "x2": 74, "y2": 132 },
+        { "name": "RIGHT_MARGIN", "x1": 251, "y1": 48, "x2": 319, "y2": 132 }
+      ]
+    },
+    {
+      "key": "HERO_SELECTION",
+      "descriptor": 0,
+      "backdropPath": "GRAFIKA/CHOISE.PIC",
+      "clockLive": false,
+      "toolbar": ["", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "HERO_TWO", "x1": 0, "y1": 0, "x2": 159, "y2": 199 },
+        { "id": 2, "name": "HERO_ONE", "x1": 160, "y1": 0, "x2": 319, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "COMMAND_ROOM",
+      "descriptor": 1,
+      "backdropPath": "GRAFIKA/MAIN.PIC",
+      "clockLive": true,
+      "toolbar": ["INFO_BUY", "RESEARCH_DESIGN", "SHIP_INFO", "GALACTIC_MAP", "PLANET_MAIN", "MESSAGES", "COMMANDERS", "SPACE_LOCAL", "MAIN_COMPUTER", "DISK_OPERATIONS", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "PILOT_SEAT", "x1": 245, "y1": 103, "x2": 294, "y2": 199 },
+        { "id": 2, "name": "BUILDER_SEAT", "x1": 200, "y1": 100, "x2": 245, "y2": 164 },
+        { "id": 3, "name": "FIGHTER_SEAT", "x1": 77, "y1": 87, "x2": 133, "y2": 170 },
+        { "id": 4, "name": "DEVELOPER_SEAT", "x1": 43, "y1": 105, "x2": 91, "y2": 199 },
+        { "id": 5, "name": "RESEARCH-DESIGN", "x1": 42, "y1": 71, "x2": 79, "y2": 130 },
+        { "id": 6, "name": "MESSAGE", "x1": 0, "y1": 71, "x2": 41, "y2": 149 },
+        { "id": 7, "name": "COMMANDERS", "x1": 163, "y1": 49, "x2": 192, "y2": 102 },
+        { "id": 8, "name": "INFO-BUY", "x1": 255, "y1": 49, "x2": 319, "y2": 136 },
+        { "id": 9, "name": "STARMAP", "x1": 0, "y1": 49, "x2": 79, "y2": 70 },
+        { "id": 10, "name": "SPACE LOCAL", "x1": 81, "y1": 49, "x2": 128, "y2": 97 },
+        { "id": 11, "name": "SHIP INFO", "x1": 194, "y1": 49, "x2": 246, "y2": 130 },
+        { "id": 12, "name": "PLANET MAIN", "x1": 73, "y1": 157, "x2": 262, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "PERSONNEL_COMMANDERS",
+      "descriptor": 2,
+      "backdropPath": "GRAFIKA/FACES.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "PILOTS", "BUILDERS", "FIGHTERS", "DEVELOPERS", "HIRE_MAN", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "CANDIDATE_1", "x1": 5, "y1": 50, "x2": 103, "y2": 158 },
+        { "id": 2, "name": "CANDIDATE_2", "x1": 110, "y1": 50, "x2": 208, "y2": 158 },
+        { "id": 3, "name": "CANDIDATE_3", "x1": 216, "y1": 50, "x2": 314, "y2": 158 }
+      ],
+      "excludedRegions": [
+        { "name": "BIO_CRT", "x1": 10, "y1": 164, "x2": 309, "y2": 195 }
+      ]
+    },
+    {
+      "key": "PERSONNEL_ADVISOR",
+      "descriptor": 24,
+      "backdropPath": "GRAFIKA/DUMA.PIC",
+      "clockLive": false,
+      "toolbar": ["BACK_TO_MAIN", "DISK_OPERATIONS", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Talking", "x1": 112, "y1": 92, "x2": 207, "y2": 136 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "COLONY_SURFACE_MAP",
+      "descriptor": 20,
+      "backdropPath": "GRAFIKA/DESIGNER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_INFO", "SPACEPORT", "PLANET_FORCES", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Terrain", "x1": 93, "y1": 53, "x2": 316, "y2": 196 },
+        { "id": 2, "name": "Radar", "x1": 0, "y1": 138, "x2": 88, "y2": 199 },
+        { "id": 3, "name": "Invention up", "x1": 0, "y1": 64, "x2": 10, "y2": 95 },
+        { "id": 4, "name": "Invention down", "x1": 0, "y1": 97, "x2": 10, "y2": 128 },
+        { "id": 5, "name": "Invention Info", "x1": 12, "y1": 66, "x2": 88, "y2": 124 },
+        { "id": 6, "name": "Left", "x1": 89, "y1": 53, "x2": 92, "y2": 196 },
+        { "id": 7, "name": "Right", "x1": 317, "y1": 53, "x2": 319, "y2": 196 },
+        { "id": 8, "name": "Up", "x1": 93, "y1": 49, "x2": 316, "y2": 52 },
+        { "id": 9, "name": "Down", "x1": 93, "y1": 197, "x2": 316, "y2": 199 },
+        { "id": 10, "name": "Build", "x1": 0, "y1": 50, "x2": 43, "y2": 62 },
+        { "id": 11, "name": "Destroy", "x1": 45, "y1": 50, "x2": 88, "y2": 62 }
+      ],
+      "excludedRegions": [
+        { "name": "PREVIEW_TOP_RIM", "x1": 12, "y1": 64, "x2": 88, "y2": 65 },
+        { "name": "PREVIEW_BOTTOM_RIM", "x1": 12, "y1": 125, "x2": 88, "y2": 127 },
+        { "name": "GAP_COL_11", "x1": 11, "y1": 64, "x2": 11, "y2": 127 }
+      ]
+    },
+    {
+      "key": "COLONY_SURFACE_INFO",
+      "descriptor": 20,
+      "backdropPath": "GRAFIKA/DESIGNER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_INFO", "SPACEPORT", "PLANET_FORCES", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "See surface", "x1": 90, "y1": 49, "x2": 319, "y2": 199 },
+        { "id": 2, "name": "See surface", "x1": 12, "y1": 66, "x2": 88, "y2": 124 },
+        { "id": 3, "name": "Invention up", "x1": 0, "y1": 64, "x2": 10, "y2": 95 },
+        { "id": 4, "name": "Invention down", "x1": 0, "y1": 97, "x2": 10, "y2": 128 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "COLONY_SURFACE_INSPECT",
+      "descriptor": 20,
+      "backdropPath": "GRAFIKA/DESIGNER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_INFO", "SPACEPORT", "PLANET_FORCES", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "See surface", "x1": 90, "y1": 49, "x2": 319, "y2": 199 },
+        { "id": 2, "name": "See surface", "x1": 12, "y1": 66, "x2": 88, "y2": 124 }
+      ],
+      "excludedRegions": [
+        { "name": "DEAD_INVENTION_UP", "x1": 0, "y1": 64, "x2": 10, "y2": 95 },
+        { "name": "DEAD_INVENTION_DOWN", "x1": 0, "y1": 97, "x2": 10, "y2": 128 }
+      ]
+    },
+    {
+      "key": "COLONY_SURFACE_MINE",
+      "descriptor": 4,
+      "backdropPath": "GRAFIKA/MINER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "PLANET_MAIN", "ADD_DROIDS", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Back to surface", "x1": 0, "y1": 49, "x2": 319, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "COLONY_INFO_MODE0",
+      "descriptor": 8,
+      "backdropPath": "GRAFIKA/BOLYGO.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_MAIN", "INCREASE_TAX", "DECREASE_TAX", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "SEE OWNER INFO", "x1": 0, "y1": 49, "x2": 56, "y2": 95 },
+        { "id": 2, "name": "SHIPS", "x1": 0, "y1": 97, "x2": 56, "y2": 143 },
+        { "id": 3, "name": "See surface", "x1": 0, "y1": 145, "x2": 95, "y2": 199 }
+      ],
+      "excludedRegions": [
+        { "name": "COLONY_STATS_EXCLUDED", "x1": 58, "y1": 67, "x2": 313, "y2": 77 }
+      ]
+    },
+    {
+      "key": "COLONY_INFO_OVERLAY",
+      "descriptor": 8,
+      "backdropPath": "PLANETS/NAGY1.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_MAIN", "INCREASE_TAX", "DECREASE_TAX", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "SEE PLANET INFO", "x1": 0, "y1": 49, "x2": 319, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "SPACE_LOCAL_BAR",
+      "descriptor": 23,
+      "backdropPath": "GRAFIKA/KOCSMA.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Spy-Hunter", "x1": 281, "y1": 60, "x2": 318, "y2": 199 },
+        { "id": 4, "name": "Informer", "x1": 0, "y1": 129, "x2": 72, "y2": 199 },
+        { "id": 6, "name": "Bartender", "x1": 31, "y1": 77, "x2": 85, "y2": 145 }
+      ],
+      "conditionalHotspots": [
+        { "id": 2, "name": "Stranger", "x1": 236, "y1": 89, "x2": 280, "y2": 181 },
+        { "id": 3, "name": "Undorling", "x1": 258, "y1": 61, "x2": 285, "y2": 157 },
+        { "id": 5, "name": "Eran", "x1": 75, "y1": 131, "x2": 166, "y2": 199 },
+        { "id": 7, "name": "Stranger", "x1": 163, "y1": 82, "x2": 218, "y2": 199 },
+        { "id": 9, "name": "Morgrul", "x1": 106, "y1": 54, "x2": 174, "y2": 121 },
+        { "id": 10, "name": "Treasonable", "x1": 199, "y1": 50, "x2": 238, "y2": 85 }
+      ],
+      "excludedRegions": [
+        { "name": "DEAD_PATRON_8", "x1": 142, "y1": 70, "x2": 185, "y2": 176 }
+      ]
+    },
+    {
+      "key": "SPACE_LOCAL_TALK",
+      "descriptor": 25,
+      "backdropPath": "GRAFIKA/BESZED.PIC",
+      "clockLive": false,
+      "toolbar": ["DISK_OPERATIONS", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Talking", "x1": 6, "y1": 134, "x2": 215, "y2": 196 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "CAMPAIGN_DISK",
+      "descriptor": 12,
+      "backdropPath": "GRAFIKA/DISK.PIC",
+      "clockLive": false,
+      "toolbar": ["BACK_TO_MAIN", "LOAD", "SAVE", "GAME_CREDITS", "EXIT_TO_DOS", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Music 1", "x1": 273, "y1": 155, "x2": 288, "y2": 167 },
+        { "id": 2, "name": "Music 2", "x1": 290, "y1": 155, "x2": 305, "y2": 167 },
+        { "id": 3, "name": "Stop music", "x1": 273, "y1": 169, "x2": 306, "y2": 181 },
+        { "id": 4, "name": "Effects on/off", "x1": 273, "y1": 183, "x2": 306, "y2": 195 },
+        { "id": 5, "name": "Select slot", "x1": 11, "y1": 64, "x2": 140, "y2": 171 },
+        { "id": 15, "name": "Select slot (autosave)", "x1": 11, "y1": 58, "x2": 140, "y2": 174 },
+        { "id": 6, "name": "FM music", "x1": 217, "y1": 183, "x2": 239, "y2": 195 },
+        { "id": 7, "name": "MOD music", "x1": 242, "y1": 183, "x2": 264, "y2": 195 },
+        { "id": 8, "name": "DSP on/off", "x1": 167, "y1": 183, "x2": 189, "y2": 195 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "ENTRY_DISK",
+      "descriptor": 38,
+      "backdropPath": "GRAFIKA/DISK.PIC",
+      "clockLive": false,
+      "toolbar": ["LOAD", "EXIT_TO_DOS", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Music 1", "x1": 273, "y1": 155, "x2": 288, "y2": 167 },
+        { "id": 2, "name": "Music 2", "x1": 290, "y1": 155, "x2": 305, "y2": 167 },
+        { "id": 3, "name": "Stop music", "x1": 273, "y1": 169, "x2": 306, "y2": 181 },
+        { "id": 4, "name": "Effects on/off", "x1": 273, "y1": 183, "x2": 306, "y2": 195 },
+        { "id": 5, "name": "Select slot", "x1": 11, "y1": 64, "x2": 140, "y2": 171 },
+        { "id": 15, "name": "Select slot (autosave)", "x1": 11, "y1": 58, "x2": 140, "y2": 174 },
+        { "id": 6, "name": "FM music", "x1": 217, "y1": 183, "x2": 239, "y2": 195 },
+        { "id": 7, "name": "MOD music", "x1": 242, "y1": 183, "x2": 264, "y2": 195 },
+        { "id": 8, "name": "DSP on/off", "x1": 167, "y1": 183, "x2": 189, "y2": 195 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "RESEARCH",
+      "descriptor": 3,
+      "backdropPath": "GRAFIKA/RESEARCH.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "INFO_BUY", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "", "x1": 0, "y1": 52, "x2": 31, "y2": 67 },
+        { "id": 2, "name": "", "x1": 30, "y1": 52, "x2": 61, "y2": 67 },
+        { "id": 3, "name": "", "x1": 62, "y1": 52, "x2": 93, "y2": 67 },
+        { "id": 4, "name": "", "x1": 94, "y1": 52, "x2": 125, "y2": 67 },
+        { "id": 5, "name": "", "x1": 126, "y1": 52, "x2": 157, "y2": 67 },
+        { "id": 6, "name": "", "x1": 0, "y1": 68, "x2": 31, "y2": 83 },
+        { "id": 7, "name": "", "x1": 30, "y1": 68, "x2": 61, "y2": 83 },
+        { "id": 8, "name": "", "x1": 62, "y1": 68, "x2": 93, "y2": 83 },
+        { "id": 9, "name": "", "x1": 94, "y1": 68, "x2": 125, "y2": 83 },
+        { "id": 10, "name": "", "x1": 126, "y1": 68, "x2": 157, "y2": 83 },
+        { "id": 11, "name": "", "x1": 0, "y1": 84, "x2": 31, "y2": 99 },
+        { "id": 12, "name": "", "x1": 30, "y1": 84, "x2": 61, "y2": 99 },
+        { "id": 13, "name": "", "x1": 62, "y1": 84, "x2": 93, "y2": 99 },
+        { "id": 14, "name": "Unknown", "x1": 94, "y1": 84, "x2": 125, "y2": 99 },
+        { "id": 15, "name": "", "x1": 126, "y1": 84, "x2": 157, "y2": 99 },
+        { "id": 16, "name": "", "x1": 0, "y1": 100, "x2": 31, "y2": 115 },
+        { "id": 17, "name": "", "x1": 30, "y1": 100, "x2": 61, "y2": 115 },
+        { "id": 18, "name": "", "x1": 62, "y1": 100, "x2": 93, "y2": 115 },
+        { "id": 19, "name": "", "x1": 94, "y1": 100, "x2": 125, "y2": 115 },
+        { "id": 20, "name": "", "x1": 126, "y1": 100, "x2": 157, "y2": 115 },
+        { "id": 21, "name": "", "x1": 0, "y1": 116, "x2": 31, "y2": 131 },
+        { "id": 22, "name": "", "x1": 30, "y1": 116, "x2": 61, "y2": 131 },
+        { "id": 23, "name": "", "x1": 62, "y1": 116, "x2": 93, "y2": 131 },
+        { "id": 24, "name": "", "x1": 94, "y1": 116, "x2": 125, "y2": 131 },
+        { "id": 25, "name": "", "x1": 126, "y1": 116, "x2": 157, "y2": 131 },
+        { "id": 26, "name": "", "x1": 0, "y1": 132, "x2": 31, "y2": 147 },
+        { "id": 27, "name": "", "x1": 30, "y1": 132, "x2": 61, "y2": 147 },
+        { "id": 28, "name": "", "x1": 62, "y1": 132, "x2": 93, "y2": 147 },
+        { "id": 29, "name": "", "x1": 94, "y1": 132, "x2": 125, "y2": 147 },
+        { "id": 30, "name": "", "x1": 126, "y1": 132, "x2": 157, "y2": 147 },
+        { "id": 31, "name": "", "x1": 0, "y1": 148, "x2": 31, "y2": 163 },
+        { "id": 32, "name": "", "x1": 30, "y1": 148, "x2": 61, "y2": 163 },
+        { "id": 33, "name": "", "x1": 62, "y1": 148, "x2": 93, "y2": 163 },
+        { "id": 34, "name": "", "x1": 94, "y1": 148, "x2": 125, "y2": 163 },
+        { "id": 35, "name": "", "x1": 126, "y1": 148, "x2": 157, "y2": 163 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "INFO_BUY",
+      "descriptor": 5,
+      "backdropPath": "GRAFIKA/INFO.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "RESEARCH_DESIGN", "BUY_ITEM", "SELECT", "PROJECT_UP", "PROJECT_DOWN", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "See picture", "x1": 129, "y1": 49, "x2": 318, "y2": 175 },
+        { "id": 2, "name": "Select", "x1": 0, "y1": 49, "x2": 127, "y2": 175 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "INFO_BUY_SELECT",
+      "descriptor": 14,
+      "backdropPath": "GRAFIKA/SELECT.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "RESEARCH_DESIGN", "BUY_ITEM", "SELECT_OFF", "PROJECT_UP", "PROJECT_DOWN", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "See picture", "x1": 129, "y1": 49, "x2": 318, "y2": 175 },
+        { "id": 2, "name": "", "x1": 12, "y1": 49, "x2": 115, "y2": 176 },
+        { "id": 3, "name": "Scroll up", "x1": 0, "y1": 49, "x2": 10, "y2": 66 },
+        { "id": 4, "name": "Scroll up", "x1": 114, "y1": 49, "x2": 125, "y2": 66 },
+        { "id": 5, "name": "Scroll down", "x1": 0, "y1": 158, "x2": 10, "y2": 175 },
+        { "id": 6, "name": "Scroll down", "x1": 114, "y1": 158, "x2": 125, "y2": 175 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "BUY_EDITOR",
+      "descriptor": 15,
+      "backdropPath": "GRAFIKA/INFO.PIC",
+      "clockLive": false,
+      "toolbar": ["ADD_TEN", "ADD_ONE", "MINUS_ONE", "MINUS_TEN", "OK_BUY", "CANCEL_BUY", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "STAR_MAP",
+      "descriptor": 7,
+      "backdropPath": "PLANETS/HATTER1.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "STAR_MAP_ZOOMED",
+      "descriptor": 7,
+      "backdropPath": "PLANETS/HATTER2.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "ZOOM_OUT", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "COLONY_INFO_WITH_SATELLITE",
+      "descriptor": 8,
+      "backdropPath": "GRAFIKA/BOLYGO.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "BODY_GALACTIC_MAP", "PLANET_MAIN", "ADD_SATELLITE_STOCK", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "SEE OWNER INFO", "x1": 0, "y1": 49, "x2": 56, "y2": 95 },
+        { "id": 2, "name": "SHIPS", "x1": 0, "y1": 97, "x2": 56, "y2": 143 },
+        { "id": 3, "name": "See surface", "x1": 0, "y1": 145, "x2": 95, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "MESSAGES_LOG",
+      "descriptor": 11,
+      "backdropPath": "GRAFIKA/UZENET.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "GAME_CREDITS",
+      "descriptor": 10,
+      "backdropPath": "",
+      "clockLive": false,
+      "toolbar": ["BACK_TO_MAIN", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "CARGO_MANIFEST",
+      "descriptor": 13,
+      "backdropPath": "GRAFIKA/TRANSFER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "SHIP_INFO", "CONTROL_PANEL", "GROUP", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Transfer to planet", "x1": 68, "y1": 61, "x2": 83, "y2": 67 },
+        { "id": 2, "name": "Transfer to planet", "x1": 68, "y1": 69, "x2": 83, "y2": 75 },
+        { "id": 3, "name": "Transfer to planet", "x1": 68, "y1": 77, "x2": 83, "y2": 83 },
+        { "id": 4, "name": "Transfer to planet", "x1": 68, "y1": 85, "x2": 83, "y2": 91 },
+        { "id": 5, "name": "Transfer to planet", "x1": 68, "y1": 93, "x2": 83, "y2": 99 },
+        { "id": 6, "name": "Transfer to planet", "x1": 68, "y1": 101, "x2": 83, "y2": 107 },
+        { "id": 20, "name": "Transfer to ship", "x1": 235, "y1": 61, "x2": 250, "y2": 67 },
+        { "id": 21, "name": "Transfer to ship", "x1": 235, "y1": 69, "x2": 250, "y2": 75 },
+        { "id": 22, "name": "Transfer to ship", "x1": 235, "y1": 77, "x2": 250, "y2": 83 },
+        { "id": 23, "name": "Transfer to ship", "x1": 235, "y1": 85, "x2": 250, "y2": 91 },
+        { "id": 24, "name": "Transfer to ship", "x1": 235, "y1": 93, "x2": 250, "y2": 99 },
+        { "id": 25, "name": "Transfer to ship", "x1": 235, "y1": 101, "x2": 250, "y2": 107 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "CARGO_MANIFEST_ORBIT",
+      "descriptor": 13,
+      "backdropPath": "GRAFIKA/TRANSFER.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "SHIP_INFO", "CONTROL_PANEL", "GROUP", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": [
+        { "name": "ORBIT_PLANET_ARROW_ROW_1", "x1": 68, "y1": 61, "x2": 83, "y2": 67 },
+        { "name": "ORBIT_SHIP_ARROW_ROW_1", "x1": 235, "y1": 61, "x2": 250, "y2": 67 }
+      ]
+    },
+    {
+      "key": "SHIP_INFO",
+      "descriptor": 16,
+      "backdropPath": "GRAFIKA/SHIP1.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "CONTROL_PANEL", "GROUP", "NEW_UNIT", "TRANSFER", "PLANET_MAIN", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Change mode", "x1": 0, "y1": 188, "x2": 199, "y2": 199 },
+        { "id": 3, "name": "Amnesty Trade", "x1": 0, "y1": 60, "x2": 15, "y2": 76 },
+        { "id": 4, "name": "", "x1": 0, "y1": 76, "x2": 15, "y2": 92 },
+        { "id": 35, "name": "Amnesty Trade", "x1": 17, "y1": 60, "x2": 48, "y2": 76 }
+      ],
+      "excludedRegions": [
+        { "name": "UNUSED_ICON_SLOT_2", "x1": 17, "y1": 77, "x2": 47, "y2": 92 }
+      ]
+    },
+    {
+      "key": "FLEET_CONTROL",
+      "descriptor": 17,
+      "backdropPath": "PLANETS/MUSZI.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "SHIP_INFO", "GROUP", "TRANSFER", "BODY_GALACTIC_MAP", "PLANET_MAIN", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "PLANET MAIN", "x1": 0, "y1": 49, "x2": 319, "y2": 135 },
+        { "id": 2, "name": "Launch", "x1": 0, "y1": 149, "x2": 70, "y2": 199 },
+        { "id": 3, "name": "Transfer", "x1": 77, "y1": 141, "x2": 118, "y2": 180 },
+        { "id": 4, "name": "No effect", "x1": 131, "y1": 137, "x2": 189, "y2": 199 },
+        { "id": 5, "name": "SHIPS", "x1": 202, "y1": 145, "x2": 242, "y2": 183 },
+        { "id": 6, "name": "Group", "x1": 255, "y1": 153, "x2": 319, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "DESTINATION_PICKER",
+      "descriptor": 18,
+      "backdropPath": "PLANETS/HATTER1.PIC",
+      "clockLive": false,
+      "toolbar": ["ABORT_MOVE", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "DESTINATION_PICKER_ZOOMED",
+      "descriptor": 18,
+      "backdropPath": "PLANETS/HATTER2.PIC",
+      "clockLive": false,
+      "toolbar": ["ABORT_MOVE", "ZOOM_OUT", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "NEW_FLEET_GROUP",
+      "descriptor": 21,
+      "backdropPath": "GRAFIKA/BEOSZT.PIC",
+      "clockLive": false,
+      "toolbar": ["OK_CREATE_IT", "ABORT", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Change name", "x1": 132, "y1": 91, "x2": 224, "y2": 103 },
+        { "id": 2, "name": "Change type", "x1": 132, "y1": 117, "x2": 224, "y2": 127 }
+      ],
+      "excludedRegions": [
+        { "name": "LEFT_PANEL_GAP", "x1": 20, "y1": 90, "x2": 100, "y2": 130 }
+      ]
+    },
+    {
+      "key": "GROUP_COMPOSITION",
+      "descriptor": 22,
+      "backdropPath": "GRAFIKA/BEOSZTAS.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "SHIP_INFO", "CONTROL_PANEL", "TRANSFER", "BODY_GALACTIC_MAP", "PLANET_MAIN", "DISBAND_UNIT", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Change name", "x1": 21, "y1": 53, "x2": 128, "y2": 64 },
+        { "id": 2, "name": "Previous group", "x1": 7, "y1": 53, "x2": 20, "y2": 64 },
+        { "id": 3, "name": "Next group", "x1": 129, "y1": 53, "x2": 141, "y2": 64 },
+        { "id": 5, "name": "Page up", "x1": 291, "y1": 84, "x2": 318, "y2": 118 },
+        { "id": 6, "name": "Page down", "x1": 291, "y1": 121, "x2": 318, "y2": 155 },
+        { "id": 8, "name": "Sloop", "x1": 106, "y1": 108, "x2": 131, "y2": 116 },
+        { "id": 16, "name": "Mine", "x1": 257, "y1": 108, "x2": 289, "y2": 116 }
+      ],
+      "excludedRegions": [
+        { "name": "DEAD_HOTSPOT_4", "x1": 150, "y1": 53, "x2": 190, "y2": 64 }
+      ]
+    },
+    {
+      "key": "COLONISATION",
+      "descriptor": 28,
+      "backdropPath": "GRAFIKA/KOLONIZ.PIC",
+      "clockLive": false,
+      "toolbar": ["OK_BUILD_IT", "ABORT", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Change people", "x1": 267, "y1": 54, "x2": 314, "y2": 101 },
+        { "id": 2, "name": "Previous people", "x1": 267, "y1": 105, "x2": 289, "y2": 115 },
+        { "id": 3, "name": "Next people", "x1": 291, "y1": 105, "x2": 313, "y2": 115 },
+        { "id": 4, "name": "Nuclear Plant", "x1": 6, "y1": 130, "x2": 69, "y2": 193 },
+        { "id": 5, "name": "Windtrap", "x1": 74, "y1": 130, "x2": 105, "y2": 161 },
+        { "id": 6, "name": "Builder Plant", "x1": 110, "y1": 130, "x2": 173, "y2": 193 },
+        { "id": 7, "name": "Mine", "x1": 178, "y1": 130, "x2": 225, "y2": 177 },
+        { "id": 8, "name": "Radar", "x1": 230, "y1": 130, "x2": 277, "y2": 177 },
+        { "id": 9, "name": "Housing", "x1": 282, "y1": 130, "x2": 313, "y2": 161 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "MAIN_COMPUTER",
+      "descriptor": 37,
+      "backdropPath": "GRAFIKA/COLINFO.PIC",
+      "clockLive": true,
+      "toolbar": ["BACK_TO_MAIN", "YOUR_PLANETS", "USEFUL_PLANETS", "ALIEN_PLANETS", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Scroll bar", "x1": 308, "y1": 55, "x2": 319, "y2": 194 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "SPACE_COMBAT",
+      "descriptor": 29,
+      "backdropPath": "WAR/SPWAR.PIC",
+      "clockLive": false,
+      "toolbar": ["RETREAT", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "SPACE_COMBAT_RESULT",
+      "descriptor": 30,
+      "backdropPath": "WAR/SPVICT.PIC",
+      "clockLive": false,
+      "toolbar": ["END_BATTLE", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "GROUND_ASSIGNMENT",
+      "descriptor": 19,
+      "backdropPath": "WAR/GRBEOSZT.PIC",
+      "clockLive": false,
+      "toolbar": ["OK_ATTACK", "CANCEL_ATTACK", "ADD_TROOPER", "ADD_TANK", "ADD_AIRCRAFT", "ADD_MISSILE", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "Remove unit", "x1": 10, "y1": 56, "x2": 27, "y2": 71 },
+        { "id": 21, "name": "Adjust units", "x1": 51, "y1": 56, "x2": 80, "y2": 71 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "GROUND_COMBAT",
+      "descriptor": 32,
+      "backdropPath": "WAR/GRWAR.PIC",
+      "clockLive": false,
+      "toolbar": ["GROUND_RETREAT", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [
+        { "id": 1, "name": "", "x1": 64, "y1": 52, "x2": 319, "y2": 195 },
+        { "id": 2, "name": "Move", "x1": 0, "y1": 168, "x2": 63, "y2": 183 },
+        { "id": 3, "name": "Attack", "x1": 0, "y1": 184, "x2": 63, "y2": 199 }
+      ],
+      "excludedRegions": []
+    },
+    {
+      "key": "GROUND_COMBAT_RESULT",
+      "descriptor": 30,
+      "backdropPath": "WAR/GRVICT.PIC",
+      "clockLive": false,
+      "toolbar": ["END_BATTLE", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "DEFEAT_ENDING",
+      "descriptor": 35,
+      "backdropPath": "GRAFIKA/DEATHSZ1.PIC",
+      "clockLive": false,
+      "toolbar": ["", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    },
+    {
+      "key": "VICTORY_ENDING",
+      "descriptor": 36,
+      "backdropPath": "VICTORY/TX1.PIC",
+      "clockLive": false,
+      "toolbar": ["", "", "", "", "", "", "", "", "", "", "", ""],
+      "hotspots": [],
+      "excludedRegions": []
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+Open Reunion
+Copyright (C) 2026 Open Reunion contributors
+
+Open Reunion is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. See LICENSE for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+
+Included third-party code
+-------------------------
+
+core/src/main/java/org/openreunion/media/format/adlib/Opl2Synthesizer.java
+    A pure-Java port of the OPL2 subset of Nuked OPL3 v1.8.
+    Copyright (C) 2013-2020 Nuke.YKT
+    Licensed under the GNU Lesser General Public License, version 2.1 or (at
+    your option) any later version. The file itself remains available under
+    LGPL-2.1-or-later and keeps its original notice, modification dates, and
+    upstream acknowledgements; the combined Open Reunion distribution is
+    conveyed under GPL-3.0-or-later per LGPL-2.1 Section 3. See
+    THIRD-PARTY-NOTICES.txt Section 9.1 and Section B for the full licence
+    text and modification record.
+
+lwjgl3/src/main/java/org/openreunion/desktop/scaling/highend/FsrEasuFilter.java
+    Adapted from AMD FidelityFX FSR 1.0 (ffx_fsr1.h).
+    Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+    Licensed under the MIT License. See the file header and
+    THIRD-PARTY-NOTICES.txt Section 9.2 for the full licence text.
+
+lwjgl3/src/main/java/org/openreunion/desktop/scaling/highend/XbrLevel3Filter.java
+    Adapted from Hyllian's xBR-lv3 shader.
+    Copyright (C) 2011-2015 Hyllian - sergiogdb@gmail.com
+    Licensed under the MIT License. See the file header and
+    THIRD-PARTY-NOTICES.txt Section 9.3 for the full licence text.
+
+lwjgl3/src/main/resources/org/openreunion/desktop/fonts/LiberationSans-Regular.ttf
+    Liberation Sans Regular font used for the pre-campaign desktop setup panels
+    and the F12 Settings overlay.
+    Digitized data copyright (C) 2010 Google Corporation.
+    Copyright (C) 2012 Red Hat, Inc.
+    Licensed under the SIL Open Font License, Version 1.1. See
+    lwjgl3/src/main/resources/org/openreunion/desktop/fonts/LiberationSans-OFL.txt
+    for the full licence text.
+
+
+Acknowledgements
+----------------
+
+Reunion Remastered by Alex Haslehurst
+https://github.com/axle-h/reunion-remastered
+
+    Open Reunion's gameplay behaviour, including its bug fixes and optional
+    improvements, was documented using Reunion Remastered as a behavioural
+    reference. Open Reunion was implemented independently in Java from those
+    specifications and contains no code from Reunion Remastered. Reunion
+    Remastered is a separate project and does not endorse Open Reunion.
+
+Reunion Tools v1.1 by CTPAX-X Team
+https://www.ctpax-x.org/index.php?goto=files&lang=en&show=29
+
+    Consulted as a secondary file-format reference for Reunion's PIC, ANI,
+    SMP, SPD, and TEXT resource formats. Open Reunion contains no code from
+    Reunion Tools.
+
+
+Original game
+-------------
+
+Reunion (1994) was developed by Amnesty Design and published by Grandslam
+Video. Open Reunion is an independent, unofficial project that is not
+affiliated with or endorsed by the rights holders. It contains no code,
+graphics, music, sound or other media from the original game. To play, you need
+your own copy of the original DOS release; Open Reunion reads that copy's media
+at runtime and never redistributes it.
+
+Compatibility definitions and bundled resources
+-----------------------------------------------
+
+The bundled JSON files under `io/src/main/resources/org/openreunion/` comprise
+three distinct resource families:
+
+- `catalogue/` and `new-game/standard.json`: non-narrative numerical and
+  structural compatibility parameters plus initial world and entity
+  compatibility identifiers required to interoperate with user-supplied
+  Reunion (1994) game media.
+- `media/`: file-size and SHA-256 admission manifests used to verify external
+  user-supplied media editions without bundling any original media bytes.
+- `i18n/`: `en.json` (default Open Reunion English UI text) and the optional
+  user-selectable `en-classic.json` (`English (Classic)`) UI phrasing profile.
+
+All original artwork, audio, dialogue, and story text remain external
+user-supplied media.
+
+All trademarks are the property of their respective owners.

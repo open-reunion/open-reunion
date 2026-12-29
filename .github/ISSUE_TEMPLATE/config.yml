@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Roadmap and non-goals
+    url: https://github.com/open-reunion/open-reunion/blob/main/docs/roadmap.md
+    about: Check planned enhancements and non-goals before opening a feature request.
+  - name: Original-game bugfixes and departures
+    url: https://github.com/open-reunion/open-reunion/blob/main/docs/departures.md
+    about: Review the 18 unconditional fixes and deliberate departures from 1994 DOS Reunion.

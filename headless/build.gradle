@@ -1,0 +1,213 @@
+import org.gradle.process.CommandLineArgumentProvider
+
+plugins {
+    id 'application'
+    id 'java-test-fixtures'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':io')
+    implementation 'org.slf4j:slf4j-api:2.0.20'
+    runtimeOnly 'ch.qos.logback:logback-classic:1.6.10'
+    testFixturesApi project(':core')
+    testFixturesApi project(':io')
+    testFixturesApi testFixtures(project(':io'))
+    testFixturesImplementation 'org.slf4j:slf4j-api:2.0.20'
+    testImplementation testFixtures(project(':core'))
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'org.openreunion.headless.HeadlessCommandRunner'
+}
+
+tasks.register('runCommandRunner', JavaExec) {
+    group = 'application'
+    description = 'Run the finite local headless command runner using JSON Lines.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.openreunion.headless.HeadlessCommandRunner'
+    standardInput = System.in
+}
+
+class HeadlessRuntimeClasspathProvider implements CommandLineArgumentProvider {
+    @Classpath
+    final FileCollection runtimeClasspath
+
+    HeadlessRuntimeClasspathProvider(FileCollection runtimeClasspath) {
+        this.runtimeClasspath = runtimeClasspath
+    }
+
+    @Override
+    Iterable<String> asArguments() {
+        return ["-Dopenreunion.headlessRuntimeClasspath=${runtimeClasspath.asPath}".toString()]
+    }
+}
+
+class ForwardedPropertiesProvider implements CommandLineArgumentProvider {
+    @Input
+    @Optional
+    final Provider<String> maxConcurrencyProp
+
+    @Input
+    @Optional
+    final Provider<String> mediaDirProp
+
+    @Input
+    @Optional
+    final Provider<String> cdMediaDirProp
+
+    ForwardedPropertiesProvider(
+            Provider<String> maxConcurrencyProp, Provider<String> mediaDirProp, Provider<String> cdMediaDirProp) {
+        this.maxConcurrencyProp = maxConcurrencyProp
+        this.mediaDirProp = mediaDirProp
+        this.cdMediaDirProp = cdMediaDirProp
+    }
+
+    @Override
+    Iterable<String> asArguments() {
+        def args = []
+        if (maxConcurrencyProp.orNull != null) {
+            args.add("-Dopenreunion.playthrough.maxConcurrency=${maxConcurrencyProp.get()}".toString())
+        }
+        if (mediaDirProp.orNull != null) {
+            args.add("-Dopenreunion.mediaDir=${mediaDirProp.get()}".toString())
+        }
+        if (cdMediaDirProp.orNull != null) {
+            args.add("-Dopenreunion.cdMediaDir=${cdMediaDirProp.get()}".toString())
+        }
+        return args
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform {
+        excludeTags 'qualification-cohort'
+    }
+    def rawMaxParallelForks = providers.gradleProperty('openreunion.test.maxParallelForks').orNull
+    if (rawMaxParallelForks != null) {
+        int parsedForks
+        try {
+            parsedForks = Integer.parseInt(rawMaxParallelForks.trim())
+        } catch (NumberFormatException ex) {
+            throw new GradleException(
+                    "Invalid openreunion.test.maxParallelForks '${rawMaxParallelForks}': expected integer >= 1", ex)
+        }
+        if (parsedForks < 1) {
+            throw new GradleException(
+                    "Invalid openreunion.test.maxParallelForks '${rawMaxParallelForks}': expected integer >= 1")
+        }
+        maxParallelForks = parsedForks
+    } else {
+        maxParallelForks = Math.max(1, Math.min(8, Runtime.runtime.availableProcessors()))
+    }
+    maxHeapSize = '768m'
+    systemProperty 'junit.jupiter.execution.parallel.enabled', 'true'
+    systemProperty 'junit.jupiter.execution.parallel.mode.default', 'same_thread'
+    systemProperty 'junit.jupiter.execution.parallel.mode.classes.default', 'same_thread'
+    systemProperty 'junit.jupiter.execution.parallel.config.strategy', 'fixed'
+    systemProperty 'junit.jupiter.execution.parallel.config.fixed.parallelism',
+            String.valueOf(Math.max(1, Math.min(2, Runtime.runtime.availableProcessors())))
+    jvmArgumentProviders.add(new HeadlessRuntimeClasspathProvider(sourceSets.main.runtimeClasspath))
+    jvmArgumentProviders.add(new ForwardedPropertiesProvider(
+            providers.systemProperty('openreunion.playthrough.maxConcurrency'),
+            providers.systemProperty('openreunion.mediaDir'),
+            providers.systemProperty('openreunion.cdMediaDir')))
+}
+
+class CohortPropertiesProvider implements CommandLineArgumentProvider {
+    @Input
+    @Optional
+    final Provider<String> cohortSeedsProp
+
+    @Input
+    @Optional
+    final Provider<String> cohortProfileProp
+
+    @Input
+    @Optional
+    final Provider<String> cohortReportDirProp
+
+    @Input
+    @Optional
+    final Provider<String> maxConcurrencyProp
+
+    @Input
+    @Optional
+    final Provider<String> mediaDirProp
+
+    @Input
+    @Optional
+    final Provider<String> cdMediaDirProp
+
+    @Input
+    final String defaultReportDir
+
+    CohortPropertiesProvider(
+            Provider<String> cohortSeedsProp,
+            Provider<String> cohortProfileProp,
+            Provider<String> cohortReportDirProp,
+            Provider<String> maxConcurrencyProp,
+            Provider<String> mediaDirProp,
+            Provider<String> cdMediaDirProp,
+            String defaultReportDir) {
+        this.cohortSeedsProp = cohortSeedsProp
+        this.cohortProfileProp = cohortProfileProp
+        this.cohortReportDirProp = cohortReportDirProp
+        this.maxConcurrencyProp = maxConcurrencyProp
+        this.mediaDirProp = mediaDirProp
+        this.cdMediaDirProp = cdMediaDirProp
+        this.defaultReportDir = defaultReportDir
+    }
+
+    @Override
+    Iterable<String> asArguments() {
+        def args = []
+        if (cohortSeedsProp.orNull != null) {
+            args.add("-Dopenreunion.cohort.seeds=${cohortSeedsProp.get()}".toString())
+        }
+        if (cohortProfileProp.orNull != null) {
+            args.add("-Dopenreunion.cohort.profile=${cohortProfileProp.get()}".toString())
+        }
+        def reportDir = cohortReportDirProp.orNull != null ? cohortReportDirProp.get() : defaultReportDir
+        args.add("-Dopenreunion.cohort.reportDir=${reportDir}".toString())
+        if (maxConcurrencyProp.orNull != null) {
+            args.add("-Dopenreunion.playthrough.maxConcurrency=${maxConcurrencyProp.get()}".toString())
+        }
+        if (mediaDirProp.orNull != null) {
+            args.add("-Dopenreunion.mediaDir=${mediaDirProp.get()}".toString())
+        }
+        if (cdMediaDirProp.orNull != null) {
+            args.add("-Dopenreunion.cdMediaDir=${cdMediaDirProp.get()}".toString())
+        }
+        return args
+    }
+}
+
+tasks.register('qualifyCampaignCohort', Test) {
+    group = 'verification'
+    description = 'Runs the opt-in paired-seed CLASSIC/ENHANCED campaign qualification cohort across all CPU cores.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'qualification-cohort'
+    }
+    maxParallelForks = 1
+    forkEvery = 0
+    maxHeapSize = '4g'
+    outputs.upToDateWhen { false }
+    testLogging {
+        showStandardStreams = true
+    }
+    jvmArgumentProviders.add(new CohortPropertiesProvider(
+            providers.systemProperty('openreunion.cohort.seeds'),
+            providers.systemProperty('openreunion.cohort.profile'),
+            providers.systemProperty('openreunion.cohort.reportDir'),
+            providers.systemProperty('openreunion.playthrough.maxConcurrency'),
+            providers.systemProperty('openreunion.mediaDir'),
+            providers.systemProperty('openreunion.cdMediaDir'),
+            layout.buildDirectory.dir('reports/qualification').get().asFile.absolutePath))
+}

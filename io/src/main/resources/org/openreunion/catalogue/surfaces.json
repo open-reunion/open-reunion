@@ -1,0 +1,506 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.surfaces",
+  "profiles": [
+    {
+      "id": "earth-like",
+      "surfaceCode": 1,
+      "classification": "classified",
+      "colonisable": true,
+      "terrainBinding": 1,
+      "facilityOutputFactors": {
+        "command-centre": 1,
+        "nuclear-generator": 1,
+        "mine": 1,
+        "derrick": 1,
+        "observatory": 1,
+        "housing": 1,
+        "leisure-centre": 1,
+        "stadium": 1,
+        "church": 1,
+        "storage-bay": 1,
+        "spaceport": 1,
+        "university": 1,
+        "park": 1,
+        "hospital": 1,
+        "farm": 1,
+        "radar": 1,
+        "ion-cannon": 1,
+        "radiation-shield": 1,
+        "energy-shield": 1,
+        "food-resources": 1,
+        "builder-plant": 1,
+        "vehicle-plant": 1,
+        "medicine-plant": 1,
+        "miner-station": 1
+      }
+    },
+    {
+      "id": "gaseous",
+      "surfaceCode": 2,
+      "classification": "classified",
+      "colonisable": false,
+      "terrainBinding": 8
+    },
+    {
+      "id": "icy",
+      "surfaceCode": 3,
+      "classification": "classified",
+      "colonisable": true,
+      "terrainBinding": 2,
+      "facilityOutputFactors": {
+        "command-centre": 1,
+        "nuclear-generator": 1,
+        "windtrap": 1,
+        "mine": 1,
+        "derrick": 1,
+        "observatory": 1,
+        "housing": 1,
+        "leisure-centre": 1,
+        "stadium": 1,
+        "church": 1,
+        "storage-bay": 1,
+        "spaceport": 1,
+        "university": 1,
+        "hospital": 1,
+        "farm": 1,
+        "radar": 1,
+        "ion-cannon": 1,
+        "radiation-shield": 1,
+        "energy-shield": 1,
+        "food-resources": 1,
+        "builder-plant": 1,
+        "vehicle-plant": 1,
+        "medicine-plant": 1,
+        "miner-station": 1
+      }
+    },
+    {
+      "id": "watery",
+      "surfaceCode": 4,
+      "classification": "classified",
+      "colonisable": false,
+      "terrainBinding": 7
+    },
+    {
+      "id": "tropical",
+      "surfaceCode": 5,
+      "classification": "classified",
+      "colonisable": true,
+      "terrainBinding": 10,
+      "facilityOutputFactors": {
+        "command-centre": 1,
+        "nuclear-generator": 1,
+        "mine": 1,
+        "derrick": 1,
+        "observatory": 1,
+        "housing": 1,
+        "leisure-centre": 1,
+        "stadium": 1,
+        "church": 1,
+        "storage-bay": 1,
+        "spaceport": 1,
+        "university": 1,
+        "park": 1,
+        "hospital": 1,
+        "farm": 1,
+        "radar": 1,
+        "ion-cannon": 1,
+        "radiation-shield": 1,
+        "energy-shield": 1,
+        "food-resources": 1,
+        "builder-plant": 1,
+        "vehicle-plant": 1,
+        "medicine-plant": 1,
+        "miner-station": 1
+      }
+    },
+    {
+      "id": "desert",
+      "surfaceCode": 6,
+      "classification": "classified",
+      "colonisable": true,
+      "terrainBinding": 3,
+      "facilityOutputFactors": {
+        "command-centre": 1,
+        "nuclear-generator": 1,
+        "windtrap": 2,
+        "mine": 1,
+        "derrick": 1,
+        "observatory": 1,
+        "housing": 1,
+        "leisure-centre": 1,
+        "stadium": 1,
+        "church": 1,
+        "storage-bay": 1,
+        "spaceport": 1,
+        "university": 1,
+        "park": 1,
+        "hospital": 1,
+        "farm": 1,
+        "radar": 1,
+        "ion-cannon": 1,
+        "radiation-shield": 1,
+        "energy-shield": 1,
+        "food-resources": 1,
+        "builder-plant": 1,
+        "vehicle-plant": 1,
+        "medicine-plant": 1,
+        "miner-station": 1
+      }
+    },
+    {
+      "id": "swampy",
+      "surfaceCode": 7,
+      "classification": "classified",
+      "colonisable": false,
+      "terrainBinding": 9
+    },
+    {
+      "id": "rocky",
+      "surfaceCode": 8,
+      "classification": "classified",
+      "colonisable": true,
+      "terrainBinding": 5,
+      "facilityOutputFactors": {
+        "command-centre": 1,
+        "nuclear-generator": 1,
+        "mine": 1,
+        "derrick": 1,
+        "observatory": 1,
+        "housing": 1,
+        "leisure-centre": 1,
+        "stadium": 1,
+        "church": 1,
+        "storage-bay": 1,
+        "spaceport": 1,
+        "university": 1,
+        "hospital": 1,
+        "farm": 1,
+        "radar": 1,
+        "ion-cannon": 1,
+        "radiation-shield": 1,
+        "energy-shield": 1,
+        "food-resources": 1,
+        "builder-plant": 1,
+        "vehicle-plant": 1,
+        "medicine-plant": 1,
+        "miner-station": 1
+      }
+    },
+    {
+      "id": "too-hot",
+      "surfaceCode": 9,
+      "classification": "classified",
+      "colonisable": false,
+      "terrainBinding": 4
+    },
+    {
+      "id": "no-atmosphere",
+      "surfaceCode": 10,
+      "classification": "classified",
+      "colonisable": false,
+      "terrainBinding": 6
+    },
+    {
+      "id": "unclassified",
+      "surfaceCode": 11,
+      "classification": "unclassified",
+      "colonisable": false,
+      "terrainBinding": 11
+    }
+  ],
+  "terrainPolicies": [
+    {
+      "binding": 1,
+      "blockedRanges": [
+        [
+          12,
+          19
+        ],
+        [
+          21,
+          21
+        ],
+        [
+          32,
+          39
+        ],
+        [
+          42,
+          50
+        ],
+        [
+          57,
+          59
+        ],
+        [
+          62,
+          70
+        ],
+        [
+          77,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 2,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          249
+        ],
+        [
+          252,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 3,
+      "blockedRanges": [
+        [
+          2,
+          9
+        ],
+        [
+          12,
+          19
+        ],
+        [
+          22,
+          29
+        ],
+        [
+          32,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 4,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 5,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          97
+        ],
+        [
+          100,
+          116
+        ],
+        [
+          118,
+          136
+        ],
+        [
+          138,
+          155
+        ],
+        [
+          158,
+          237
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 6,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 7,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 8,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 9,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          239
+        ],
+        [
+          242,
+          243
+        ],
+        [
+          246,
+          247
+        ],
+        [
+          254,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 10,
+      "blockedRanges": [
+        [
+          2,
+          3
+        ],
+        [
+          6,
+          7
+        ],
+        [
+          14,
+          19
+        ],
+        [
+          22,
+          23
+        ],
+        [
+          26,
+          27
+        ],
+        [
+          34,
+          83
+        ],
+        [
+          91,
+          103
+        ],
+        [
+          106,
+          239
+        ],
+        [
+          242,
+          255
+        ]
+      ]
+    },
+    {
+      "binding": 11,
+      "blockedRanges": [
+        [
+          2,
+          19
+        ],
+        [
+          22,
+          240
+        ],
+        [
+          242,
+          242
+        ],
+        [
+          244,
+          244
+        ],
+        [
+          246,
+          246
+        ],
+        [
+          248,
+          248
+        ],
+        [
+          250,
+          250
+        ],
+        [
+          252,
+          252
+        ],
+        [
+          254,
+          254
+        ]
+      ]
+    }
+  ]
+}

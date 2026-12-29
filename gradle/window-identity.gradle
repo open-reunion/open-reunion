@@ -1,0 +1,105 @@
+import org.gradle.api.artifacts.transform.TransformParameters
+import java.lang.classfile.ClassFile
+import java.lang.classfile.ClassTransform
+import java.lang.classfile.CodeTransform
+import java.lang.classfile.instruction.InvokeInstruction
+import java.lang.constant.ClassDesc
+import java.lang.constant.MethodTypeDesc
+import java.nio.charset.StandardCharsets
+import java.nio.file.attribute.FileTime
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+// libGDX 1.14.2 resets window hints inside a package-private static method.
+// Insert one call there, keeping the original dependency and Gradle cache intact.
+abstract class DesktopIdentityTransform implements TransformAction<TransformParameters.None> {
+    private static final String MODIFICATION_MARKER_ENTRY = 'META-INF/OPEN-REUNION-MODIFICATIONS.txt'
+    private static final String MODIFICATION_MARKER_TEXT = String.join('\n', [
+            'Open Reunion build-time modification notice (Apache License, Version 2.0, Section 4(b))',
+            '',
+            'Modified file: com/badlogic/gdx/backends/lwjgl3/Lwjgl3Application.class',
+            'Modification date: 2026-12-17',
+            'Build script: gradle/window-identity.gradle',
+            'Change summary: Inserts one static call to',
+            '  org.openreunion.desktop.DesktopLauncher.applyDesktopIdentity()',
+            '  immediately after org.lwjgl.glfw.GLFW.glfwDefaultWindowHints()',
+            '  inside createGlfwWindow(...).',
+            ''
+    ])
+
+    @InputArtifact
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract Provider<FileSystemLocation> getInputArtifact()
+
+    @Override
+    void transform(TransformOutputs outputs) {
+        def input = inputArtifact.get().asFile
+        if (!input.name.startsWith("gdx-backend-lwjgl3-")) {
+            outputs.file(input)
+            return
+        }
+        def output = outputs.file(input.name)
+        def inserted = 0
+        def hook = { code, element ->
+            code.with(element)
+            if (element instanceof InvokeInstruction &&
+                    element.owner().asInternalName() == 'org/lwjgl/glfw/GLFW' &&
+                    element.name().equalsString('glfwDefaultWindowHints')) {
+                code.invokestatic(ClassDesc.of('org.openreunion.desktop.DesktopLauncher'),
+                        'applyDesktopIdentity', MethodTypeDesc.ofDescriptor('()V'))
+                inserted++
+            }
+        } as CodeTransform
+        def transform = ClassTransform.transformingMethodBodies(
+                { method -> method.methodName().equalsString('createGlfwWindow') }, hook)
+        new ZipFile(input, StandardCharsets.UTF_8).withCloseable { source ->
+            if (source.getEntry(MODIFICATION_MARKER_ENTRY) != null) {
+                throw new GradleException(
+                        "Unexpected existing ${MODIFICATION_MARKER_ENTRY} in ${input.name}.")
+            }
+            def manifestTime = source.getEntry('META-INF/MANIFEST.MF')?.lastModifiedTime
+            def markerTime = manifestTime != null && manifestTime.toMillis() >= 0L
+                    ? manifestTime
+                    : FileTime.fromMillis(0L)
+            new ZipOutputStream(output.newOutputStream(), StandardCharsets.UTF_8).withCloseable { target ->
+                source.entries().each { entry ->
+                    def copy = new ZipEntry(entry.name)
+                    if (entry.lastModifiedTime != null) {
+                        copy.lastModifiedTime = entry.lastModifiedTime
+                    }
+                    target.putNextEntry(copy)
+                    source.getInputStream(entry).withCloseable { stream ->
+                        if (entry.name == 'com/badlogic/gdx/backends/lwjgl3/Lwjgl3Application.class') {
+                            def api = ClassFile.of()
+                            target.write(api.transformClass(api.parse(stream.bytes), transform))
+                        } else {
+                            stream.transferTo(target)
+                        }
+                    }
+                    target.closeEntry()
+                }
+                def marker = new ZipEntry(MODIFICATION_MARKER_ENTRY)
+                marker.lastModifiedTime = markerTime
+                target.putNextEntry(marker)
+                target.write(MODIFICATION_MARKER_TEXT.getBytes(StandardCharsets.UTF_8))
+                target.closeEntry()
+            }
+        }
+        if (inserted != 1) {
+            throw new GradleException("Expected one GLFW hint reset, found ${inserted}. Review the desktop backend.")
+        }
+    }
+}
+
+def identity = Attribute.of('org.openreunion.desktop-identity', Boolean)
+dependencies {
+    artifactTypes.getByName('jar').attributes.attribute(identity, false)
+    registerTransform(DesktopIdentityTransform) {
+        from.attribute(identity, false)
+        to.attribute(identity, true)
+    }
+}
+configurations.matching { it.name in ['runtimeClasspath', 'testRuntimeClasspath'] }.configureEach {
+    attributes.attribute(identity, true)
+}

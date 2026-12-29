@@ -1,0 +1,232 @@
+import java.util.Locale
+
+plugins { id 'application' }
+apply from: rootProject.file('gradle/window-identity.gradle')
+
+def isMacOs = providers.systemProperty('os.name').getOrElse('').toLowerCase(Locale.ROOT).contains('mac')
+def desktopJvmArgs = isMacOs
+        ? ['--enable-native-access=ALL-UNNAMED', '-XstartOnFirstThread']
+        : ['--enable-native-access=ALL-UNNAMED']
+
+// Exclude lwjgl-jemalloc so LWJGL 3.4.3 uses the OS system allocator (StdlibAllocator) across all
+// classpaths and packaged releases: neither Open Reunion nor libGDX calls jemalloc directly,
+// excluding it trims an extra native library and third-party notice, and the OS allocator catches
+// invalid native frees immediately instead of masking them across allocations.
+configurations.configureEach {
+    exclude group: 'org.lwjgl', module: 'lwjgl-jemalloc'
+}
+
+dependencies {
+    implementation 'org.slf4j:slf4j-api:2.0.20'
+    implementation 'ch.qos.logback:logback-classic:1.6.10'
+    implementation project(':core')
+    implementation project(':io')
+    implementation 'com.badlogicgames.gdx:gdx:1.14.2'
+    implementation 'com.badlogicgames.gdx:gdx-backend-lwjgl3:1.14.2'
+    runtimeOnly 'com.badlogicgames.gdx:gdx-platform:1.14.2:natives-desktop'
+    constraints {
+        ['lwjgl', 'lwjgl-glfw', 'lwjgl-openal', 'lwjgl-opengl', 'lwjgl-stb'].each {
+            implementation "org.lwjgl:${it}:3.4.3"
+        }
+    }
+    testImplementation project(':headless')
+    testImplementation testFixtures(project(':headless'))
+    testImplementation testFixtures(project(':io'))
+    testImplementation testFixtures(project(':core'))
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+application {
+    mainClass = 'org.openreunion.desktop.DesktopLauncher'
+    applicationDefaultJvmArgs = desktopJvmArgs
+}
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.output + configurations.testCompileClasspath
+        runtimeClasspath += output + sourceSets.main.output + configurations.testRuntimeClasspath
+    }
+}
+
+tasks.named('test') {
+    jvmArgumentProviders.add(new org.gradle.process.CommandLineArgumentProvider() {
+        @Classpath
+        final FileCollection testClasspath = sourceSets.test.runtimeClasspath
+
+        @Override
+        Iterable<String> asArguments() {
+            return ["-Dopenreunion.testClasspath=${testClasspath.asPath}".toString()]
+        }
+    })
+    systemProperty 'openreunion.logDir', layout.buildDirectory.dir('test-logs').get().asFile.absolutePath
+    jvmArgumentProviders.add(new org.gradle.process.CommandLineArgumentProvider() {
+        @Input
+        @Optional
+        final Provider<String> mediaDirProp = providers.systemProperty('openreunion.mediaDir')
+        @Input
+        @Optional
+        final Provider<String> cdMediaDirProp = providers.systemProperty('openreunion.cdMediaDir')
+
+        @Override
+        Iterable<String> asArguments() {
+            def args = []
+            if (mediaDirProp.orNull != null) {
+                args.add("-Dopenreunion.mediaDir=${mediaDirProp.get()}".toString())
+            }
+            if (cdMediaDirProp.orNull != null) {
+                args.add("-Dopenreunion.cdMediaDir=${cdMediaDirProp.get()}".toString())
+            }
+            return args
+        }
+    })
+}
+
+def defaultSmokeLogDir = layout.buildDirectory.dir('smoke-logs').get().asFile.absolutePath
+
+tasks.register('verifyDesktopSmokes', Test) {
+    group = 'verification'
+    description = 'Runs all desktop OpenGL and media-gated Wayland smoke tests sequentially inside a single shared JVM.'
+    dependsOn smokeClasses
+    testClassesDirs = sourceSets.smoke.output.classesDirs
+    classpath = sourceSets.smoke.runtimeClasspath
+    useJUnitPlatform()
+    maxParallelForks = 1
+    forkEvery = 0
+    maxHeapSize = '1536m'
+    outputs.upToDateWhen { false }
+    systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
+    jvmArgs application.applicationDefaultJvmArgs
+    jvmArgumentProviders.add(new org.gradle.process.CommandLineArgumentProvider() {
+        @Input
+        @Optional
+        final Provider<String> mediaDirProp = providers.systemProperty('openreunion.mediaDir')
+        @Input
+        @Optional
+        final Provider<String> cdMediaDirProp = providers.systemProperty('openreunion.cdMediaDir')
+        @Input
+        @Optional
+        final Provider<String> captureDirProp = providers.systemProperty('openreunion.captureDir')
+        @Input
+        @Optional
+        final Provider<String> logDirProp = providers.systemProperty('openreunion.logDir')
+        @Input
+        @Optional
+        final Provider<String> disableAudioProp = providers.systemProperty('openreunion.disableAudio')
+        @Input
+        @Optional
+        final Provider<String> smokeSeedProp = providers.systemProperty('openreunion.smokeSeed')
+        @Input
+        final String fallbackLogDir = defaultSmokeLogDir
+
+        @Override
+        Iterable<String> asArguments() {
+            def args = []
+            [
+                'openreunion.mediaDir': mediaDirProp,
+                'openreunion.cdMediaDir': cdMediaDirProp,
+                'openreunion.captureDir': captureDirProp,
+                'openreunion.disableAudio': disableAudioProp,
+                'openreunion.smokeSeed': smokeSeedProp
+            ].each { key, propProvider ->
+                def resolved = propProvider.orNull
+                if (resolved != null) {
+                    args.add("-D${key}=${resolved}".toString())
+                }
+            }
+            def resolvedLogDir = logDirProp.orNull ?: fallbackLogDir
+            args.add("-Dopenreunion.logDir=${resolvedLogDir}".toString())
+            return args
+        }
+    })
+}
+
+def targetPlatformProvider = providers.gradleProperty('targetPlatform').orElse('linux-x86_64')
+def releaseStageDir = targetPlatformProvider.flatMap { platform ->
+    layout.buildDirectory.dir("release-stage/${platform}")
+}
+
+tasks.register('stageReleaseApp', Sync) {
+    group = 'distribution'
+    description = 'Stages the desktop application JARs, single-platform natives, notices, and launcher.'
+    dependsOn tasks.named('jar')
+
+    def platformProvider = targetPlatformProvider
+    def nativeClassifierByPlatform = [
+        'linux-x86_64': 'natives-linux',
+        'windows-x86_64': 'natives-windows',
+        'macos-arm64': 'natives-macos-arm64'
+    ]
+    inputs.property('targetPlatform', platformProvider)
+
+    doFirst {
+        def platform = platformProvider.get()
+        if (!nativeClassifierByPlatform.containsKey(platform)) {
+            throw new GradleException(
+                    "Unsupported targetPlatform '${platform}'. Expected one of: ${nativeClassifierByPlatform.keySet().join(', ')}")
+        }
+    }
+
+    into(releaseStageDir)
+
+    into('lib') {
+        from(configurations.named('runtimeClasspath'))
+        from(tasks.named('jar').flatMap { it.archiveFile })
+        eachFile { FileCopyDetails details ->
+            def platform = platformProvider.get()
+            def expectedClassifier = nativeClassifierByPlatform[platform]
+            def name = details.name
+            if (name.startsWith('lwjgl') && name.contains('-natives-') && !name.endsWith("-${expectedClassifier}.jar")) {
+                details.exclude()
+            }
+        }
+        filePermissions { unix('0644') }
+    }
+
+    from(rootProject.layout.projectDirectory.file('LICENSE')) {
+        filePermissions { unix('0644') }
+    }
+    from(rootProject.layout.projectDirectory.file('NOTICE')) {
+        filePermissions { unix('0644') }
+    }
+    from(rootProject.layout.projectDirectory.file('THIRD-PARTY-NOTICES.txt')) {
+        filePermissions { unix('0644') }
+    }
+    from(layout.projectDirectory.file('src/release/README.txt')) {
+        filePermissions { unix('0644') }
+    }
+    from(layout.projectDirectory.file('src/release/launcher/open-reunion')) {
+        eachFile { FileCopyDetails details ->
+            if (platformProvider.get() != 'linux-x86_64') {
+                details.exclude()
+            }
+        }
+        filePermissions { unix('0755') }
+    }
+    from(layout.projectDirectory.file('src/release/linux/desktop-integration')) {
+        eachFile { if (platformProvider.get() != 'linux-x86_64') { it.exclude() } }
+        filePermissions { unix('0755') }
+    }
+    from(layout.projectDirectory.file('src/release/linux/org.openreunion.desktop')) {
+        into 'share/applications'
+        eachFile { if (platformProvider.get() != 'linux-x86_64') { it.exclude() } }
+    }
+    [16, 32, 48, 128, 256].each { size ->
+        from(layout.projectDirectory.file("src/main/resources/org/openreunion/desktop/icons/icon-${size}.png")) {
+            into "share/icons/hicolor/${size}x${size}/apps"
+            rename { 'org.openreunion.png' }
+            eachFile { if (platformProvider.get() != 'linux-x86_64') { it.exclude() } }
+        }
+    }
+    from(layout.projectDirectory.file('src/release/icons/open-reunion.ico')) {
+        eachFile { if (platformProvider.get() != 'windows-x86_64') { it.exclude() } }
+    }
+    from(layout.projectDirectory.file('src/release/launcher/open-reunion.cmd')) {
+        eachFile { FileCopyDetails details ->
+            if (platformProvider.get() != 'windows-x86_64') {
+                details.exclude()
+            }
+        }
+        filePermissions { unix('0644') }
+    }
+}

@@ -1,0 +1,46 @@
+name: Feature request
+description: Propose an enhancement or improvement
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [docs/roadmap.md](https://github.com/open-reunion/open-reunion/blob/main/docs/roadmap.md) first to see if the idea is already planned or listed as a non-goal.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Concise description of the proposed feature or improvement.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation and gameplay context
+      description: What problem or opportunity does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed-behaviour
+    attributes:
+      label: Proposed behaviour
+      description: Describe how this should behave from a player or contributor perspective.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Compatibility scope
+      description: Should this apply unconditionally or remain an optional setting?
+      options:
+        - Optional toggle / preference (preserves classic corrected baseline)
+        - UI, audio, or display polish without gameplay rule changes
+        - Infrastructure / tooling / headless runner
+        - Unconditional gameplay correction (please include rationale)
+    validations:
+      required: true

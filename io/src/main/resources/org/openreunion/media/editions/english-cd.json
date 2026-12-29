@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "media.edition",
+  "editionLabel": "english-cd",
+  "recipeId": "playable-complete",
+  "recipeRevision": 2,
+  "maxTraversalEntries": 4096,
+  "overrides": [
+    {
+      "role": "font.charset-one",
+      "path": "GRAFIKA/CHARSET1.PIC",
+      "bytes": 3985,
+      "sha256": "e608f0cb25c83849ba1eae10feb4ccc80a18aa90260dc446536632c6a667c820"
+    }
+  ],
+  "additions": []
+}

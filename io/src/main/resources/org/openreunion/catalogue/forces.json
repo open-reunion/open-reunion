@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.forces",
+  "factions": [
+    {
+      "id": "jaanosian"
+    },
+    {
+      "id": "morgrul"
+    },
+    {
+      "id": "kall"
+    },
+    {
+      "id": "phelonian"
+    },
+    {
+      "id": "eran"
+    },
+    {
+      "id": "lisonian"
+    },
+    {
+      "id": "undorling"
+    },
+    {
+      "id": "hirachi"
+    },
+    {
+      "id": "druedian"
+    },
+    {
+      "id": "syonian"
+    },
+    {
+      "id": "earthling"
+    }
+  ],
+  "spaceClasses": [
+    "hunter",
+    "starfighter",
+    "destroyer",
+    "cruiser"
+  ],
+  "groundClasses": [
+    "trooper",
+    "battle-tank",
+    "aircraft",
+    "missile-launcher"
+  ]
+}

@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.manufacturing",
+  "recipes": [
+    {
+      "id": "miner-droid",
+      "item": "miner-droid",
+      "invention": "miner-droid",
+      "price": 3150,
+      "workPerPiece": 70,
+      "ores": {
+        "detoxin": 10,
+        "energon": 10,
+        "kremir": 5,
+        "lepitium": 3
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "satellite",
+      "item": "satellite",
+      "invention": "satellite",
+      "price": 780,
+      "workPerPiece": 50,
+      "ores": {
+        "detoxin": 37,
+        "energon": 31,
+        "kremir": 12,
+        "lepitium": 5
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "satellite-carrier",
+      "item": "satellite-carrier",
+      "invention": "satellite-carrier",
+      "price": 1530,
+      "workPerPiece": 250,
+      "ores": {
+        "detoxin": 55,
+        "energon": 105,
+        "kremir": 27,
+        "lepitium": 18
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "miner-station",
+      "item": "miner-station",
+      "invention": "miner-station",
+      "price": 9700,
+      "workPerPiece": 600,
+      "ores": {
+        "detoxin": 1500,
+        "energon": 1024,
+        "kremir": 333,
+        "lepitium": 212
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "transfer-ship",
+      "item": "transfer-ship",
+      "invention": "transfer-ship",
+      "price": 3800,
+      "workPerPiece": 500,
+      "ores": {
+        "detoxin": 223,
+        "energon": 521,
+        "kremir": 451,
+        "lepitium": 56
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "trade-ship",
+      "item": "trade-ship",
+      "invention": "trade-ship",
+      "price": 4590,
+      "workPerPiece": 300,
+      "ores": {
+        "detoxin": 300,
+        "energon": 1625,
+        "kremir": 366,
+        "lepitium": 355
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "hunter",
+      "item": "hunter",
+      "invention": "hunter",
+      "price": 5700,
+      "workPerPiece": 200,
+      "ores": {
+        "detoxin": 450,
+        "energon": 1875,
+        "kremir": 406,
+        "lepitium": 454,
+        "raenium": 78
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "laser-cannon",
+      "item": "laser-cannon",
+      "invention": "laser-cannon",
+      "price": 1550,
+      "workPerPiece": 80,
+      "ores": {
+        "detoxin": 50,
+        "energon": 35,
+        "kremir": 16,
+        "lepitium": 15,
+        "raenium": 78
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "twin-laser-gun",
+      "item": "twin-laser-gun",
+      "invention": "twin-laser-gun",
+      "price": 2650,
+      "workPerPiece": 130,
+      "ores": {
+        "detoxin": 85,
+        "energon": 75,
+        "kremir": 35,
+        "lepitium": 25,
+        "raenium": 118
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "galleon",
+      "item": "galleon",
+      "invention": "galleon",
+      "price": 47000,
+      "workPerPiece": 600,
+      "ores": {
+        "detoxin": 8750,
+        "energon": 12670,
+        "kremir": 3226,
+        "lepitium": 11000,
+        "raenium": 1778,
+        "texon": 1936
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "starfighter",
+      "item": "starfighter",
+      "invention": "starfighter",
+      "price": 8400,
+      "workPerPiece": 300,
+      "ores": {
+        "detoxin": 1490,
+        "energon": 1730,
+        "kremir": 506,
+        "lepitium": 490,
+        "raenium": 120,
+        "texon": 515
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "trooper",
+      "item": "trooper",
+      "invention": "trooper",
+      "price": 4500,
+      "workPerPiece": 350,
+      "ores": {
+        "detoxin": 1000,
+        "energon": 970,
+        "kremir": 60,
+        "lepitium": 335,
+        "raenium": 130,
+        "texon": 236
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "pirate-ship",
+      "item": "pirate-ship",
+      "invention": "pirate-ship",
+      "price": 7000,
+      "workPerPiece": 350,
+      "ores": {
+        "detoxin": 1300,
+        "energon": 1550,
+        "kremir": 600,
+        "lepitium": 505,
+        "raenium": 800,
+        "texon": 50
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "spy-satellite",
+      "item": "spy-satellite",
+      "invention": "spy-satellite",
+      "price": 3546,
+      "workPerPiece": 150,
+      "ores": {
+        "detoxin": 53,
+        "energon": 255,
+        "kremir": 80,
+        "lepitium": 335,
+        "raenium": 890,
+        "texon": 900
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "battle-tank",
+      "item": "battle-tank",
+      "invention": "battle-tank",
+      "price": 6000,
+      "workPerPiece": 500,
+      "ores": {
+        "detoxin": 1300,
+        "energon": 1215,
+        "kremir": 66,
+        "lepitium": 95,
+        "raenium": 780,
+        "texon": 150
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "missile",
+      "item": "missile",
+      "invention": "missile",
+      "price": 3000,
+      "workPerPiece": 100,
+      "ores": {
+        "detoxin": 40,
+        "energon": 50,
+        "kremir": 60,
+        "lepitium": 50,
+        "raenium": 80,
+        "texon": 300
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "destroyer",
+      "item": "destroyer",
+      "invention": "destroyer",
+      "price": 38000,
+      "workPerPiece": 670,
+      "ores": {
+        "detoxin": 7500,
+        "energon": 13500,
+        "kremir": 2056,
+        "lepitium": 8000,
+        "raenium": 2000,
+        "texon": 1530
+      },
+      "buildSite": "orbital-station"
+    },
+    {
+      "id": "space-station",
+      "item": "space-station",
+      "invention": "space-station",
+      "price": 28500,
+      "workPerPiece": 900,
+      "ores": {
+        "detoxin": 60000,
+        "energon": 48000,
+        "kremir": 6590,
+        "lepitium": 2585,
+        "raenium": 2000,
+        "texon": 3270
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "spy-ship",
+      "item": "spy-ship",
+      "invention": "spy-ship",
+      "price": 5600,
+      "workPerPiece": 600,
+      "ores": {
+        "detoxin": 1800,
+        "energon": 3600,
+        "kremir": 870,
+        "lepitium": 800,
+        "raenium": 550,
+        "texon": 75
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "aircraft",
+      "item": "aircraft",
+      "invention": "aircraft",
+      "price": 17000,
+      "workPerPiece": 350,
+      "ores": {
+        "detoxin": 700,
+        "energon": 2455,
+        "kremir": 1455,
+        "lepitium": 500,
+        "raenium": 200,
+        "texon": 200
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "solar-plant",
+      "item": "solar-plant",
+      "invention": "solar-plant",
+      "price": 3100,
+      "workPerPiece": 500,
+      "ores": {
+        "detoxin": 6000,
+        "energon": 5100,
+        "kremir": 3335,
+        "lepitium": 5667,
+        "raenium": 757,
+        "texon": 400
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "plasma-gun",
+      "item": "plasma-gun",
+      "invention": "plasma-gun",
+      "price": 5000,
+      "workPerPiece": 220,
+      "ores": {
+        "detoxin": 290,
+        "energon": 35,
+        "kremir": 156,
+        "lepitium": 335,
+        "raenium": 599,
+        "texon": 2300
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "missile-launcher",
+      "item": "missile-launcher",
+      "invention": "missile-launcher",
+      "price": 26000,
+      "workPerPiece": 500,
+      "ores": {
+        "detoxin": 630,
+        "energon": 510,
+        "kremir": 345,
+        "lepitium": 48,
+        "raenium": 90
+      },
+      "buildSite": "home"
+    },
+    {
+      "id": "cruiser",
+      "item": "cruiser",
+      "invention": "cruiser",
+      "price": 340000,
+      "workPerPiece": 2000,
+      "ores": {
+        "detoxin": 10000,
+        "energon": 18675,
+        "kremir": 12377,
+        "lepitium": 6665,
+        "raenium": 1200,
+        "texon": 2860
+      },
+      "buildSite": "orbital-station"
+    }
+  ]
+}

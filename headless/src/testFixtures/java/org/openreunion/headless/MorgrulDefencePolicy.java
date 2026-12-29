@@ -1,0 +1,324 @@
+package org.openreunion.headless;
+
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
+import org.openreunion.headless.CampaignPlaythroughPolicy.RunResult;
+import org.openreunion.model.FleetStatus;
+import org.openreunion.model.LocalActor;
+import org.openreunion.model.ResearchKnowledge;
+import org.openreunion.model.StaffRole;
+import org.openreunion.model.SystemKnowledge;
+import org.openreunion.session.PlaySession;
+import org.openreunion.session.command.CommandEnvelope;
+import org.openreunion.session.command.CommandSource;
+import org.openreunion.session.command.CommandStatus;
+import org.openreunion.session.command.GameCommand;
+import org.openreunion.session.projection.ActiveInteractionView;
+import org.openreunion.session.projection.CampaignView;
+import org.openreunion.session.projection.DiplomacyView.VisibleForeignFleetView;
+import org.openreunion.session.projection.FleetRosterView.PlayerFleetView;
+import org.openreunion.session.projection.NavigationScreen;
+import org.openreunion.session.projection.PendingNoticeView;
+import org.openreunion.session.projection.SessionProjection;
+
+/**
+ * Continues the funded campaign from {@link WarPrepLandmark#PHOENIX_EXPLORED} through Radio and Twin Laser readiness,
+ * Apollo mining/freight expansion, Wave 2 defence, natural Phoenix 1 discovery and Prisoner interrogation (Talk 6), and
+ * Wave 3 defence unlocking the Spy contact strictly from public {@link SessionProjection} observations.
+ */
+public final class MorgrulDefencePolicy {
+    public static final String POLICY_ID = "morgrul-defence-policy-v1";
+    private static final MorgrulDefenceLandmark[] LANDMARKS = MorgrulDefenceLandmark.values();
+    private static final String PATHFINDER = "Pathfinder";
+    private static final String PHOENIX_1 = "phoenix.p1";
+    private static final String PHOENIX_2 = "phoenix.p2";
+    private static final String PHOENIX_3 = "phoenix.p3";
+    private static final String TRACTOR_BEAM = "tractor-beam";
+    private static final String PIRATE_SHIP = "pirate-ship";
+    private static final int KALL_TALK = 5;
+    private static final int PRISONER_TALK = 6;
+    private static final Map<Integer, Map<Integer, Integer>> TALK_PREFERENCES = Map.of(
+            KALL_TALK, Map.of(1, 1, 2, 2, 4, 4),
+            PRISONER_TALK, Map.of(1, 2, 2, 4, 3, 5));
+    private static final int TARGET_HOME_MINES = 9;
+    private static final int TARGET_HUNTERS = 96;
+    private static final int READY_HUNTERS = 20;
+    private static final int PLACEMENT_SLOTS = DefenceSupport.PLACEMENT_COLUMNS * DefenceSupport.PLACEMENT_ROWS;
+
+    private final WarPrepPolicy prefix;
+    private int nextLandmark;
+    private int placementCell;
+
+    public MorgrulDefencePolicy() {
+        this.prefix = new WarPrepPolicy();
+    }
+
+    private MorgrulDefencePolicy(MorgrulDefencePolicy source) {
+        this.prefix = source.prefix.copy();
+        this.nextLandmark = source.nextLandmark;
+        this.placementCell = source.placementCell;
+    }
+
+    /** Returns an independent copy holding identical public decision history for SaveCheckpoint replay. */
+    public MorgrulDefencePolicy copy() {
+        return new MorgrulDefencePolicy(this);
+    }
+
+    /** Advances until {@code target} is reached or bounded steps / condition failure stops execution. */
+    public RunResult advanceTo(PlaySession session, MorgrulDefenceLandmark target, int maxSteps) {
+        return advanceUntil(session, target, _ -> false, maxSteps);
+    }
+
+    /** Advances until {@code target} or {@code pause} is matched prior to dispatching a command. */
+    public RunResult advanceUntil(
+            PlaySession session, MorgrulDefenceLandmark target, Predicate<SessionProjection> pause, int maxSteps) {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(pause, "pause");
+        if (maxSteps < 1) {
+            throw new IllegalArgumentException("maxSteps must be positive");
+        }
+        var gateway = session.gateway();
+        var projection = gateway.readProjection();
+        var commands = new ArrayList<GameCommand>();
+        while (true) {
+            while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
+                nextLandmark++;
+            }
+            if (nextLandmark > target.ordinal() || pause.test(projection)) {
+                return new RunResult(true, commands, "Reached requested observation", projection);
+            }
+            MorgrulDefenceLandmark goal = LANDMARKS[nextLandmark];
+            if (commands.size() == maxSteps) {
+                String visible = projection.campaign() instanceof CampaignView.Active active
+                        ? " at hour "
+                                + active.elapsedHours()
+                                + ", grade="
+                                + active.storyGrade()
+                                + ", "
+                                + active.resources()
+                                + ", notice "
+                                + active.pendingNotice()
+                        : "";
+                return new RunResult(
+                        false,
+                        commands,
+                        "Step budget exhausted before " + goal + " on " + projection.activeScreen() + visible,
+                        projection);
+            }
+            if (goal == MorgrulDefenceLandmark.WAR_PREP_COMPLETE) {
+                var run = prefix.advanceUntil(
+                        session, WarPrepLandmark.PHOENIX_EXPLORED, pause, maxSteps - commands.size());
+                commands.addAll(run.commands());
+                projection = run.projection();
+                if (!run.stopped()) {
+                    return new RunResult(false, commands, run.detail(), projection);
+                }
+                continue;
+            }
+            GameCommand command = choose(goal, projection);
+            commands.add(command);
+            var outcome = gateway.submit(CommandEnvelope.atRevision(
+                    projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
+            projection = outcome.projection();
+            if (command instanceof GameCommand.PlaceFacility) {
+                if (outcome.status() == CommandStatus.APPLIED) {
+                    placementCell = (placementCell + 2) % PLACEMENT_SLOTS;
+                } else if (ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+                        && placementCell + 1 < PLACEMENT_SLOTS) {
+                    placementCell++;
+                    continue;
+                }
+            }
+            if (outcome.status() != CommandStatus.APPLIED
+                    && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
+                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+            }
+        }
+    }
+
+    private boolean reached(MorgrulDefenceLandmark goal, SessionProjection projection) {
+        if (goal == MorgrulDefenceLandmark.CLEAN_EXIT) {
+            return projection.activeScreen() == NavigationScreen.EXITED;
+        }
+        if (!(projection.campaign() instanceof CampaignView.Active active)
+                || !(active.pendingNotice() instanceof PendingNoticeView.None)
+                || projection.activeScreen() == NavigationScreen.ALIEN_SCENE
+                || projection.activeScreen() == NavigationScreen.SPACE_COMBAT
+                || projection.activeScreen() == NavigationScreen.SPACE_COMBAT_RESULT
+                || projection.activeScreen() == NavigationScreen.GROUND_ASSIGNMENT
+                || projection.activeScreen() == NavigationScreen.GROUND_COMBAT
+                || projection.activeScreen() == NavigationScreen.GROUND_COMBAT_RESULT
+                || projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
+                || active.economy().diplomacy().interaction() instanceof ActiveInteractionView.AlienTalk) {
+            return false;
+        }
+        return switch (goal) {
+            case WAR_PREP_COMPLETE -> isWarPrepComplete(active);
+            case RADIO_AND_DEFENCE_FLEET_READY -> isDefenceFleetReady(active) || isWave2Defended(active);
+            case WAVE_2_DEFENDED -> isWave2Defended(active);
+            case PHOENIX_PRISONER_INTERROGATED -> isPrisonerInterrogated(active);
+            case WAVE_3_DEFENDED_SPY_UNLOCKED -> isWave3Defended(active);
+            case CLEAN_EXIT -> throw new AssertionError(goal);
+        };
+    }
+
+    private GameCommand choose(MorgrulDefenceLandmark goal, SessionProjection projection) {
+        NavigationScreen screen = projection.activeScreen();
+        if (!(projection.campaign() instanceof CampaignView.Active active)) {
+            throw new IllegalStateException("Active campaign required on " + screen);
+        }
+        GameCommand urgent = DefenceSupport.handleUrgentOverlayOrCombat(active, screen, TALK_PREFERENCES);
+        if (urgent != null) {
+            return urgent;
+        }
+        if (screen == NavigationScreen.DEFEAT_ENDING) {
+            return new GameCommand.RequestExit();
+        }
+        if (goal == MorgrulDefenceLandmark.CLEAN_EXIT) {
+            if (screen == NavigationScreen.COMMAND_ROOM) {
+                return new GameCommand.RequestExit();
+            }
+            GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
+            return cleared != null ? cleared : new GameCommand.ReturnToCommandRoom();
+        }
+
+        // First drive Pathfinder discovery of Phoenix 1 & Prisoner interrogation when due.
+        GameCommand phoenixCmd = managePhoenixPrisonerPathfinder(active, screen);
+        if (phoenixCmd != null) {
+            return phoenixCmd;
+        }
+
+        // Counterattack any surviving hostile Morgrul fleet orbiting Home once Vanguard is rebuilt & re-armed.
+        GameCommand counterCmd = counterattackHostileAtHome(active, screen);
+        if (counterCmd != null) {
+            return counterCmd;
+        }
+
+        // Continuously fund, scale, and arm Home defence + Apollo raenium economy.
+        GameCommand prepCmd = DefenceSupport.prepareHomeDefenceAndFreight(
+                active, screen, placementCell, TARGET_HOME_MINES, TARGET_HUNTERS, true, false, 0L, 8);
+        if (prepCmd != null) {
+            return prepCmd;
+        }
+        return DefenceSupport.waitForHour(active, screen);
+    }
+
+    private static GameCommand counterattackHostileAtHome(CampaignView.Active active, NavigationScreen screen) {
+        if (active.storyGrade() < 3
+                || isWave3Defended(active)
+                || active.economy().personnel().appointments().get(StaffRole.FIGHTER) == null) {
+            return null;
+        }
+        VisibleForeignFleetView hostile = active.economy().diplomacy().visibleForeignFleets().stream()
+                .filter(f ->
+                        DefenceSupport.HOME.equals(f.bodyId()) && f.relation().isHostile())
+                .findFirst()
+                .orElse(null);
+        if (hostile == null) {
+            return null;
+        }
+        PlayerFleetView vanguard =
+                DefenceSupport.findFleet(active, DefenceSupport.VANGUARD).orElse(null);
+        if (vanguard == null
+                || !DefenceSupport.HOME.equals(vanguard.targetBodyId())
+                || (vanguard.status() != FleetStatus.DOCKED && vanguard.status() != FleetStatus.ORBITING)
+                || DefenceSupport.fleetUnitCount(vanguard, 0, 0) < 40
+                || DefenceSupport.fleetAttachmentCount(vanguard, 0, 0, 1) < 40) {
+            return null;
+        }
+        GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
+        if (cleared != null) {
+            return cleared;
+        }
+        if (screen == NavigationScreen.CAMPAIGN_DISK) {
+            return new GameCommand.ReturnToCommandRoom();
+        }
+        if (screen != NavigationScreen.STAR_MAP) {
+            return new GameCommand.OpenStarMap();
+        }
+        return new GameCommand.InitiateSpaceAttack(DefenceSupport.HOME, hostile.factionId(), hostile.forceNumber());
+    }
+
+    private static GameCommand managePhoenixPrisonerPathfinder(CampaignView.Active active, NavigationScreen screen) {
+        if (isPrisonerInterrogated(active)) {
+            return null;
+        }
+        Optional<PlayerFleetView> pathfinderOpt = DefenceSupport.findFleet(active, PATHFINDER);
+        if (pathfinderOpt.isEmpty()) {
+            return null;
+        }
+        PlayerFleetView pathfinder = pathfinderOpt.get();
+        if (pathfinder.status() == FleetStatus.IN_TRANSIT || pathfinder.status() == FleetStatus.APPROACHING_JUMP) {
+            return null;
+        }
+        boolean phoenix1Known = active.knownBodies().stream().anyMatch(b -> PHOENIX_1.equals(b.bodyId()));
+        if (!phoenix1Known) {
+            String nextHop = PHOENIX_3.equals(pathfinder.targetBodyId()) ? PHOENIX_2 : PHOENIX_3;
+            return DefenceSupport.travelToBody(active, screen, pathfinder, nextHop);
+        }
+        if (hasMessageLine(active, 17) && !PHOENIX_1.equals(pathfinder.targetBodyId())) {
+            return DefenceSupport.travelToBody(active, screen, pathfinder, PHOENIX_1);
+        }
+        return null;
+    }
+
+    private static boolean isWarPrepComplete(CampaignView.Active active) {
+        return DefenceSupport.done(active, "hyperspace-drive")
+                && DefenceSupport.done(active, "galleon")
+                && DefenceSupport.done(active, "satellite-carrier")
+                && active.economy()
+                        .starMap()
+                        .systemKnowledge()
+                        .getOrDefault("phoenix", SystemKnowledge.HIDDEN)
+                        .isOpen()
+                && DefenceSupport.findFleet(active, DefenceSupport.VANGUARD).isPresent()
+                && DefenceSupport.findFleet(active, PATHFINDER)
+                        .filter(f -> "phoenix".equals(f.targetSystemId())
+                                && !f.systemStarTarget()
+                                && f.status() == FleetStatus.ORBITING)
+                        .isPresent();
+    }
+
+    private static boolean isDefenceFleetReady(CampaignView.Active active) {
+        if (!DefenceSupport.done(active, DefenceSupport.RADIO)
+                || !DefenceSupport.done(active, DefenceSupport.TWIN_LASER_GUN)) {
+            return false;
+        }
+        int vanguardHunters = DefenceSupport.findFleet(active, DefenceSupport.VANGUARD)
+                .map(f -> DefenceSupport.fleetUnitCount(f, 0, 0))
+                .orElse(0);
+        return vanguardHunters >= READY_HUNTERS;
+    }
+
+    private static boolean isWave2Defended(CampaignView.Active active) {
+        return active.storyGrade() >= 3
+                && hasMessageLine(active, 16)
+                && DefenceSupport.knowledge(active, TRACTOR_BEAM) != ResearchKnowledge.UNKNOWN;
+    }
+
+    private static boolean isPrisonerInterrogated(CampaignView.Active active) {
+        return hasMessageLine(active, 18)
+                && hasMessageLine(active, 48)
+                && DefenceSupport.knowledge(active, PIRATE_SHIP) != ResearchKnowledge.UNKNOWN;
+    }
+
+    static boolean reachedWave3Defended(CampaignView.Active active) {
+        return isWave3Defended(active);
+    }
+
+    private static boolean isWave3Defended(CampaignView.Active active) {
+        return active.storyGrade() >= 4
+                && (hasMessageLine(active, 19) || hasMessageLine(active, 16))
+                && Integer.valueOf(2)
+                        .equals(active.economy().spaceLocal().availability().get(LocalActor.SPY));
+    }
+
+    private static boolean hasMessageLine(CampaignView.Active active, int lineNumber) {
+        return active.economy().messages().stream()
+                .anyMatch(m -> "MESSAGE_LINE".equals(m.kind()) && m.messageLine() == lineNumber);
+    }
+}

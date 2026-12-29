@@ -1,0 +1,84 @@
+name: Bug report
+description: Report a bug or unexpected behaviour in Open Reunion
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do **not** upload or paste original *Reunion* (1994) game files, extracted assets, or media.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Concise description of the problem.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Open Reunion version
+      description: Release version tag or commit SHA (for example `1.0.0`).
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: package-type
+    attributes:
+      label: Package type
+      options:
+        - Bundled JRE release
+        - Portable `-no-jre` release
+        - Built from source
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and Java version
+      description: Include your OS version, architecture, and Java version (if using `-no-jre` or building from source).
+      placeholder: "Linux x86-64 (Wayland) / Java 25"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: media-edition
+    attributes:
+      label: Original media edition
+      options:
+        - English Floppy
+        - Official English CD
+        - None (reproduced without media)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Clear steps to trigger the issue.
+      placeholder: |
+        1. Launch Open Reunion with ...
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: Expected vs actual behaviour
+      description: What you expected to happen and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log excerpt
+      description: Optional excerpt from your Open Reunion log directory (check for and redact any sensitive local paths first).
+      render: text

@@ -1,0 +1,168 @@
+# Development and Verification
+
+## Modules and architecture
+
+| Module | Responsibility |
+| --- | --- |
+| `core` | Pure domain, simulation, media decoding, and UI geometry |
+| `io` | Strict JSON serialisation, closed-schema definition and locale loading, preferences persistence, and native save I/O |
+| `headless` | Finite JSON Lines command runner for scripted simulation and automated verification |
+| `lwjgl3` | libGDX desktop application, audio, GPU scaling shaders, and release packaging |
+
+```mermaid
+flowchart TD
+    lwjgl3["lwjgl3 (desktop app, libGDX, LWJGL, audio, shaders, Logback)"]
+    headless["headless (JSON Lines CLI runner, Logback)"]
+    io["io (Jackson strict JSON, saves, definitions, i18n, manifests, prefs)"]
+    core["core (domain, simulation, session, media decoding, UI geometry, SLF4J API)"]
+
+    lwjgl3 --> io
+    lwjgl3 --> core
+    headless --> io
+    headless --> core
+    io --> core
+```
+
+Isolation constraints:
+
+- **Jackson 3.3.1** is confined to `io` (`org.openreunion.io.json`) and excluded from `core`, `headless`, and `lwjgl3`.
+- **`lwjgl-jemalloc` is excluded** across all configurations so LWJGL resolves the OS standard allocator (`StdlibAllocator`) directly: neither Open Reunion nor libGDX calls jemalloc APIs, keeping the native surface and third-party notices smaller and ensuring invalid native frees fail fast.
+- **SLF4J 2.0.20 / Logback 1.6.10:** Logging facade dependencies stay separate from the concrete Logback backend; `core` does not depend on Logback.
+- **Package boundaries:** Checkstyle enforces control-flow braces (`config/checkstyle/checkstyle.xml`) and package dependency isolation (`config/checkstyle/import-control.xml`) across `definitions.*`, `diplomacy.*`, `entity`, `forces.*`, `i18n`, `media.*`, `session.*`, `ui.*`, `desktop.*`, and outer modules without suppression filters.
+
+## Game systems overview
+
+```mermaid
+flowchart LR
+    front["Front-ends (lwjgl3 desktop, headless CLI)"]
+    ui["UI primitives (ui.geometry, ui.hit, ui.input, ui.screen.*)"]
+    cmd["session.command (GameCommand, CommandGateway)"]
+    sess["session & session.workflow (PlaySession)"]
+    proj["session.projection (immutable SessionProjection)"]
+    sim["Simulation domains (colonies, facilities, stores, treasury, manufacturing, technology, personnel, forces, spacelocal, politics, diplomacy, time, random)"]
+    kernel["Shared kernel (model, entity, collections, definitions.*)"]
+    media["Media pipeline (media.asset, media.admission, media.format.*, media.presentation)"]
+    ioLayer["I/O boundary (io.*, Jackson in io.json, persistence)"]
+
+    front -->|"dispatches commands"| cmd
+    cmd --> sess
+    sess -->|"orchestrates"| sim
+    sim --> kernel
+    sess -->|"publishes read models"| proj
+    proj --> front
+    front --> ui
+    ui -->|"i18n keys & asset handles"| media
+    ioLayer -->|"definitions, i18n, manifests, prefs, saves"| sess
+    ioLayer -->|"reads/writes files"| media
+    media -->|"verified assets, pixels, audio"| front
+```
+
+- **Command/projection boundary:** Front-ends never mutate simulation state directly; they send typed `GameCommand`s through `CommandGateway` to `PlaySession` and render immutable `SessionProjection` snapshots.
+- **Domain isolation:** `session.workflow` coordinates simulation packages (`colonies`, `facilities`, `stores`, `treasury`, `manufacturing`, `technology`, `personnel`, `forces`, `spacelocal`, `politics`, `diplomacy`, `time`, `random`). Tactical `forces.space` and `forces.ground` stay mutually isolated; `diplomacy` conversation tables are isolated per faction.
+- **Shared kernel:** `model`, `entity`, `collections`, and `definitions.*` carry cross-domain vocabulary, runtime identity, immutable enum collections, and authored definitions without depending on outer layers or `i18n`.
+- **UI primitives:** `ui.geometry`, `ui.hit`, `ui.input`, and sibling-isolated `ui.screen.*` packages handle layout, hit-testing, and toolbar/hotspot tables without depending on `session` or `definitions`.
+- **Media pipeline:** `media.asset` defines typed asset handles, `media.admission` verifies external read-only DOS files, `media.format.*` decodes formats in sibling-isolated packages, and `media.presentation` prepares pixels and audio strictly for `lwjgl3`.
+- **I/O boundary:** `io.*` isolates strict JSON parsing (`io.json`), definition/locale loading, media manifests, `preferences.json`, and atomic native saves (`persistence`) outside the core simulation.
+
+## Toolchain and pinned dependencies
+
+| Component | Version |
+| --- | --- |
+| Java | Stable JDK 25 (preview features and incubator APIs disabled) |
+| Gradle wrapper | `9.9.4` (distribution checksum verified) |
+| libGDX | `1.14.2` |
+| LWJGL | `3.4.3` |
+| Jackson | `3.3.1` |
+| SLF4J / Logback | `2.0.20` / `1.6.10` |
+| JUnit / AssertJ | `6.1.3` / `3.27.7` |
+| Spotless / Palantir Java Format | `8.12.0` / `2.103.0` |
+| Checkstyle | `14.6.0` |
+
+## Build, format, and test commands
+
+```sh
+./gradlew spotlessApply
+./gradlew clean spotlessCheck check build
+./gradlew :lwjgl3:run
+./gradlew :headless:runCommandRunner
+```
+
+The root `check` task includes formatting, toolchain verification, Checkstyle, and JUnit tests. Run `./gradlew resolveDependencyDocs` to cache source and Javadoc JARs for external Java modules selected by the compile, runtime, test, and smoke classpaths (use `--offline` after an online run). The task reports missing optional JARs and fails on resolution errors; Gradle plugins and the Gradle distribution sit outside these classpaths.
+
+## Packaging and release staging
+
+Build an unpacked application distribution in `lwjgl3/build/install/lwjgl3`:
+
+```sh
+./gradlew :lwjgl3:installDist
+```
+
+Stage a single-platform release tree with:
+
+```sh
+./gradlew -PreleaseVersion=<version> -PtargetPlatform=<platform> :lwjgl3:stageReleaseApp
+```
+
+Supported `-PtargetPlatform` values: `linux-x86_64`, `windows-x86_64`, `macos-arm64`.
+
+## Desktop smoke tests
+
+Run separately from `./gradlew check` on a desktop with OpenGL. All smoke tests share a single sequential JVM via JUnit 6 (`:lwjgl3:verifyDesktopSmokes`). Media-free checks (`DesktopSmokeTest`, `DesktopFailureSmokeTest`, `EntryDesktopSmokeTest.bootstrapRecoveryFlow`, and `SmokeTestHarnessTest`) run without media; media-backed campaign and cutscene smokes skip cleanly via JUnit `Assumptions` unless `-Dopenreunion.mediaDir` and/or `-Dopenreunion.cdMediaDir` are supplied.
+
+```sh
+./gradlew :lwjgl3:verifyDesktopSmokes
+./gradlew --offline :lwjgl3:verifyDesktopSmokes -Dopenreunion.mediaDir=/path/to/original/media
+./gradlew --offline :lwjgl3:verifyDesktopSmokes -Dopenreunion.mediaDir=/path/to/floppy -Dopenreunion.cdMediaDir=/path/to/cd
+```
+
+Filter to an individual smoke suite with JUnit `--tests`:
+
+```sh
+./gradlew :lwjgl3:verifyDesktopSmokes --tests 'org.openreunion.desktop.DesktopSmokeTest'
+./gradlew --offline :lwjgl3:verifyDesktopSmokes --tests 'org.openreunion.desktop.ColonyDesktopSmokeTest' -Dopenreunion.mediaDir=/path/to/original/media
+```
+
+Pass `-Dopenreunion.captureDir=/path/to/output` to write canonical `320x200` and native framebuffer PNG captures alongside nearest-neighbour pixel verification.
+
+## Campaign qualification cohort
+
+An opt-in paired-seed qualification cohort runs canonical `CLASSIC` and `ENHANCED` campaigns across available CPU cores. It is tagged `qualification-cohort` and excluded from routine `:headless:test` and `./gradlew check`:
+
+```sh
+./gradlew :headless:qualifyCampaignCohort
+./gradlew :headless:qualifyCampaignCohort -Dopenreunion.cohort.seeds=50 -Dopenreunion.cohort.profile=both
+```
+
+Supported system properties:
+
+- `-Dopenreunion.cohort.seeds=<N>` — number of paired seeds (default `50`)
+- `-Dopenreunion.cohort.profile=both|classic|enhanced` — profile selection
+- `-Dopenreunion.cohort.reportDir=<dir>` — output directory for manifest and result reports (default `headless/build/reports/qualification`)
+- `-Dopenreunion.playthrough.maxConcurrency=<N>` — worker thread override
+- `-Dopenreunion.mediaDir=<dir>` and `-Dopenreunion.cdMediaDir=<dir>` — optional real-media directories for edition-backed runs
+
+## Diagnostics and logging
+
+Desktop diagnostics use rotating files in the OS user log directory:
+
+- **Linux:** `$XDG_STATE_HOME/open-reunion/logs` (when `$XDG_STATE_HOME` names an absolute directory), otherwise `~/.open-reunion/logs`
+- **Windows:** `%LOCALAPPDATA%\Open Reunion\logs`
+- **macOS:** `~/Library/Logs/Open Reunion`
+
+Logs roll daily and at 2 MB, retain seven days, and cap archives at 20 MB. `WARN` and `ERROR` also go to stderr; file initialisation failure falls back to stderr. Diagnostics retain exception causes and suppressed failures.
+
+Useful overrides:
+
+- `-Dopenreunion.logDir=<dir>` — override the log directory
+- `-Dopenreunion.logLevel=DEBUG|TRACE` — enable verbose diagnostics
+- `OPEN_REUNION_OPTS` — pass custom JVM options on portable / `-no-jre` launchers (for example `-Dopenreunion.logLevel=DEBUG` or `-Dopenreunion.scaling=pixel-art`)
+
+## Documentation and contribution standards
+
+- Engineering conventions, British English, and package-boundary rules: [AGENTS.md](../AGENTS.md)
+- Contribution workflow and DCO 1.1 sign-off (`git commit -s`): [CONTRIBUTING.md](../CONTRIBUTING.md)
+- Documentation ownership:
+  - Timeless original-game bugfixes and deliberate departures → [docs/departures.md](departures.md)
+  - Shipped player-facing additions → [docs/features.md](features.md)
+  - Unshipped planned work (delete when shipped and promote) → [docs/roadmap.md](roadmap.md)
+  - Per-release engine deltas starting at `1.0` → [CHANGELOG.md](../CHANGELOG.md)

@@ -1,0 +1,453 @@
+{
+  "schemaVersion": 1,
+  "id": "catalogue.facilities",
+  "types": [
+    {
+      "id": "command-centre",
+      "category": "command",
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 900,
+      "energyDemand": 0,
+      "cost": 100000,
+      "powerPriority": 255,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "power-generation",
+          "output": 600
+        }
+      ]
+    },
+    {
+      "id": "nuclear-generator",
+      "category": "power",
+      "buildPrerequisites": {
+        "requiredInvention": "nuclear-generator"
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 120,
+      "energyDemand": 0,
+      "cost": 35000,
+      "powerPriority": 255,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "power-generation",
+          "output": 3000
+        }
+      ]
+    },
+    {
+      "id": "windtrap",
+      "category": "power",
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 15,
+      "energyDemand": 0,
+      "cost": 10000,
+      "powerPriority": 255,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "power-generation",
+          "output": 1200
+        }
+      ]
+    },
+    {
+      "id": "mine",
+      "category": "mining",
+      "footprint": {
+        "columns": 3,
+        "rows": 3
+      },
+      "workerDemand": 0,
+      "energyDemand": 1100,
+      "cost": 6000,
+      "powerPriority": 5,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "ore-storage",
+          "capacityThousands": 10
+        }
+      ],
+      "displayOutput": 1300
+    },
+    {
+      "id": "derrick",
+      "category": "mining",
+      "footprint": {
+        "columns": 3,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 750,
+      "cost": 7000,
+      "powerPriority": 5,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "ore-storage",
+          "capacityThousands": 5
+        }
+      ],
+      "displayOutput": 1000
+    },
+    {
+      "id": "observatory",
+      "category": "civic",
+      "footprint": {
+        "columns": 3,
+        "rows": 3
+      },
+      "workerDemand": 50,
+      "energyDemand": 750,
+      "cost": 42000,
+      "powerPriority": 3,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "housing",
+      "category": "housing",
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 345,
+      "cost": 5000,
+      "powerPriority": 5,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "leisure-centre",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant",
+          "vehicle-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 3
+      },
+      "workerDemand": 34,
+      "energyDemand": 240,
+      "cost": 27000,
+      "powerPriority": 1,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "stadium",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredBuilderRank": 2,
+        "requiredFacilities": [
+          "builder-plant",
+          "vehicle-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 3
+      },
+      "workerDemand": 73,
+      "energyDemand": 445,
+      "cost": 36000,
+      "powerPriority": 1,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "church",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 7,
+      "energyDemand": 115,
+      "cost": 17000,
+      "powerPriority": 1,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "storage-bay",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 114,
+      "energyDemand": 450,
+      "cost": 15000,
+      "powerPriority": 1,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "ore-storage",
+          "capacityThousands": 20
+        }
+      ]
+    },
+    {
+      "id": "spaceport",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant",
+          "vehicle-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 343,
+      "energyDemand": 753,
+      "cost": 50000,
+      "powerPriority": 4,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "university",
+      "category": "civic",
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 72,
+      "energyDemand": 234,
+      "cost": 53000,
+      "powerPriority": 3,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "park",
+      "category": "park",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "vehicle-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 0,
+      "cost": 8000,
+      "powerPriority": 1,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "hospital",
+      "category": "civic",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 156,
+      "energyDemand": 330,
+      "cost": 7000,
+      "powerPriority": 4,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "farm",
+      "category": "industry",
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 54,
+      "energyDemand": 785,
+      "cost": 6000,
+      "powerPriority": 4,
+      "constructionDrawBound": 10,
+      "displayOutput": 1000
+    },
+    {
+      "id": "radar",
+      "category": "radar",
+      "footprint": {
+        "columns": 3,
+        "rows": 3
+      },
+      "workerDemand": 0,
+      "energyDemand": 750,
+      "cost": 15000,
+      "powerPriority": 2,
+      "constructionDrawBound": 10,
+      "displayOutput": 11200
+    },
+    {
+      "id": "ion-cannon",
+      "category": "defence",
+      "buildPrerequisites": {
+        "requiredInvention": "ion-cannon",
+        "requiredBuilderRank": 2
+      },
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 730,
+      "cost": 120000,
+      "powerPriority": 2,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "radiation-shield",
+      "category": "defence",
+      "buildPrerequisites": {
+        "requiredInvention": "radiation-shield",
+        "requiredBuilderRank": 2
+      },
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 2000,
+      "cost": 70000,
+      "powerPriority": 6,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "energy-shield",
+      "category": "defence",
+      "buildPrerequisites": {
+        "requiredInvention": "energy-shield",
+        "requiredBuilderRank": 3
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 2
+      },
+      "workerDemand": 0,
+      "energyDemand": 3000,
+      "cost": 170000,
+      "powerPriority": 6,
+      "constructionDrawBound": 10
+    },
+    {
+      "id": "food-resources",
+      "category": "industry",
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 245,
+      "energyDemand": 590,
+      "cost": 15000,
+      "powerPriority": 4,
+      "constructionDrawBound": 10,
+      "displayOutput": 300
+    },
+    {
+      "id": "builder-plant",
+      "category": "industry",
+      "footprint": {
+        "columns": 4,
+        "rows": 3
+      },
+      "workerDemand": 120,
+      "energyDemand": 890,
+      "cost": 21000,
+      "powerPriority": 3,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "construction-output",
+          "baseOutput": 780
+        }
+      ]
+    },
+    {
+      "id": "vehicle-plant",
+      "category": "industry",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 3
+      },
+      "workerDemand": 80,
+      "energyDemand": 1230,
+      "cost": 35000,
+      "powerPriority": 3,
+      "constructionDrawBound": 10,
+      "displayOutput": 800
+    },
+    {
+      "id": "medicine-plant",
+      "category": "industry",
+      "buildPrerequisites": {
+        "requiredFacilities": [
+          "builder-plant"
+        ]
+      },
+      "footprint": {
+        "columns": 2,
+        "rows": 2
+      },
+      "workerDemand": 75,
+      "energyDemand": 460,
+      "cost": 9500,
+      "powerPriority": 4,
+      "constructionDrawBound": 10,
+      "displayOutput": 570
+    },
+    {
+      "id": "miner-station",
+      "category": "station",
+      "buildPrerequisites": {
+        "requiredInvention": "miner-station"
+      },
+      "footprint": {
+        "columns": 4,
+        "rows": 4
+      },
+      "workerDemand": 0,
+      "energyDemand": 0,
+      "cost": 14500,
+      "powerPriority": 5,
+      "constructionDrawBound": 10,
+      "effects": [
+        {
+          "kind": "ore-storage",
+          "capacityThousands": 10
+        }
+      ]
+    }
+  ]
+}

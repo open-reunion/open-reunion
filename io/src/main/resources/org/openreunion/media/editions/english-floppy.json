@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "media.edition",
+  "editionLabel": "english-floppy",
+  "recipeId": "playable-complete",
+  "recipeRevision": 2,
+  "maxTraversalEntries": 4096,
+  "overrides": [],
+  "additions": []
+}

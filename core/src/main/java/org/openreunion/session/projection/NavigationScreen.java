@@ -1,0 +1,40 @@
+package org.openreunion.session.projection;
+
+/** Authoritative navigation screens exposed by the active session. */
+public enum NavigationScreen {
+    MEDIA_BOOTSTRAP,
+    ENTRY_MENU,
+    NEW_GAME_SETUP,
+    HERO_SELECTION,
+    ENTRY_DISK,
+    COMMAND_ROOM,
+    COLONY_SURFACE,
+    COLONISATION,
+    COLONY_INFO,
+    PERSONNEL,
+    SPACE_LOCAL,
+    RESEARCH,
+    INFO_BUY,
+    STAR_MAP,
+    FLEET_CONTROL,
+    CARGO_MANIFEST,
+    DESTINATION_PICKER,
+    NEW_FLEET_GROUP,
+    GROUP_COMPOSITION,
+    TRADE_ROUTE_INSPECTOR,
+    SHIP_INFO,
+    MESSAGES_LOG,
+    CAMPAIGN_DISK,
+    MAIN_COMPUTER,
+    SPACE_COMBAT,
+    SPACE_COMBAT_RESULT,
+    GROUND_ASSIGNMENT,
+    GROUND_COMBAT,
+    GROUND_COMBAT_RESULT,
+    DEFEAT_ENDING,
+    /** Terminal victory ending sequence. */
+    VICTORY_ENDING,
+    ALIEN_TALK,
+    ALIEN_SCENE,
+    EXITED
+}

@@ -1,0 +1,135 @@
+#!/bin/sh
+set -eu
+
+# Strip legacy LaunchServices Process Serial Number argument if supplied by Finder.
+case "${1:-}" in
+    -psn_*) shift ;;
+esac
+
+resolve_symlink() {
+    target=$1
+    while [ -L "$target" ]; do
+        dir=$(CDPATH= cd -P -- "$(dirname -- "$target")" && pwd)
+        link=$(readlink "$target" 2>/dev/null || true)
+        if [ -z "$link" ]; then
+            ls_out=$(ls -ld -- "$target")
+            link=${ls_out#*' -> '}
+        fi
+        case "$link" in
+            /*) target=$link ;;
+            *)  target="$dir/$link" ;;
+        esac
+    done
+    printf '%s\n' "$target"
+}
+
+app_path=$(resolve_symlink "$0")
+MACOS_DIR=$(CDPATH= cd -P -- "$(dirname -- "$app_path")" && pwd)
+CONTENTS_DIR=$(CDPATH= cd -P -- "$MACOS_DIR/.." && pwd)
+LIB_DIR="$CONTENTS_DIR/Resources/lib"
+
+is_macos_stub() {
+    candidate=$1
+    resolved=$(resolve_symlink "$candidate")
+    case "$candidate:$resolved" in
+        */usr/bin/java*|*JavaVM.framework*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+is_arm64_binary() {
+    bin_path=$1
+    if [ -x /usr/bin/lipo ]; then
+        archs=$(/usr/bin/lipo -archs "$bin_path" 2>/dev/null || true)
+        case " $archs " in
+            *" arm64 "*) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
+    if command -v file >/dev/null 2>&1; then
+        info=$(file -bL "$bin_path" 2>/dev/null || true)
+        case "$info" in
+            *arm64*|*aarch64*) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
+    return 0
+}
+
+java_major_version() {
+    ver_line=$("$1" -version 2>&1 | grep -m 1 'version "' || true)
+    ver_quoted=${ver_line#*\"}
+    ver_raw=${ver_quoted%%\"*}
+    major=${ver_raw%%.*}
+    major=${major%%_*}
+    major=${major%%-*}
+    major=${major%%+*}
+    case "$major" in
+        ''|*[!0-9]*) printf '0\n' ;;
+        *) printf '%s\n' "$major" ;;
+    esac
+}
+
+is_valid_arm64_java25() {
+    candidate=$1
+    [ -n "$candidate" ] || return 1
+    [ -x "$candidate" ] || return 1
+    if is_macos_stub "$candidate"; then
+        return 1
+    fi
+    if ! is_arm64_binary "$candidate"; then
+        return 1
+    fi
+    [ "$(java_major_version "$candidate")" -ge 25 ]
+}
+
+JAVA_BIN=""
+if [ -n "${JAVA_HOME:-}" ] && is_valid_arm64_java25 "$JAVA_HOME/bin/java"; then
+    JAVA_BIN="$JAVA_HOME/bin/java"
+fi
+
+if [ -z "$JAVA_BIN" ] && [ -x /usr/libexec/java_home ]; then
+    MAC_JAVA_HOME=$(/usr/libexec/java_home -a arm64 -v 25+ 2>/dev/null || true)
+    if [ -n "$MAC_JAVA_HOME" ] && is_valid_arm64_java25 "$MAC_JAVA_HOME/bin/java"; then
+        JAVA_BIN="$MAC_JAVA_HOME/bin/java"
+    fi
+fi
+
+if [ -z "$JAVA_BIN" ]; then
+    CANDIDATE=$(command -v java || true)
+    if is_valid_arm64_java25 "$CANDIDATE"; then
+        JAVA_BIN="$CANDIDATE"
+    fi
+fi
+
+if [ -z "$JAVA_BIN" ]; then
+    MSG="Open Reunion requires an ARM64 Java 25 or newer runtime (or download the bundled macOS edition)."
+    printf 'Error: %s\n' "$MSG" >&2
+    if [ -x /usr/bin/osascript ]; then
+        /usr/bin/osascript -e 'on run argv' -e 'display alert "Java 25 Required" message (item 1 of argv) as critical buttons {"OK"} default button "OK"' -e 'end run' -- "$MSG" >/dev/null 2>&1 || true
+    fi
+    exit 1
+fi
+
+FORCE_ARM64=0
+if [ -x /usr/bin/arch ] && /usr/bin/arch -arm64 /usr/bin/true >/dev/null 2>&1; then
+    FORCE_ARM64=1
+fi
+
+if [ "$FORCE_ARM64" -eq 1 ]; then
+    if [ -n "${OPEN_REUNION_OPTS:-}" ]; then
+        set -f
+        # shellcheck disable=SC2086
+        exec /usr/bin/arch -arm64 "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" "-XstartOnFirstThread" $OPEN_REUNION_OPTS -cp "$LIB_DIR/*" org.openreunion.desktop.DesktopLauncher "$@"
+    else
+        exec /usr/bin/arch -arm64 "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" "-XstartOnFirstThread" -cp "$LIB_DIR/*" org.openreunion.desktop.DesktopLauncher "$@"
+    fi
+else
+    if [ -n "${OPEN_REUNION_OPTS:-}" ]; then
+        set -f
+        # shellcheck disable=SC2086
+        exec "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" "-XstartOnFirstThread" $OPEN_REUNION_OPTS -cp "$LIB_DIR/*" org.openreunion.desktop.DesktopLauncher "$@"
+    else
+        exec "$JAVA_BIN" "--enable-native-access=ALL-UNNAMED" "-XstartOnFirstThread" -cp "$LIB_DIR/*" org.openreunion.desktop.DesktopLauncher "$@"
+    fi
+fi

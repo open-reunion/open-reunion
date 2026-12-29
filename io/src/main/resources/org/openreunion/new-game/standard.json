@@ -1,0 +1,3774 @@
+{
+  "seedVersion": 1,
+  "catalogueSetId": "catalogue-set.standard",
+  "catalogueFingerprint": "9731c03ac73cd2eaff01bc7b033abfd8ecc6d1a6b0b10e015d4e8bddc83abd1a",
+  "state": {
+    "universe": {
+      "names": {
+        "amnesty.p1": "Amnesty 1",
+        "amnesty.p1.m1": "Ranger",
+        "amnesty.p1.m2": "Venyera",
+        "amnesty.p1.m3": "Explorer",
+        "amnesty.p2": "Klatoo",
+        "amnesty.p2.m1": "Barada",
+        "amnesty.p2.m2": "Nikto",
+        "amnesty.p3": "Amnesty 2",
+        "amnesty.p3.m1": "Vostok",
+        "amnesty.p3.m2": "Mariner",
+        "amnesty.p3.m3": "Mir",
+        "amnesty.p3.m4": "Arianne",
+        "amnesty.p4": "Zeus",
+        "amnesty.p4.m1": "Odysseus",
+        "amnesty.p4.m2": "Syren",
+        "amnesty.p4.m3": "Kyclops",
+        "amnesty.p4.m4": "Penelope",
+        "amnesty.p4.m5": "Ithaca",
+        "amnesty.p5": "New Earth",
+        "amnesty.p5.m1": "Apollo",
+        "amnesty.p6": "Amnesty 3",
+        "amnesty.p6.m1": "East",
+        "amnesty.p6.m2": "West",
+        "amnesty.p7": "Jade",
+        "amnesty.p7.m1": "Wright",
+        "amnesty.p7.m2": "Russel",
+        "amnesty.p7.m3": "Armstrong",
+        "amnesty.p7.m4": "Hartmann",
+        "amnesty.p7.m5": "Aldrin",
+        "amnesty.p7.m6": "Einstein",
+        "amnesty.p7.m7": "Gallilei",
+        "amnesty.p7.m8": "Kepler",
+        "phoenix.p1": "Phoenix 1",
+        "phoenix.p2": "Phoenix 2",
+        "phoenix.p3": "Phoenix 3",
+        "phoenix.p3.m1": "Moon 1",
+        "phoenix.p3.m2": "Moon 2",
+        "phoenix.p4": "Phoenix 4",
+        "phoenix.p4.m1": "Moon 1",
+        "phoenix.p4.m2": "Moon 2",
+        "phoenix.p4.m3": "Moon 3",
+        "phoenix.p4.m4": "Moon 4",
+        "phoenix.p5": "Phoenix 5",
+        "phoenix.p5.m1": "Moon 1",
+        "mirach.p1": "Mirach 1",
+        "mirach.p2": "Mirach 2",
+        "mirach.p2.m1": "Moon 1",
+        "mirach.p2.m2": "Moon 2",
+        "mirach.p3": "Mirach 3",
+        "mirach.p3.m1": "Moon 1",
+        "mirach.p3.m2": "Moon 2",
+        "mirach.p4": "Mirach 4",
+        "mirach.p4.m1": "Moon 1",
+        "mirach.p4.m2": "Moon 2",
+        "mirach.p4.m3": "Moon 3",
+        "mirach.p4.m4": "Moon 4",
+        "mirach.p4.m5": "Moon 5",
+        "mirach.p5": "Mirach 5",
+        "mirach.p5.m1": "Moon 1",
+        "mirach.p5.m2": "Moon 2",
+        "mirach.p5.m3": "Moon 3",
+        "mirach.p5.m4": "Moon 4",
+        "antares.p1": "Antares 1",
+        "antares.p2": "Antares 2",
+        "antares.p2.m1": "Moon 1",
+        "antares.p2.m2": "Moon 2",
+        "antares.p2.m3": "Moon 3",
+        "antares.p3": "Antares 3",
+        "antares.p3.m1": "Moon 1",
+        "orionis.p1": "Orionis 1",
+        "orionis.p1.m1": "Moon 1",
+        "orionis.p1.m2": "Moon 2",
+        "orionis.p2": "Orionis 2",
+        "orionis.p2.m1": "Moon 1",
+        "orionis.p2.m2": "Moon 2",
+        "orionis.p2.m3": "Moon 3",
+        "orionis.p2.m4": "Moon 4",
+        "orionis.p2.m5": "Moon 5",
+        "orionis.p3": "Orionis 3",
+        "orionis.p3.m1": "Moon 1",
+        "orionis.p3.m2": "Moon 2",
+        "orionis.p3.m3": "Moon 3",
+        "lyrae.p1": "Lyrae 1",
+        "lyrae.p2": "Lyrae 2",
+        "lyrae.p2.m1": "Moon 1",
+        "lyrae.p3": "Lyrae 3",
+        "lyrae.p3.m1": "Moon 1",
+        "lyrae.p3.m2": "Moon 2",
+        "lyrae.p3.m3": "Moon 3",
+        "lyrae.p3.m4": "Moon 4",
+        "lyrae.p4": "Lyrae 4",
+        "lyrae.p4.m1": "Moon 1",
+        "lyrae.p4.m2": "Moon 2",
+        "lyrae.p5": "Lyrae 5",
+        "lyrae.p5.m1": "Moon 1",
+        "lyrae.p5.m2": "Moon 2",
+        "lyrae.p5.m3": "Moon 3",
+        "lyrae.p5.m4": "Moon 4",
+        "lyrae.p5.m5": "Moon 5",
+        "lyrae.p5.m6": "Moon 6",
+        "lyrae.p6": "Lyrae 6",
+        "lyrae.p6.m1": "Moon 1",
+        "lyrae.p6.m2": "Moon 2",
+        "lyrae.p7": "Lyrae 7",
+        "lyrae.p7.m1": "Moon 1",
+        "rigel.p1": "Rigel 1",
+        "rigel.p2": "Rigel 2",
+        "rigel.p2.m1": "Moon 1",
+        "rigel.p2.m2": "Moon 2",
+        "rigel.p2.m3": "Moon 3",
+        "sun.p1": "Mercury",
+        "sun.p2": "Venus",
+        "sun.p3": "Earth",
+        "sun.p3.m1": "Moon",
+        "sun.p4": "Mars",
+        "sun.p4.m1": "Phobos",
+        "sun.p4.m2": "Deimos",
+        "sun.p5": "Jupiter",
+        "sun.p5.m1": "Io",
+        "sun.p5.m2": "Europa",
+        "sun.p5.m3": "Ganymede",
+        "sun.p5.m4": "Callisto",
+        "sun.p5.m5": "Leda",
+        "sun.p5.m6": "Himalia",
+        "sun.p5.m7": "Elara",
+        "sun.p5.m8": "Sinope",
+        "sun.p6": "Saturn",
+        "sun.p6.m1": "Janus",
+        "sun.p6.m2": "Mimas",
+        "sun.p6.m3": "Enceladus",
+        "sun.p6.m4": "Dione",
+        "sun.p6.m5": "Rhea",
+        "sun.p6.m6": "Titan",
+        "sun.p7": "Uranus",
+        "sun.p7.m1": "Miranda",
+        "sun.p7.m2": "Ariel",
+        "sun.p7.m3": "Umbriel",
+        "sun.p7.m4": "Titania",
+        "sun.p7.m5": "Oberon",
+        "sun.p8": "Neptune",
+        "sun.p8.m1": "Triton",
+        "sun.p8.m2": "Nereid"
+      },
+      "systemKnowledge": {
+        "amnesty": "explored",
+        "phoenix": "discovered",
+        "mirach": "hidden",
+        "antares": "hidden",
+        "orionis": "hidden",
+        "lyrae": "hidden",
+        "rigel": "hidden",
+        "sun": "hidden"
+      },
+      "planetKnowledge": {
+        "amnesty.p1": "discoverable-observatory-or-fleet",
+        "amnesty.p2": "discovered",
+        "amnesty.p3": "discoverable-observatory-or-fleet",
+        "amnesty.p4": "discovered",
+        "amnesty.p5": "explored",
+        "amnesty.p6": "discoverable-observatory",
+        "amnesty.p7": "discoverable-observatory",
+        "phoenix.p1": "discoverable-observatory-or-fleet",
+        "phoenix.p2": "hidden",
+        "phoenix.p3": "hidden",
+        "phoenix.p4": "discoverable-observatory-or-fleet",
+        "phoenix.p5": "discoverable-observatory",
+        "mirach.p1": "discoverable-observatory-or-fleet",
+        "mirach.p2": "hidden",
+        "mirach.p3": "hidden",
+        "mirach.p4": "discoverable-observatory",
+        "mirach.p5": "discoverable-observatory-or-fleet",
+        "antares.p1": "hidden",
+        "antares.p2": "hidden",
+        "antares.p3": "hidden",
+        "orionis.p1": "hidden",
+        "orionis.p2": "hidden",
+        "orionis.p3": "hidden",
+        "lyrae.p1": "hidden",
+        "lyrae.p2": "hidden",
+        "lyrae.p3": "hidden",
+        "lyrae.p4": "hidden",
+        "lyrae.p5": "hidden",
+        "lyrae.p6": "discoverable-observatory-or-fleet",
+        "lyrae.p7": "hidden",
+        "rigel.p1": "hidden",
+        "rigel.p2": "discoverable-mental-radar",
+        "sun.p1": "hidden",
+        "sun.p2": "hidden",
+        "sun.p3": "hidden",
+        "sun.p4": "hidden",
+        "sun.p5": "hidden",
+        "sun.p6": "hidden",
+        "sun.p7": "hidden",
+        "sun.p8": "hidden"
+      },
+      "bodyKnowledge": [
+        {
+          "body": "amnesty.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p1.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p1.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p1.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p2.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p2.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p3.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p3.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p3.m3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p3.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p4.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p4.m2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p4.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p4.m4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p4.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p5",
+          "surveyed": true,
+          "infoLevel": 100,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p5.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p6.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p6.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p7.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7.m2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p7.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7.m4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7.m6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "amnesty.p7.m7",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "amnesty.p7.m8",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p3.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p3.m2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p4.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p4.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p4.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p4.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "phoenix.p5",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "phoenix.p5.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p2.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p2.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "mirach.p3.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p3.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "mirach.p4.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "mirach.p4.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p4.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p4.m4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p4.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p5.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p5.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "mirach.p5.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "mirach.p5.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "antares.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "antares.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "antares.p2.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "antares.p2.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "antares.p2.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "antares.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "antares.p3.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p1.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "orionis.p1.m2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "orionis.p2.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p2.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p2.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "orionis.p2.m4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p2.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "orionis.p3.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p3.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "orionis.p3.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p2.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p3.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p3.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p3.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p3.m4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p4.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p4.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p5",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p5.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p5.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p5.m3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p5.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p5.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p5.m6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p6.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p6.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "lyrae.p7",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "lyrae.p7.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "rigel.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "rigel.p2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "rigel.p2.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "rigel.p2.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "rigel.p2.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p3",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "sun.p3.m1",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "sun.p4",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": true
+        },
+        {
+          "body": "sun.p4.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p4.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m2",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m5",
+          "surveyed": true,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m7",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p5.m8",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p6.m6",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7.m3",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7.m4",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p7.m5",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p8",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p8.m1",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        },
+        {
+          "body": "sun.p8.m2",
+          "surveyed": false,
+          "infoLevel": 0,
+          "miningReady": false
+        }
+      ]
+    },
+    "politics": {
+      "ownership": [
+        {
+          "body": "amnesty.p5",
+          "owner": {
+            "kind": "player"
+          },
+          "principal": true
+        },
+        {
+          "body": "amnesty.p7",
+          "owner": {
+            "kind": "faction",
+            "faction": "jaanosian"
+          },
+          "principal": true
+        },
+        {
+          "body": "amnesty.p7.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "jaanosian"
+          },
+          "principal": false
+        },
+        {
+          "body": "amnesty.p7.m2",
+          "owner": {
+            "kind": "faction",
+            "faction": "jaanosian"
+          },
+          "principal": false
+        },
+        {
+          "body": "amnesty.p7.m4",
+          "owner": {
+            "kind": "faction",
+            "faction": "jaanosian"
+          },
+          "principal": false
+        },
+        {
+          "body": "amnesty.p7.m8",
+          "owner": {
+            "kind": "faction",
+            "faction": "jaanosian"
+          },
+          "principal": false
+        },
+        {
+          "body": "phoenix.p3",
+          "owner": {
+            "kind": "faction",
+            "faction": "kall"
+          },
+          "principal": true
+        },
+        {
+          "body": "phoenix.p3.m2",
+          "owner": {
+            "kind": "faction",
+            "faction": "kall"
+          },
+          "principal": false
+        },
+        {
+          "body": "phoenix.p4.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "kall"
+          },
+          "principal": false
+        },
+        {
+          "body": "phoenix.p5",
+          "owner": {
+            "kind": "faction",
+            "faction": "phelonian"
+          },
+          "principal": true
+        },
+        {
+          "body": "phoenix.p5.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "phelonian"
+          },
+          "principal": false
+        },
+        {
+          "body": "mirach.p3",
+          "owner": {
+            "kind": "faction",
+            "faction": "morgrul"
+          },
+          "principal": true
+        },
+        {
+          "body": "mirach.p3.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "morgrul"
+          },
+          "principal": false
+        },
+        {
+          "body": "mirach.p4.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "morgrul"
+          },
+          "principal": false
+        },
+        {
+          "body": "mirach.p4.m4",
+          "owner": {
+            "kind": "faction",
+            "faction": "morgrul"
+          },
+          "principal": false
+        },
+        {
+          "body": "mirach.p5.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "morgrul"
+          },
+          "principal": false
+        },
+        {
+          "body": "antares.p2",
+          "owner": {
+            "kind": "faction",
+            "faction": "eran"
+          },
+          "principal": true
+        },
+        {
+          "body": "orionis.p1.m2",
+          "owner": {
+            "kind": "faction",
+            "faction": "hirachi"
+          },
+          "principal": false
+        },
+        {
+          "body": "orionis.p2",
+          "owner": {
+            "kind": "faction",
+            "faction": "lisonian"
+          },
+          "principal": false
+        },
+        {
+          "body": "orionis.p2.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "druedian"
+          },
+          "principal": false
+        },
+        {
+          "body": "orionis.p3",
+          "owner": {
+            "kind": "faction",
+            "faction": "druedian"
+          },
+          "principal": true
+        },
+        {
+          "body": "lyrae.p3",
+          "owner": {
+            "kind": "faction",
+            "faction": "undorling"
+          },
+          "principal": true
+        },
+        {
+          "body": "lyrae.p3.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "lisonian"
+          },
+          "principal": false
+        },
+        {
+          "body": "lyrae.p4",
+          "owner": {
+            "kind": "faction",
+            "faction": "undorling"
+          },
+          "principal": false
+        },
+        {
+          "body": "lyrae.p5",
+          "owner": {
+            "kind": "faction",
+            "faction": "hirachi"
+          },
+          "principal": true
+        },
+        {
+          "body": "lyrae.p5.m3",
+          "owner": {
+            "kind": "faction",
+            "faction": "druedian"
+          },
+          "principal": false
+        },
+        {
+          "body": "lyrae.p7",
+          "owner": {
+            "kind": "faction",
+            "faction": "lisonian"
+          },
+          "principal": true
+        },
+        {
+          "body": "rigel.p2",
+          "owner": {
+            "kind": "faction",
+            "faction": "syonian"
+          },
+          "principal": true
+        },
+        {
+          "body": "rigel.p2.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "syonian"
+          },
+          "principal": false
+        },
+        {
+          "body": "sun.p3",
+          "owner": {
+            "kind": "faction",
+            "faction": "earthling"
+          },
+          "principal": true
+        },
+        {
+          "body": "sun.p3.m1",
+          "owner": {
+            "kind": "faction",
+            "faction": "earthling"
+          },
+          "principal": false
+        },
+        {
+          "body": "sun.p4",
+          "owner": {
+            "kind": "faction",
+            "faction": "earthling"
+          },
+          "principal": false
+        },
+        {
+          "body": "sun.p5.m2",
+          "owner": {
+            "kind": "faction",
+            "faction": "earthling"
+          },
+          "principal": false
+        },
+        {
+          "body": "sun.p5.m5",
+          "owner": {
+            "kind": "faction",
+            "faction": "earthling"
+          },
+          "principal": false
+        }
+      ],
+      "factions": [
+        {
+          "id": "jaanosian",
+          "currentHome": "amnesty.p7",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 20,
+          "capabilities": [
+            "hunter",
+            "trooper"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "morgrul",
+          "currentHome": "mirach.p3",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 70,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "kall",
+          "currentHome": "phoenix.p3",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 50,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "trooper",
+            "battle-tank"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "phelonian",
+          "currentHome": "phoenix.p5",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 40,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "eran",
+          "currentHome": "antares.p2",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 10,
+          "capabilities": [
+            "hunter",
+            "trooper"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "lisonian",
+          "currentHome": "lyrae.p7",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 70,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank",
+            "aircraft"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "undorling",
+          "currentHome": "lyrae.p3",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 60,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank",
+            "aircraft"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "hirachi",
+          "currentHome": "lyrae.p5",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 30,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "druedian",
+          "currentHome": "orionis.p3",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 25,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "trooper",
+            "battle-tank"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "syonian",
+          "currentHome": "rigel.p2",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 90,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "cruiser",
+            "trooper",
+            "battle-tank",
+            "aircraft",
+            "missile-launcher"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        },
+        {
+          "id": "earthling",
+          "currentHome": "sun.p3",
+          "alive": true,
+          "relation": "uncontacted",
+          "speed": 95,
+          "capabilities": [
+            "hunter",
+            "starfighter",
+            "destroyer",
+            "cruiser",
+            "trooper",
+            "battle-tank",
+            "aircraft",
+            "missile-launcher"
+          ],
+          "credits": 400000,
+          "intelligenceReportLevel": "none"
+        }
+      ]
+    },
+    "colonies": [
+      {
+        "body": "amnesty.p3.m3",
+        "founded": false,
+        "population": 0,
+        "development": 0,
+        "tax": 0,
+        "morale": "0000000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 10 },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p5",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p7",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 90 },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p7.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 55 },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p7.m2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p7.m4",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "amnesty.p7.m8",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 99 },
+        "foundingDays": 0
+      },
+      {
+        "body": "phoenix.p3",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 50 },
+        "foundingDays": 0
+      },
+      {
+        "body": "phoenix.p3.m2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "phoenix.p4.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "phoenix.p5",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "phoenix.p5.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "mirach.p3",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 30 },
+        "foundingDays": 0
+      },
+      {
+        "body": "mirach.p3.m1",
+        "founded": false,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "mirach.p4.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 10 },
+        "foundingDays": 0
+      },
+      {
+        "body": "mirach.p4.m4",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "mirach.p5.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "antares.p2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 21 },
+        "foundingDays": 0
+      },
+      {
+        "body": "antares.p2.m1",
+        "founded": false,
+        "population": 0,
+        "development": 0,
+        "tax": 0,
+        "morale": "0000000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 66 },
+        "foundingDays": 0
+      },
+      {
+        "body": "antares.p3",
+        "founded": false,
+        "population": 0,
+        "development": 0,
+        "tax": 0,
+        "morale": "0000000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 80 },
+        "foundingDays": 0
+      },
+      {
+        "body": "orionis.p1.m2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "meteor-capable" },
+        "foundingDays": 0
+      },
+      {
+        "body": "orionis.p2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "meteor-capable" },
+        "foundingDays": 0
+      },
+      {
+        "body": "orionis.p2.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "meteor-capable" },
+        "foundingDays": 0
+      },
+      {
+        "body": "orionis.p3",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "meteor-capable" },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p3",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 10 },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p3.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p4",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p5",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "meteor-capable" },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p5.m3",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "lyrae.p7",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "active-disease", "daysRemaining": 90 },
+        "foundingDays": 0
+      },
+      {
+        "body": "rigel.p2",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "rigel.p2.m1",
+        "founded": true,
+        "population": 30000,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "sun.p3",
+        "founded": true,
+        "population": 143000,
+        "development": 40,
+        "tax": 2,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "sun.p3.m1",
+        "founded": true,
+        "population": 65546,
+        "development": 40,
+        "tax": 3,
+        "morale": "4044000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "sun.p4",
+        "founded": true,
+        "population": 45664,
+        "development": 40,
+        "tax": 3,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "sun.p5.m2",
+        "founded": true,
+        "population": 3455,
+        "development": 40,
+        "tax": 3,
+        "morale": "4044000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      },
+      {
+        "body": "sun.p5.m5",
+        "founded": true,
+        "population": 45655,
+        "development": 40,
+        "tax": 4,
+        "morale": "4049000000000000",
+        "hazard": { "kind": "none" },
+        "foundingDays": 0
+      }
+    ],
+    "facilities": {
+      "deployments": [
+        {
+          "body": "amnesty.p5",
+          "droids": 2,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "amnesty.p7",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "amnesty.p7.m2",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "amnesty.p7.m8",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "phoenix.p3",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "phoenix.p4.m1",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "phoenix.p5",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "mirach.p3",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "mirach.p4.m1",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "antares.p2",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "orionis.p2",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "orionis.p3",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "lyrae.p3",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "lyrae.p4",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "lyrae.p5.m3",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "lyrae.p7",
+          "droids": 20,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "sun.p3",
+          "droids": 3,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "sun.p4",
+          "droids": 9,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "sun.p5.m2",
+          "droids": 4,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        },
+        {
+          "body": "sun.p5.m5",
+          "droids": 5,
+          "solar": 0,
+          "satellite": { "kind": "none" },
+          "spyShips": 0
+        }
+      ],
+      "retainedConstructionPower": {
+        "amnesty.p1": 0,
+        "amnesty.p1.m1": 0,
+        "amnesty.p1.m2": 0,
+        "amnesty.p1.m3": 0,
+        "amnesty.p2": 0,
+        "amnesty.p2.m1": 0,
+        "amnesty.p2.m2": 0,
+        "amnesty.p3": 0,
+        "amnesty.p3.m1": 0,
+        "amnesty.p3.m2": 0,
+        "amnesty.p3.m3": 0,
+        "amnesty.p3.m4": 0,
+        "amnesty.p4": 0,
+        "amnesty.p4.m1": 0,
+        "amnesty.p4.m2": 0,
+        "amnesty.p4.m3": 0,
+        "amnesty.p4.m4": 0,
+        "amnesty.p4.m5": 0,
+        "amnesty.p5": 0,
+        "amnesty.p5.m1": 0,
+        "amnesty.p6": 0,
+        "amnesty.p6.m1": 0,
+        "amnesty.p6.m2": 0,
+        "amnesty.p7": 0,
+        "amnesty.p7.m1": 0,
+        "amnesty.p7.m2": 0,
+        "amnesty.p7.m3": 0,
+        "amnesty.p7.m4": 0,
+        "amnesty.p7.m5": 0,
+        "amnesty.p7.m6": 0,
+        "amnesty.p7.m7": 0,
+        "amnesty.p7.m8": 0,
+        "phoenix.p1": 0,
+        "phoenix.p2": 0,
+        "phoenix.p3": 0,
+        "phoenix.p3.m1": 0,
+        "phoenix.p3.m2": 0,
+        "phoenix.p4": 0,
+        "phoenix.p4.m1": 0,
+        "phoenix.p4.m2": 0,
+        "phoenix.p4.m3": 0,
+        "phoenix.p4.m4": 0,
+        "phoenix.p5": 0,
+        "phoenix.p5.m1": 0,
+        "mirach.p1": 0,
+        "mirach.p2": 0,
+        "mirach.p2.m1": 0,
+        "mirach.p2.m2": 0,
+        "mirach.p3": 0,
+        "mirach.p3.m1": 0,
+        "mirach.p3.m2": 0,
+        "mirach.p4": 0,
+        "mirach.p4.m1": 0,
+        "mirach.p4.m2": 0,
+        "mirach.p4.m3": 0,
+        "mirach.p4.m4": 0,
+        "mirach.p4.m5": 0,
+        "mirach.p5": 0,
+        "mirach.p5.m1": 0,
+        "mirach.p5.m2": 0,
+        "mirach.p5.m3": 0,
+        "mirach.p5.m4": 0,
+        "antares.p1": 0,
+        "antares.p2": 0,
+        "antares.p2.m1": 0,
+        "antares.p2.m2": 0,
+        "antares.p2.m3": 0,
+        "antares.p3": 0,
+        "antares.p3.m1": 0,
+        "orionis.p1": 0,
+        "orionis.p1.m1": 0,
+        "orionis.p1.m2": 0,
+        "orionis.p2": 0,
+        "orionis.p2.m1": 0,
+        "orionis.p2.m2": 0,
+        "orionis.p2.m3": 0,
+        "orionis.p2.m4": 0,
+        "orionis.p2.m5": 0,
+        "orionis.p3": 0,
+        "orionis.p3.m1": 0,
+        "orionis.p3.m2": 0,
+        "orionis.p3.m3": 0,
+        "lyrae.p1": 0,
+        "lyrae.p2": 0,
+        "lyrae.p2.m1": 0,
+        "lyrae.p3": 0,
+        "lyrae.p3.m1": 0,
+        "lyrae.p3.m2": 0,
+        "lyrae.p3.m3": 0,
+        "lyrae.p3.m4": 0,
+        "lyrae.p4": 0,
+        "lyrae.p4.m1": 0,
+        "lyrae.p4.m2": 0,
+        "lyrae.p5": 0,
+        "lyrae.p5.m1": 0,
+        "lyrae.p5.m2": 0,
+        "lyrae.p5.m3": 0,
+        "lyrae.p5.m4": 0,
+        "lyrae.p5.m5": 0,
+        "lyrae.p5.m6": 0,
+        "lyrae.p6": 0,
+        "lyrae.p6.m1": 0,
+        "lyrae.p6.m2": 0,
+        "lyrae.p7": 0,
+        "lyrae.p7.m1": 0,
+        "rigel.p1": 0,
+        "rigel.p2": 0,
+        "rigel.p2.m1": 0,
+        "rigel.p2.m2": 0,
+        "rigel.p2.m3": 0,
+        "sun.p1": 0,
+        "sun.p2": 0,
+        "sun.p3": 0,
+        "sun.p3.m1": 0,
+        "sun.p4": 0,
+        "sun.p4.m1": 0,
+        "sun.p4.m2": 0,
+        "sun.p5": 0,
+        "sun.p5.m1": 0,
+        "sun.p5.m2": 0,
+        "sun.p5.m3": 0,
+        "sun.p5.m4": 0,
+        "sun.p5.m5": 0,
+        "sun.p5.m6": 0,
+        "sun.p5.m7": 0,
+        "sun.p5.m8": 0,
+        "sun.p6": 0,
+        "sun.p6.m1": 0,
+        "sun.p6.m2": 0,
+        "sun.p6.m3": 0,
+        "sun.p6.m4": 0,
+        "sun.p6.m5": 0,
+        "sun.p6.m6": 0,
+        "sun.p7": 0,
+        "sun.p7.m1": 0,
+        "sun.p7.m2": 0,
+        "sun.p7.m3": 0,
+        "sun.p7.m4": 0,
+        "sun.p7.m5": 0,
+        "sun.p8": 0,
+        "sun.p8.m1": 0,
+        "sun.p8.m2": 0
+      },
+      "starterTasks": []
+    },
+    "personnel": {
+      "candidateMemory": [
+        {
+          "candidate": "bruce-jordan",
+          "experience": 10,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "jack-benson",
+          "experience": 20,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "julie-anne-roxford",
+          "experience": 40,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "arwen-nielson",
+          "experience": 10,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "elanor-brady",
+          "experience": 20,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "william-forbs",
+          "experience": 40,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "michael-james",
+          "experience": 10,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "kyle-douglas",
+          "experience": 20,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "mach",
+          "experience": 40,
+          "skills": {
+            "mathematics": 0,
+            "physics": 0,
+            "electronics": 0,
+            "artificialIntelligence": 0
+          }
+        },
+        {
+          "candidate": "sapphire-fox",
+          "experience": 10,
+          "skills": {
+            "mathematics": 1,
+            "physics": 2,
+            "electronics": 2,
+            "artificialIntelligence": 1
+          }
+        },
+        {
+          "candidate": "thomas-dempsey",
+          "experience": 20,
+          "skills": {
+            "mathematics": 3,
+            "physics": 3,
+            "electronics": 4,
+            "artificialIntelligence": 2
+          }
+        },
+        {
+          "candidate": "klaatoo",
+          "experience": 40,
+          "skills": {
+            "mathematics": 5,
+            "physics": 7,
+            "electronics": 6,
+            "artificialIntelligence": 5
+          }
+        }
+      ],
+      "appointments": {},
+      "currentExperience": {
+        "pilot": 0,
+        "builder": 0,
+        "fighter": 0,
+        "developer": 0
+      },
+      "currentSkills": {
+        "mathematics": 0,
+        "physics": 0,
+        "electronics": 0,
+        "artificialIntelligence": 0
+      },
+      "courses": [],
+      "activeQuote": {
+        "kind": "none"
+      }
+    },
+    "technology": {
+      "states": [
+        {
+          "id": "nuclear-generator",
+          "knowledge": "done"
+        },
+        {
+          "id": "miner-droid",
+          "knowledge": "for-analysis"
+        },
+        {
+          "id": "satellite",
+          "knowledge": "available"
+        },
+        {
+          "id": "satellite-carrier",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "miner-station",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "transfer-ship",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "control-centre",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "communicator",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "trade-ship",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "hunter",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "laser-cannon",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "radio",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "twin-laser-gun",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "hyperspace-drive",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "galleon",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "starfighter",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "trooper",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "tractor-beam",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "pirate-ship",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "spy-satellite",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "battle-tank",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "missile",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "destroyer",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "space-station",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "spy-ship",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "aircraft",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "solar-plant",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "meteor-disintegrator",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "ion-cannon",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "radiation-shield",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "plasma-gun",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "missile-launcher",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "cruiser",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "mental-radar",
+          "knowledge": "unknown"
+        },
+        {
+          "id": "energy-shield",
+          "knowledge": "unknown"
+        }
+      ],
+      "work": {
+        "nuclear-generator": 0,
+        "miner-droid": 10000,
+        "satellite": 10000,
+        "satellite-carrier": 10000,
+        "miner-station": 10000,
+        "transfer-ship": 10000,
+        "control-centre": 10000,
+        "communicator": 10000,
+        "trade-ship": 10000,
+        "hunter": 10000,
+        "laser-cannon": 10000,
+        "radio": 10000,
+        "twin-laser-gun": 10000,
+        "hyperspace-drive": 10000,
+        "galleon": 10000,
+        "starfighter": 10000,
+        "trooper": 10000,
+        "tractor-beam": 10000,
+        "pirate-ship": 10000,
+        "spy-satellite": 10000,
+        "battle-tank": 10000,
+        "missile": 10000,
+        "destroyer": 10000,
+        "space-station": 10000,
+        "spy-ship": 10000,
+        "aircraft": 10000,
+        "solar-plant": 10000,
+        "meteor-disintegrator": 10000,
+        "ion-cannon": 10000,
+        "radiation-shield": 10000,
+        "plasma-gun": 10000,
+        "missile-launcher": 10000,
+        "cruiser": 10000,
+        "mental-radar": 10000,
+        "energy-shield": 10000
+      },
+      "ideas": {
+        "nuclear-generator": -1,
+        "miner-droid": -1,
+        "satellite": -1,
+        "satellite-carrier": -1,
+        "miner-station": -1,
+        "transfer-ship": -1,
+        "control-centre": -1,
+        "communicator": -1,
+        "trade-ship": -1,
+        "hunter": -1,
+        "laser-cannon": -1,
+        "radio": -1,
+        "twin-laser-gun": -1,
+        "hyperspace-drive": -1,
+        "galleon": -1,
+        "starfighter": -1,
+        "trooper": -1,
+        "tractor-beam": -1,
+        "pirate-ship": -1,
+        "spy-satellite": -1,
+        "battle-tank": -1,
+        "missile": -1,
+        "destroyer": -1,
+        "space-station": -1,
+        "spy-ship": -1,
+        "aircraft": -1,
+        "solar-plant": -1,
+        "meteor-disintegrator": -1,
+        "ion-cannon": -1,
+        "radiation-shield": -1,
+        "plasma-gun": -1,
+        "missile-launcher": -1,
+        "cruiser": -1,
+        "mental-radar": -1,
+        "energy-shield": -1
+      }
+    },
+    "manufacturing": {
+      "queue": {
+        "miner-droid": 0,
+        "satellite": 0,
+        "satellite-carrier": 0,
+        "miner-station": 0,
+        "transfer-ship": 0,
+        "trade-ship": 0,
+        "hunter": 0,
+        "laser-cannon": 0,
+        "twin-laser-gun": 0,
+        "galleon": 0,
+        "starfighter": 0,
+        "trooper": 0,
+        "pirate-ship": 0,
+        "spy-satellite": 0,
+        "battle-tank": 0,
+        "missile": 0,
+        "destroyer": 0,
+        "space-station": 0,
+        "spy-ship": 0,
+        "aircraft": 0,
+        "solar-plant": 0,
+        "plasma-gun": 0,
+        "missile-launcher": 0,
+        "cruiser": 0
+      },
+      "pieceWork": {
+        "miner-droid": 0,
+        "satellite": 0,
+        "satellite-carrier": 0,
+        "miner-station": 0,
+        "transfer-ship": 0,
+        "trade-ship": 0,
+        "hunter": 0,
+        "laser-cannon": 0,
+        "twin-laser-gun": 0,
+        "galleon": 0,
+        "starfighter": 0,
+        "trooper": 0,
+        "pirate-ship": 0,
+        "spy-satellite": 0,
+        "battle-tank": 0,
+        "missile": 0,
+        "destroyer": 0,
+        "space-station": 0,
+        "spy-ship": 0,
+        "aircraft": 0,
+        "solar-plant": 0,
+        "plasma-gun": 0,
+        "missile-launcher": 0,
+        "cruiser": 0
+      },
+      "rate": 10
+    },
+    "stores": {
+      "homeOres": {
+        "detoxin": 0,
+        "energon": 0,
+        "kremir": 0,
+        "lepitium": 0,
+        "raenium": 0,
+        "texon": 0
+      },
+      "remoteOres": [],
+      "items": {
+        "miner-droid": 1,
+        "satellite": 0,
+        "satellite-carrier": 0,
+        "miner-station": 0,
+        "transfer-ship": 0,
+        "trade-ship": 0,
+        "hunter": 0,
+        "laser-cannon": 0,
+        "twin-laser-gun": 0,
+        "galleon": 0,
+        "starfighter": 0,
+        "trooper": 0,
+        "pirate-ship": 0,
+        "spy-satellite": 0,
+        "battle-tank": 0,
+        "missile": 0,
+        "destroyer": 0,
+        "space-station": 0,
+        "spy-ship": 0,
+        "aircraft": 0,
+        "solar-plant": 0,
+        "plasma-gun": 0,
+        "missile-launcher": 0,
+        "cruiser": 0
+      },
+      "storageAlertState": []
+    },
+    "treasury": {
+      "credits": 120000,
+      "carry": 0
+    },
+    "forces": {
+      "playerGroups": [],
+      "localForces": [
+        {
+          "body": "amnesty.p5",
+          "name": "New Earth forces",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "weapons": {
+            "hunter": [0, 0, 0, 0],
+            "starfighter": [0, 0, 0, 0],
+            "destroyer": [0, 0, 0, 0],
+            "cruiser": [0, 0, 0, 0],
+            "trooper": [0, 0, 0, 0],
+            "battle-tank": [0, 0, 0, 0],
+            "aircraft": [0, 0, 0, 0],
+            "missile-launcher": [0, 0, 0, 0]
+          },
+          "capacityThousands": 0,
+          "items": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        }
+      ],
+      "garrisons": [
+        {
+          "body": "amnesty.p7",
+          "units": {
+            "hunter": 10,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "amnesty.p7.m1",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "amnesty.p7.m2",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "amnesty.p7.m4",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "amnesty.p7.m8",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "phoenix.p3",
+          "units": {
+            "hunter": 20,
+            "starfighter": 20,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "phoenix.p3.m2",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "phoenix.p4.m1",
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "phoenix.p5",
+          "units": {
+            "hunter": 30,
+            "starfighter": 10,
+            "destroyer": 1,
+            "cruiser": 0,
+            "trooper": 14,
+            "battle-tank": 25,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "phoenix.p5.m1",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 5,
+            "battle-tank": 5,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "mirach.p3",
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 3,
+            "cruiser": 0,
+            "trooper": 61,
+            "battle-tank": 40,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "mirach.p3.m1",
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 5,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "mirach.p4.m1",
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 1,
+            "cruiser": 0,
+            "trooper": 30,
+            "battle-tank": 7,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "mirach.p4.m4",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 36,
+            "battle-tank": 10,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "mirach.p5.m1",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 30,
+            "battle-tank": 5,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "antares.p2",
+          "units": {
+            "hunter": 10,
+            "starfighter": 7,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 23,
+            "battle-tank": 9,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "orionis.p1.m2",
+          "units": {
+            "hunter": 30,
+            "starfighter": 30,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 10,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "orionis.p2",
+          "units": {
+            "hunter": 20,
+            "starfighter": 16,
+            "destroyer": 1,
+            "cruiser": 0,
+            "trooper": 90,
+            "battle-tank": 60,
+            "aircraft": 16,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "orionis.p2.m1",
+          "units": {
+            "hunter": 10,
+            "starfighter": 13,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 24,
+            "battle-tank": 12,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "orionis.p3",
+          "units": {
+            "hunter": 20,
+            "starfighter": 20,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 30,
+            "battle-tank": 30,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p3",
+          "units": {
+            "hunter": 30,
+            "starfighter": 30,
+            "destroyer": 5,
+            "cruiser": 0,
+            "trooper": 120,
+            "battle-tank": 70,
+            "aircraft": 8,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p3.m1",
+          "units": {
+            "hunter": 20,
+            "starfighter": 10,
+            "destroyer": 1,
+            "cruiser": 0,
+            "trooper": 30,
+            "battle-tank": 30,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p4",
+          "units": {
+            "hunter": 20,
+            "starfighter": 10,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 90,
+            "battle-tank": 40,
+            "aircraft": 2,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p5",
+          "units": {
+            "hunter": 10,
+            "starfighter": 9,
+            "destroyer": 1,
+            "cruiser": 0,
+            "trooper": 40,
+            "battle-tank": 10,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p5.m3",
+          "units": {
+            "hunter": 10,
+            "starfighter": 6,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 1,
+            "battle-tank": 17,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "lyrae.p7",
+          "units": {
+            "hunter": 40,
+            "starfighter": 30,
+            "destroyer": 2,
+            "cruiser": 1,
+            "trooper": 70,
+            "battle-tank": 40,
+            "aircraft": 10,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "rigel.p2",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "rigel.p2.m1",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "body": "sun.p3",
+          "units": {
+            "hunter": 80,
+            "starfighter": 60,
+            "destroyer": 4,
+            "cruiser": 3,
+            "trooper": 30,
+            "battle-tank": 60,
+            "aircraft": 50,
+            "missile-launcher": 30
+          }
+        },
+        {
+          "body": "sun.p3.m1",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 60,
+            "battle-tank": 120,
+            "aircraft": 20,
+            "missile-launcher": 10
+          }
+        },
+        {
+          "body": "sun.p4",
+          "units": {
+            "hunter": 30,
+            "starfighter": 10,
+            "destroyer": 2,
+            "cruiser": 2,
+            "trooper": 20,
+            "battle-tank": 30,
+            "aircraft": 20,
+            "missile-launcher": 10
+          }
+        },
+        {
+          "body": "sun.p5.m2",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 120,
+            "battle-tank": 60,
+            "aircraft": 25,
+            "missile-launcher": 5
+          }
+        },
+        {
+          "body": "sun.p5.m5",
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 120,
+            "battle-tank": 70,
+            "aircraft": 10,
+            "missile-launcher": 0
+          }
+        }
+      ],
+      "foreignForces": [
+        {
+          "faction": "jaanosian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "amnesty.p7"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 6,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 3,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "mirach.p3"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 25,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "mirach.p3.m1"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 15,
+            "battle-tank": 2,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "mirach.p5.m1"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 30,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "mirach.p5.m1"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 30,
+            "starfighter": 25,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "mirach.p5.m1"
+        },
+        {
+          "faction": "morgrul",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 30,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 40,
+            "battle-tank": 40,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "morgrul",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 90,
+            "starfighter": 90,
+            "destroyer": 8,
+            "cruiser": 1,
+            "trooper": 70,
+            "battle-tank": 50,
+            "aircraft": 20,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "kall",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 20,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 14,
+            "battle-tank": 20,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "phoenix.p3"
+        },
+        {
+          "faction": "kall",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 15,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 35,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "phoenix.p3"
+        },
+        {
+          "faction": "kall",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "phelonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 30,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 12,
+            "battle-tank": 24,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "phoenix.p5"
+        },
+        {
+          "faction": "phelonian",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "eran",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 3,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 40,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "antares.p2"
+        },
+        {
+          "faction": "lisonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 20,
+            "destroyer": 3,
+            "cruiser": 0,
+            "trooper": 30,
+            "battle-tank": 15,
+            "aircraft": 5,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p7"
+        },
+        {
+          "faction": "lisonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 30,
+            "destroyer": 4,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 10,
+            "aircraft": 10,
+            "missile-launcher": 0
+          },
+          "location": "orionis.p2"
+        },
+        {
+          "faction": "lisonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 5,
+            "starfighter": 10,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 4,
+            "battle-tank": 2,
+            "aircraft": 3,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p3.m1"
+        },
+        {
+          "faction": "lisonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 20,
+            "destroyer": 5,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 10,
+            "aircraft": 2,
+            "missile-launcher": 0
+          },
+          "location": "orionis.p2"
+        },
+        {
+          "faction": "undorling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 15,
+            "starfighter": 20,
+            "destroyer": 3,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 20,
+            "aircraft": 5,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p3"
+        },
+        {
+          "faction": "undorling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 21,
+            "starfighter": 10,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 10,
+            "aircraft": 8,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p4"
+        },
+        {
+          "faction": "undorling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 4,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 20,
+            "aircraft": 1,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p3"
+        },
+        {
+          "faction": "hirachi",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 2,
+            "cruiser": 0,
+            "trooper": 12,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "lyrae.p5"
+        },
+        {
+          "faction": "hirachi",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 11,
+            "starfighter": 12,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 20,
+            "battle-tank": 2,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "orionis.p1.m2"
+        },
+        {
+          "faction": "hirachi",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 10,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 10,
+            "battle-tank": 5,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "orionis.p1.m2"
+        },
+        {
+          "faction": "druedian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 3,
+            "destroyer": 3,
+            "cruiser": 0,
+            "trooper": 60,
+            "battle-tank": 5,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "orionis.p3"
+        },
+        {
+          "faction": "druedian",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "syonian",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 30,
+            "starfighter": 30,
+            "destroyer": 10,
+            "cruiser": 10,
+            "trooper": 30,
+            "battle-tank": 30,
+            "aircraft": 20,
+            "missile-launcher": 30
+          },
+          "location": "rigel.p2"
+        },
+        {
+          "faction": "earthling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 20,
+            "destroyer": 3,
+            "cruiser": 2,
+            "trooper": 0,
+            "battle-tank": 30,
+            "aircraft": 0,
+            "missile-launcher": 0
+          },
+          "location": "sun.p3"
+        },
+        {
+          "faction": "earthling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 20,
+            "starfighter": 20,
+            "destroyer": 10,
+            "cruiser": 4,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 30,
+            "missile-launcher": 15
+          },
+          "location": "sun.p4"
+        },
+        {
+          "faction": "earthling",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 80,
+            "destroyer": 12,
+            "cruiser": 3,
+            "trooper": 30,
+            "battle-tank": 30,
+            "aircraft": 30,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "earthling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 50,
+            "destroyer": 10,
+            "cruiser": 6,
+            "trooper": 0,
+            "battle-tank": 60,
+            "aircraft": 30,
+            "missile-launcher": 10
+          },
+          "location": "sun.p5.m2"
+        },
+        {
+          "faction": "earthling",
+          "mission": "assault",
+          "activity": "stationed",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 10,
+            "starfighter": 30,
+            "destroyer": 20,
+            "cruiser": 15,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 40,
+            "missile-launcher": 30
+          },
+          "location": "sun.p5.m5"
+        },
+        {
+          "faction": "earthling",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        },
+        {
+          "faction": "earthling",
+          "mission": "none",
+          "activity": "dormant",
+          "nextMission": "none",
+          "travel": 0,
+          "timer": 0,
+          "units": {
+            "hunter": 0,
+            "starfighter": 0,
+            "destroyer": 0,
+            "cruiser": 0,
+            "trooper": 0,
+            "battle-tank": 0,
+            "aircraft": 0,
+            "missile-launcher": 0
+          }
+        }
+      ],
+      "routes": [],
+      "pendingLaunch": {
+        "kind": "none"
+      },
+      "fleetAccess": false,
+      "groupKindPermissions": [
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "story": {
+      "grade": 1
+    },
+    "spaceLocal": {
+      "availability": {
+        "spy-hunter": 0,
+        "spy": 1,
+        "undorling": 1,
+        "informer": 0,
+        "eran": 1,
+        "bartender": 0,
+        "bounty-hunter": 1,
+        "unclassified-contact": 1,
+        "pirate": 1,
+        "mka-contact": 1
+      },
+      "jobs": [],
+      "localFlags": [],
+      "pendingOffer": {
+        "kind": "none"
+      },
+      "windowComponentStamps": []
+    },
+    "session": {
+      "date": {
+        "year": 2927,
+        "month": 8,
+        "day": 13,
+        "hour": 23
+      }
+    }
+  }
+}

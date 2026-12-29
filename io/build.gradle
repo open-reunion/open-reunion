@@ -1,0 +1,56 @@
+plugins { id 'java-test-fixtures' }
+
+dependencies {
+    implementation project(':core')
+    implementation 'org.slf4j:slf4j-api:2.0.20'
+    implementation platform('tools.jackson:jackson-bom:3.3.1')
+    implementation 'tools.jackson.core:jackson-databind'
+    testFixturesApi project(':core')
+    testFixturesApi testFixtures(project(':core'))
+    testImplementation testFixtures(project(':core'))
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    maxHeapSize = '1536m'
+    def rawMaxParallelForks = providers.gradleProperty('openreunion.test.maxParallelForks').orNull
+    if (rawMaxParallelForks != null) {
+        int parsedForks
+        try {
+            parsedForks = Integer.parseInt(rawMaxParallelForks.trim())
+        } catch (NumberFormatException ex) {
+            throw new GradleException(
+                    "Invalid openreunion.test.maxParallelForks '${rawMaxParallelForks}': expected integer >= 1", ex)
+        }
+        if (parsedForks < 1) {
+            throw new GradleException(
+                    "Invalid openreunion.test.maxParallelForks '${rawMaxParallelForks}': expected integer >= 1")
+        }
+        maxParallelForks = parsedForks
+    } else {
+        maxParallelForks = Math.max(1, Math.min(4, Runtime.runtime.availableProcessors()))
+    }
+    jvmArgumentProviders.add(new org.gradle.process.CommandLineArgumentProvider() {
+        @Input
+        @Optional
+        final Provider<String> mediaDirProp = providers.systemProperty('openreunion.mediaDir')
+        @Input
+        @Optional
+        final Provider<String> cdMediaDirProp = providers.systemProperty('openreunion.cdMediaDir')
+
+        @Override
+        Iterable<String> asArguments() {
+            def args = []
+            if (mediaDirProp.orNull != null) {
+                args.add("-Dopenreunion.mediaDir=${mediaDirProp.get()}".toString())
+            }
+            if (cdMediaDirProp.orNull != null) {
+                args.add("-Dopenreunion.cdMediaDir=${cdMediaDirProp.get()}".toString())
+            }
+            return args
+        }
+    })
+}

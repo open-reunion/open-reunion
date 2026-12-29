@@ -1,0 +1,15 @@
+.gradle/
+.gradle-user-home/
+**/build/
+**/bin/
+.tools/
+.idea/
+.vscode/
+.classpath
+.project
+.settings/
+*.iml
+out/
+.DS_Store
+*.hprof
+hs_err_pid*.log

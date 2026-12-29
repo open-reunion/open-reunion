@@ -1,0 +1,559 @@
+package org.openreunion.desktop.settings.render;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.Disposable;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.openreunion.desktop.DesktopUiFont;
+import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
+import org.openreunion.desktop.settings.GraphicsFilterOption;
+import org.openreunion.desktop.settings.LanguageOption;
+import org.openreunion.desktop.settings.OverlayRect;
+import org.openreunion.desktop.settings.SettingsOverlayLayout;
+import org.openreunion.desktop.settings.SettingsOverlaySnapshot;
+import org.openreunion.desktop.settings.SettingsOverlayView;
+import org.openreunion.desktop.settings.SettingsTab;
+import org.openreunion.i18n.TextCatalogue;
+import org.openreunion.i18n.TextKey;
+
+/**
+ * Translucent OpenGL overlay renderer matching {@code MediaBootstrapRenderer} and {@code NewGameSetupRenderer}.
+ *
+ * <p>Quarantined inside {@code org.openreunion.desktop.settings.render} and never invoked when the overlay is closed so
+ * normal gameplay keeps zero post-blit draw calls.
+ */
+public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Disposable {
+    private static final float TITLE_FONT_LOGICAL_SIZE = 14.0f;
+    private static final float DETAIL_FONT_LOGICAL_SIZE = 11.5f;
+    static final float FOOTER_TWO_LINE_MIN_HEIGHT = 42.0f;
+    private static final float FOOTER_MIN_LINE_PITCH = 16.0f;
+    private static final float FOOTER_MIN_TOP_PADDING = 4.0f;
+
+    /** Top-left line-box placement for the one- or two-line settings overlay footer. */
+    record FooterTextLayout(float primaryY, boolean showSecondary, float secondaryY) {}
+
+    // 70% opacity (30% see-through background visibility) with light child tints so stacked controls stay translucent.
+    private static final Color PANEL_FILL = new Color(0.11f, 0.13f, 0.19f, 0.70f);
+    private static final Color PANEL_BORDER = new Color(0.28f, 0.35f, 0.48f, 0.96f);
+    private static final Color TAB_ACTIVE_FILL = new Color(0.22f, 0.44f, 0.68f, 0.36f);
+    private static final Color SUBTAB_ACTIVE_FILL = new Color(0.20f, 0.40f, 0.56f, 0.36f);
+    private static final Color SUBTAB_HOVER_FILL = new Color(0.28f, 0.42f, 0.62f, 0.28f);
+    private static final Color SUBTAB_IDLE_FILL = new Color(0.22f, 0.30f, 0.44f, 0.18f);
+    private static final Color ROW_FILL = new Color(0.20f, 0.26f, 0.38f, 0.18f);
+    private static final Color ROW_HOVER_FILL = new Color(0.26f, 0.38f, 0.54f, 0.28f);
+    private static final Color ROW_SELECTED_FILL = new Color(0.20f, 0.42f, 0.56f, 0.34f);
+    private static final Color ROW_DISABLED_FILL = new Color(0.14f, 0.18f, 0.26f, 0.12f);
+    private static final Color RADIO_WELL_FILL = new Color(0.05f, 0.06f, 0.09f, 0.80f);
+    private static final Color BUTTON_FILL = new Color(0.24f, 0.34f, 0.50f, 0.30f);
+    private static final Color BUTTON_HOVER_FILL = new Color(0.30f, 0.44f, 0.64f, 0.42f);
+    private static final Color BUTTON_BORDER = new Color(0.46f, 0.58f, 0.78f, 0.96f);
+    private static final Color DISABLED_BORDER = new Color(0.28f, 0.35f, 0.48f, 0.68f);
+    private static final Color TEXT_PRIMARY = new Color(0.92f, 0.94f, 0.98f, 1.0f);
+    private static final Color TEXT_MUTED = new Color(0.74f, 0.80f, 0.88f, 1.0f);
+    private static final Color TEXT_DISABLED = new Color(0.56f, 0.62f, 0.72f, 1.0f);
+    private static final Color TEXT_ACCENT = new Color(0.55f, 0.85f, 0.98f, 1.0f);
+
+    /** Supplies native-DPI UI {@link BitmapFont} instances inside the quarantined overlay renderer. */
+    @FunctionalInterface
+    public interface FontFactory {
+        BitmapFont create(float logicalSize, float dpiScale);
+
+        /** Supplies a native-DPI UI {@link BitmapFont} including glyphs for {@code extraCharacters}. */
+        default BitmapFont create(float logicalSize, float dpiScale, CharSequence extraCharacters) {
+            return create(logicalSize, dpiScale);
+        }
+    }
+
+    private static final FontFactory DEFAULT_FONT_FACTORY = new FontFactory() {
+        @Override
+        public BitmapFont create(float logicalSize, float dpiScale) {
+            return DesktopUiFont.create(logicalSize, dpiScale);
+        }
+
+        @Override
+        public BitmapFont create(float logicalSize, float dpiScale, CharSequence extraCharacters) {
+            return DesktopUiFont.create(logicalSize, dpiScale, extraCharacters);
+        }
+    };
+
+    private final FontFactory fontFactory;
+    private TextCatalogue textCatalogue;
+    private OrthographicCamera camera;
+    private SpriteBatch spriteBatch;
+    private ShapeRenderer shapeRenderer;
+    private BitmapFont titleFont;
+    private BitmapFont detailFont;
+    private int activeFontDpiPercent = -1;
+    private String activeFontExtraChars = "";
+
+    /** Creates an overlay renderer backed by {@link DesktopUiFont} and key-echo fallback text. */
+    public GlSettingsOverlayRenderer() {
+        this(DEFAULT_FONT_FACTORY, TextCatalogue.keyEcho());
+    }
+
+    /** Creates an overlay renderer backed by {@link DesktopUiFont} and {@code textCatalogue}. */
+    public GlSettingsOverlayRenderer(TextCatalogue textCatalogue) {
+        this(DEFAULT_FONT_FACTORY, textCatalogue);
+    }
+
+    /** Creates an overlay renderer with an explicit native-DPI font factory and localised {@code textCatalogue}. */
+    public GlSettingsOverlayRenderer(FontFactory fontFactory, TextCatalogue textCatalogue) {
+        this.fontFactory = Objects.requireNonNull(fontFactory, "fontFactory");
+        this.textCatalogue = Objects.requireNonNull(textCatalogue, "textCatalogue");
+    }
+
+    @Override
+    public void setTextCatalogue(TextCatalogue textCatalogue) {
+        this.textCatalogue = Objects.requireNonNull(textCatalogue, "textCatalogue");
+    }
+
+    @Override
+    public void render(SettingsOverlaySnapshot snapshot, int logicalW, int logicalH, int backBufferH) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        if (!snapshot.open() || Gdx.gl == null) {
+            return;
+        }
+        int safeLw = Math.max(1, logicalW);
+        int safeLh = Math.max(1, logicalH);
+        ensureResources(safeLw, safeLh, backBufferH);
+
+        boolean graphicsTab = snapshot.activeTab() == SettingsTab.GRAPHICS;
+        List<GraphicsFilterOption> options = snapshot.visibleOptions();
+        List<LanguageOption> languages = snapshot.languageOptions();
+        int rowCount = graphicsTab ? options.size() : languages.size();
+        SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(safeLw, safeLh, rowCount, graphicsTab);
+        OverlayRect panel = layout.panel();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        try {
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+            drawFilledRect(panel, PANEL_FILL, safeLh);
+
+            for (int i = 0; i < layout.topTabs().size(); i++) {
+                var topTab = layout.topTabs().get(i);
+                Color fill;
+                if (topTab.tab() == snapshot.activeTab()) {
+                    fill = TAB_ACTIVE_FILL;
+                } else if (i == snapshot.hoveredTopTabIndex()) {
+                    fill = SUBTAB_HOVER_FILL;
+                } else {
+                    fill = SUBTAB_IDLE_FILL;
+                }
+                drawFilledRect(topTab.bounds(), fill, safeLh);
+            }
+            for (int i = 0; i < layout.subTabs().size(); i++) {
+                var subTab = layout.subTabs().get(i);
+                Color fill;
+                if (subTab.category() == snapshot.activeSubTab()) {
+                    fill = SUBTAB_ACTIVE_FILL;
+                } else if (i == snapshot.hoveredSubTabIndex()) {
+                    fill = SUBTAB_HOVER_FILL;
+                } else {
+                    fill = SUBTAB_IDLE_FILL;
+                }
+                drawFilledRect(subTab.bounds(), fill, safeLh);
+            }
+            for (int i = 0; i < layout.rows().size(); i++) {
+                var row = layout.rows().get(i);
+                boolean selectable = !graphicsTab || options.get(i).selectable();
+                boolean selected = graphicsTab
+                        ? isSelectedOption(options.get(i), snapshot)
+                        : languages.get(i).localeCode().equals(snapshot.activeLanguage());
+                Color rowFill;
+                if (!selectable) {
+                    rowFill = ROW_DISABLED_FILL;
+                } else if (selected) {
+                    rowFill = ROW_SELECTED_FILL;
+                } else if (i == snapshot.hoveredRowIndex()) {
+                    rowFill = ROW_HOVER_FILL;
+                } else {
+                    rowFill = ROW_FILL;
+                }
+                drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                drawFilledRadio(row.radioBounds(), selected, safeLh);
+            }
+            drawFilledRect(layout.closeButton(), snapshot.closeHovered() ? BUTTON_HOVER_FILL : BUTTON_FILL, safeLh);
+            shapeRenderer.end();
+
+            shapeRenderer.begin(ShapeRenderer.ShapeType.Line);
+            drawRectBorder(panel, PANEL_BORDER, safeLh);
+            drawLine(
+                    panel.x() + layout.padX(),
+                    layout.dividerY(),
+                    panel.x() + panel.width() - layout.padX(),
+                    layout.dividerY(),
+                    PANEL_BORDER,
+                    safeLh);
+            drawLine(
+                    panel.x() + layout.padX(),
+                    layout.footerLineY(),
+                    panel.x() + panel.width() - layout.padX(),
+                    layout.footerLineY(),
+                    PANEL_BORDER,
+                    safeLh);
+
+            for (var topTab : layout.topTabs()) {
+                drawRectBorder(
+                        topTab.bounds(), topTab.tab() == snapshot.activeTab() ? BUTTON_BORDER : PANEL_BORDER, safeLh);
+            }
+            for (var subTab : layout.subTabs()) {
+                Color border = subTab.category() == snapshot.activeSubTab() ? TEXT_ACCENT : PANEL_BORDER;
+                drawRectBorder(subTab.bounds(), border, safeLh);
+            }
+            for (int i = 0; i < layout.rows().size(); i++) {
+                var row = layout.rows().get(i);
+                boolean selectable = !graphicsTab || options.get(i).selectable();
+                boolean selected = graphicsTab
+                        ? isSelectedOption(options.get(i), snapshot)
+                        : languages.get(i).localeCode().equals(snapshot.activeLanguage());
+                Color border = rowBorderColour(selectable, selected);
+                drawRectBorder(row.rowBounds(), border, safeLh);
+                drawRadioBorder(row.radioBounds(), selectable, selected, safeLh);
+            }
+            drawRectBorder(layout.closeButton(), BUTTON_BORDER, safeLh);
+            shapeRenderer.end();
+
+            spriteBatch.begin();
+            float innerX = panel.x() + layout.padX();
+            float innerW = Math.max(20.0f, panel.width() - (layout.padX() * 2.0f));
+            drawTruncatedLine(
+                    titleFont,
+                    textCatalogue.get(TextKey.SETTINGS_TITLE),
+                    innerX,
+                    layout.headerY(),
+                    innerW * 0.65f,
+                    TEXT_PRIMARY,
+                    safeLh);
+            drawAlignedLine(
+                    detailFont,
+                    textCatalogue.get(TextKey.SETTINGS_CLOSE_HINT),
+                    innerX + (innerW * 0.5f),
+                    layout.headerY() + 2.0f,
+                    innerW * 0.5f,
+                    Align.right,
+                    TEXT_MUTED,
+                    safeLh);
+
+            for (var topTab : layout.topTabs()) {
+                drawCentredLabel(titleFont, topTab.tab().label(textCatalogue), topTab.bounds(), TEXT_PRIMARY, safeLh);
+            }
+            for (var subTab : layout.subTabs()) {
+                Color textColour = subTab.category() == snapshot.activeSubTab() ? TEXT_PRIMARY : TEXT_MUTED;
+                drawCentredLabel(
+                        detailFont, subTab.category().label(textCatalogue), subTab.bounds(), textColour, safeLh);
+            }
+
+            for (int i = 0; i < layout.rows().size(); i++) {
+                var row = layout.rows().get(i);
+                float textX = row.radioBounds().x() + row.radioBounds().width() + 10.0f;
+                float textW =
+                        Math.max(16.0f, (row.rowBounds().x() + row.rowBounds().width()) - textX - 8.0f);
+                float textY = row.rowBounds().y()
+                        + Math.max(1.0f, (row.rowBounds().height() - detailFont.getLineHeight()) * 0.5f);
+                if (graphicsTab) {
+                    GraphicsFilterOption option = options.get(i);
+                    boolean selected = isSelectedOption(option, snapshot);
+                    Color textColour = rowTextColour(option.selectable(), selected);
+                    String name = option.displayName(textCatalogue);
+                    String line = row.rowBounds().height() >= 18.0f
+                            ? name + " \u2014 " + option.description(textCatalogue)
+                            : name;
+                    drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                } else {
+                    LanguageOption language = languages.get(i);
+                    boolean selected = language.localeCode().equals(snapshot.activeLanguage());
+                    Color textColour = rowTextColour(true, selected);
+                    String name = language.displayName(textCatalogue);
+                    String line = row.rowBounds().height() >= 18.0f
+                            ? name + " \u2014 " + language.description(textCatalogue)
+                            : name;
+                    drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                }
+            }
+
+            float footerH = (panel.y() + panel.height()) - layout.footerLineY();
+            float footerTextW = Math.max(20.0f, layout.closeButton().x() - innerX - 10.0f);
+            FooterTextLayout footerText = footerTextLayout(layout.footerLineY(), footerH, detailFont.getLineHeight());
+            String activeLabel = graphicsTab ? snapshot.activeDisplayName() : snapshot.activeLanguageDisplayName();
+            drawTruncatedLine(
+                    detailFont,
+                    textCatalogue.format(TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", activeLabel)),
+                    innerX,
+                    footerText.primaryY(),
+                    footerTextW,
+                    TEXT_ACCENT,
+                    safeLh);
+            if (footerText.showSecondary()) {
+                TextKey hintKey = graphicsTab ? TextKey.SETTINGS_FOOTER_HINT : TextKey.SETTINGS_FOOTER_HINT_LANGUAGE;
+                drawTruncatedLine(
+                        detailFont,
+                        textCatalogue.get(hintKey),
+                        innerX,
+                        footerText.secondaryY(),
+                        footerTextW,
+                        TEXT_MUTED,
+                        safeLh);
+            }
+            drawCentredLabel(
+                    detailFont, textCatalogue.get(TextKey.SETTINGS_CLOSE), layout.closeButton(), TEXT_PRIMARY, safeLh);
+            spriteBatch.end();
+        } finally {
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+    }
+
+    @Override
+    public void dispose() {
+        SpriteBatch batch = spriteBatch;
+        ShapeRenderer shapes = shapeRenderer;
+        BitmapFont tFont = titleFont;
+        BitmapFont dFont = detailFont;
+        camera = null;
+        spriteBatch = null;
+        shapeRenderer = null;
+        titleFont = null;
+        detailFont = null;
+        activeFontDpiPercent = -1;
+        activeFontExtraChars = "";
+        disposeQuietly(batch, shapes, tFont, dFont);
+    }
+
+    private void ensureResources(int logicalW, int logicalH, int backBufferH) {
+        if (camera == null) {
+            camera = new OrthographicCamera();
+        }
+        try {
+            if (spriteBatch == null) {
+                spriteBatch = new SpriteBatch();
+            }
+            if (shapeRenderer == null) {
+                shapeRenderer = new ShapeRenderer();
+            }
+        } catch (RuntimeException | Error ex) {
+            disposeQuietly(spriteBatch, shapeRenderer);
+            spriteBatch = null;
+            shapeRenderer = null;
+            throw ex;
+        }
+        camera.setToOrtho(false, logicalW, logicalH);
+        camera.update();
+        spriteBatch.setProjectionMatrix(camera.combined);
+        shapeRenderer.setProjectionMatrix(camera.combined);
+
+        float dpiScale = Math.clamp((float) backBufferH / (float) Math.max(1, logicalH), 1.0f, 4.0f);
+        int dpiPercent = Math.round(dpiScale * 100.0f);
+        String extraChars = textCatalogue.uniqueCharacters();
+        if (titleFont == null
+                || detailFont == null
+                || dpiPercent != activeFontDpiPercent
+                || !extraChars.equals(activeFontExtraChars)) {
+            BitmapFont oldTitle = titleFont;
+            BitmapFont oldDetail = detailFont;
+            titleFont = null;
+            detailFont = null;
+            disposeQuietly(oldTitle, oldDetail);
+            float scale = dpiPercent / 100.0f;
+            titleFont = fontFactory.create(TITLE_FONT_LOGICAL_SIZE, scale, extraChars);
+            detailFont = fontFactory.create(DETAIL_FONT_LOGICAL_SIZE, scale, extraChars);
+            activeFontDpiPercent = dpiPercent;
+            activeFontExtraChars = extraChars;
+        }
+    }
+
+    private void drawFilledRect(OverlayRect rect, Color colour, float viewportH) {
+        shapeRenderer.setColor(colour);
+        shapeRenderer.rect(rect.x(), rect.bottomUpY(viewportH), rect.width(), rect.height());
+    }
+
+    private void drawRectBorder(OverlayRect rect, Color colour, float viewportH) {
+        shapeRenderer.setColor(colour);
+        shapeRenderer.rect(rect.x(), rect.bottomUpY(viewportH), rect.width(), rect.height());
+    }
+
+    private void drawLine(float x1, float y1, float x2, float y2, Color colour, float viewportH) {
+        shapeRenderer.setColor(colour);
+        shapeRenderer.line(x1, viewportH - y1, x2, viewportH - y2);
+    }
+
+    private void drawFilledRadio(OverlayRect radio, boolean selected, float viewportH) {
+        float radius = Math.min(radio.width(), radio.height()) * 0.5f;
+        float cx = radio.centreX();
+        float cy = viewportH - radio.centreY();
+        shapeRenderer.setColor(RADIO_WELL_FILL);
+        shapeRenderer.circle(cx, cy, radius, 18);
+        if (selected) {
+            shapeRenderer.setColor(TEXT_ACCENT);
+            shapeRenderer.circle(cx, cy, Math.max(1.5f, radius * 0.52f), 16);
+        }
+    }
+
+    private void drawRadioBorder(OverlayRect radio, boolean selectable, boolean selected, float viewportH) {
+        float radius = Math.min(radio.width(), radio.height()) * 0.5f;
+        float cx = radio.centreX();
+        float cy = viewportH - radio.centreY();
+        shapeRenderer.setColor(radioBorderColour(selectable, selected));
+        shapeRenderer.circle(cx, cy, radius, 18);
+    }
+
+    private static Color rowBorderColour(boolean selectable, boolean selected) {
+        if (!selectable) {
+            return DISABLED_BORDER;
+        }
+        return selected ? BUTTON_BORDER : PANEL_BORDER;
+    }
+
+    private static Color rowTextColour(boolean selectable, boolean selected) {
+        if (!selectable) {
+            return TEXT_DISABLED;
+        }
+        return selected ? TEXT_ACCENT : TEXT_PRIMARY;
+    }
+
+    private static Color radioBorderColour(boolean selectable, boolean selected) {
+        if (!selectable) {
+            return DISABLED_BORDER;
+        }
+        return selected ? TEXT_ACCENT : BUTTON_BORDER;
+    }
+
+    private void drawTruncatedLine(
+            BitmapFont font, String text, float topLeftX, float topLeftY, float width, Color colour, float viewportH) {
+        font.setColor(colour);
+        String sanitised = sanitise(font, text);
+        font.draw(
+                spriteBatch,
+                sanitised,
+                topLeftX,
+                viewportH - topLeftY,
+                0,
+                sanitised.length(),
+                width,
+                Align.left,
+                false,
+                "...");
+    }
+
+    static FooterTextLayout footerTextLayout(float footerLineY, float footerH, float lineHeight) {
+        float safeLineHeight = Math.max(10.0f, lineHeight);
+        if (footerH >= FOOTER_TWO_LINE_MIN_HEIGHT) {
+            float pitch = Math.max(FOOTER_MIN_LINE_PITCH, safeLineHeight);
+            float blockHeight = pitch + safeLineHeight;
+            float topPad = Math.max(FOOTER_MIN_TOP_PADDING, (footerH - blockHeight) * 0.5f);
+            float primaryY = footerLineY + topPad;
+            return new FooterTextLayout(primaryY, true, primaryY + pitch);
+        }
+        float topPad = Math.max(FOOTER_MIN_TOP_PADDING, (footerH - safeLineHeight) * 0.5f);
+        float primaryY = footerLineY + topPad;
+        return new FooterTextLayout(primaryY, false, primaryY);
+    }
+
+    private void drawAlignedLine(
+            BitmapFont font,
+            String text,
+            float topLeftX,
+            float topLeftY,
+            float width,
+            int align,
+            Color colour,
+            float viewportH) {
+        font.setColor(colour);
+        font.draw(spriteBatch, sanitise(font, text), topLeftX, viewportH - topLeftY, width, align, false);
+    }
+
+    private void drawCentredLabel(BitmapFont font, String label, OverlayRect rect, Color colour, float viewportH) {
+        font.setColor(colour);
+        float capHeight = Math.max(8.0f, font.getCapHeight());
+        float baselineTop = viewportH - (rect.y() + ((rect.height() - capHeight) * 0.5f));
+        String sanitised = sanitise(font, label);
+        font.draw(
+                spriteBatch,
+                sanitised,
+                rect.x() + 6.0f,
+                baselineTop,
+                0,
+                sanitised.length(),
+                Math.max(4.0f, rect.width() - 12.0f),
+                Align.center,
+                false,
+                "...");
+    }
+
+    private static String sanitise(BitmapFont font, String text) {
+        if (text.isEmpty()) {
+            return text;
+        }
+        BitmapFont.BitmapFontData data = font.getData();
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '\r') {
+                if (out == null) {
+                    out = new StringBuilder(text.length()).append(text, 0, i);
+                }
+                if (i + 1 >= text.length() || text.charAt(i + 1) != '\n') {
+                    out.append(' ');
+                }
+                continue;
+            }
+            char replacement;
+            if (ch == '\n' || ch == '\t') {
+                replacement = ' ';
+            } else if (Character.isISOControl(ch) || Character.isSurrogate(ch)) {
+                replacement = '?';
+            } else if (data.getGlyph(ch) != null) {
+                replacement = ch;
+            } else if (ch == '\u2014' || ch == '\u2013') {
+                replacement = '-';
+            } else {
+                replacement = '?';
+            }
+            if (replacement != ch) {
+                if (out == null) {
+                    out = new StringBuilder(text.length()).append(text, 0, i);
+                }
+                out.append(replacement);
+            } else if (out != null) {
+                out.append(ch);
+            }
+        }
+        return out != null ? out.toString() : text;
+    }
+
+    private static boolean isSelectedOption(GraphicsFilterOption option, SettingsOverlaySnapshot snapshot) {
+        return option instanceof GraphicsFilterOption.Implemented(ScalingFilterDescriptor descriptor)
+                && descriptor.mode() == snapshot.activeMode();
+    }
+
+    private static void disposeQuietly(Disposable... resources) {
+        Throwable failure = null;
+        for (var resource : resources) {
+            if (resource == null) {
+                continue;
+            }
+            try {
+                resource.dispose();
+            } catch (RuntimeException | Error ex) {
+                if (failure == null) {
+                    failure = ex;
+                } else if (failure != ex) {
+                    failure.addSuppressed(ex);
+                }
+            }
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        if (failure instanceof Error error) {
+            throw error;
+        }
+    }
+}
