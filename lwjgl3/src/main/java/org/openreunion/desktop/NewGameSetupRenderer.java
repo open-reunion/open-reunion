@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.i18n.TextKey;
+import org.openreunion.preferences.Improvement;
 import org.openreunion.session.projection.SessionProjection;
 
 /**
@@ -98,15 +99,9 @@ final class NewGameSetupRenderer implements Disposable {
 
         for (DesktopUiLayout.ImprovementRow row : layout.rows()) {
             boolean checked = projection.improvementSelections().isEnabled(row.improvement());
-            String stateMarker = checked ? "[X]" : "[ ]";
             float labelX = row.checkboxRect().x() + row.checkboxRect().width() + 12.0f;
             float labelW = row.rowRect().x() + row.rowRect().width() - labelX - 10.0f;
-            String line = textCatalogue.format(
-                    TextKey.SETUP_ROW_FORMAT,
-                    Map.of(
-                            "state", stateMarker,
-                            "name", textCatalogue.get(row.improvement().displayNameKey()),
-                            "description", textCatalogue.get(row.improvement().descriptionKey())));
+            String line = formatImprovementRow(textCatalogue, row.improvement());
             drawWrappedText(
                     line, labelX, row.rowRect().y() + 8.0f, labelW, checked ? TEXT_PRIMARY : TEXT_MUTED, logicalH);
         }
@@ -114,6 +109,16 @@ final class NewGameSetupRenderer implements Disposable {
         drawCentredButtonText(textCatalogue.get(TextKey.SETUP_BACK), layout.backButton(), logicalH);
         drawCentredButtonText(textCatalogue.get(TextKey.SETUP_NEXT), layout.nextButton(), logicalH);
         spriteBatch.end();
+    }
+
+    static String formatImprovementRow(TextCatalogue textCatalogue, Improvement improvement) {
+        Objects.requireNonNull(textCatalogue, "textCatalogue");
+        Objects.requireNonNull(improvement, "improvement");
+        return textCatalogue.format(
+                TextKey.SETUP_ROW_FORMAT,
+                Map.of(
+                        "name", textCatalogue.get(improvement.displayNameKey()),
+                        "description", textCatalogue.get(improvement.descriptionKey())));
     }
 
     @Override

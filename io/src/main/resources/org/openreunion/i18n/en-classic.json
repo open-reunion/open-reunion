@@ -814,7 +814,7 @@
 
     "setup.title": "New Game \u2014 Selectable Improvements (all independent)",
     "setup.subtitle": "Select any combination of optional Improvements below, then choose Next.",
-    "setup.row_format": "{state} {name} \u2014 {description}",
+    "setup.row_format": "{name} \u2014 {description}",
     "setup.back": "Back",
     "setup.next": "Next",
 

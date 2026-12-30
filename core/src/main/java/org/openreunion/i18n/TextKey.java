@@ -709,7 +709,7 @@ public enum TextKey {
 
     SETUP_TITLE(single("setup.title", ui())),
     SETUP_SUBTITLE(single("setup.subtitle", ui())),
-    SETUP_ROW_FORMAT(single("setup.row_format", ui(), "state", "name", "description")),
+    SETUP_ROW_FORMAT(single("setup.row_format", ui(), "name", "description")),
     SETUP_BACK(single("setup.back", ui())),
     SETUP_NEXT(single("setup.next", ui())),
 

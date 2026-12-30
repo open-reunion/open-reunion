@@ -27,7 +27,9 @@ import org.openreunion.desktop.platform.DirectoryChooser;
 import org.openreunion.desktop.platform.InitialDirectory;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.headless.HeadlessCommandRunner;
+import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
+import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.preferences.PreferencesStore;
@@ -93,6 +95,26 @@ class DesktopUiLayoutTest {
         assertThat(setup.rows())
                 .extracting(DesktopUiLayout.ImprovementRow::improvement)
                 .containsExactly(Improvement.values());
+    }
+
+    @Test
+    @DisplayName(
+            "New Game setup formats every Improvement row without ASCII checkbox markers in both English catalogues")
+    void setupFormatsImprovementRowsWithoutAsciiCheckboxMarkers() {
+        for (TextCatalogue catalogue :
+                List.of(TextCatalogueLoader.loadEnglish(), TextCatalogueLoader.loadClassicEnglish())) {
+            for (Improvement improvement : Improvement.values()) {
+                String expected = catalogue.get(improvement.displayNameKey())
+                        + " \u2014 "
+                        + catalogue.get(improvement.descriptionKey());
+                String formatted = NewGameSetupRenderer.formatImprovementRow(catalogue, improvement);
+                assertThat(formatted)
+                        .as("Locale '%s' row for %s", catalogue.locale(), improvement)
+                        .isEqualTo(expected)
+                        .doesNotContain("[X]")
+                        .doesNotContain("[ ]");
+            }
+        }
     }
 
     @Test

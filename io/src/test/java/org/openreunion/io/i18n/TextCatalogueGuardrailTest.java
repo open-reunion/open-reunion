@@ -103,6 +103,16 @@ class TextCatalogueGuardrailTest {
                 .doesNotContain("is under attack by");
 
         // Decision 8 Credits stay identical across both English profiles, and Syonian spelling stays clean.
+        assertThat(TextKey.SETUP_ROW_FORMAT.placeholders()).containsExactlyInAnyOrder("name", "description");
+        assertThat(english.get(TextKey.SETUP_ROW_FORMAT))
+                .doesNotContain("[X]")
+                .doesNotContain("[ ]")
+                .doesNotContain("{state}");
+        assertThat(classic.get(TextKey.SETUP_ROW_FORMAT))
+                .doesNotContain("[X]")
+                .doesNotContain("[ ]")
+                .doesNotContain("{state}");
+
         assertThat(classic.get(TextKey.CREDITS_TITLE)).isEqualTo(english.get(TextKey.CREDITS_TITLE));
         assertThat(classic.getLines(TextKey.CREDITS_BODY)).isEqualTo(english.getLines(TextKey.CREDITS_BODY));
         assertThat(english.get(TextKey.FACTION_SINGULAR_SYONIAN)).isEqualTo("Syonian");
