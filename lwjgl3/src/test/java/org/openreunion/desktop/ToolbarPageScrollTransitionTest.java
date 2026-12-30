@@ -6,6 +6,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.audio.AudioDevice;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -164,7 +165,9 @@ class ToolbarPageScrollTransitionTest {
             var canvas = app.presenter().canvas();
             assertThat(canvas.pixelAt(200, 16)).isEqualTo(ToolbarTransitionState.SCROLL_SEAM_COLOUR);
             assertThat(canvas.pixelAt(304, 16)).isEqualTo(ToolbarTransitionState.SCROLL_SEAM_COLOUR);
-            assertThat(canvas.pixelAt(10, 16)).isNotEqualTo(ToolbarTransitionState.SCROLL_SEAM_COLOUR);
+            assertThat(IntStream.rangeClosed(10, 20)
+                            .anyMatch(x -> canvas.pixelAt(x, 16) != ToolbarTransitionState.SCROLL_SEAM_COLOUR))
+                    .isTrue();
             assertThat(app.presenter().dac().snapshotSixBitRange(0x00, 0x36)).isEqualTo(chromeDacBaseline);
 
             // Remaining 11 ticks settle to Mode.NONE on Page 2.

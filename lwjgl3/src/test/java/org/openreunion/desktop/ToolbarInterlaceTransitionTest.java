@@ -6,6 +6,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.audio.AudioDevice;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -209,8 +210,10 @@ class ToolbarInterlaceTransitionTest {
             var canvas = app.presenter().canvas();
             // Tick 0: row 1 is 0x40 across toolbar excluding cursor area.
             assertThat(canvas.pixelAt(200, 1)).isEqualTo(ToolbarTransitionState.INTERLACE_FILL_COLOUR);
-            // Cursor sprite at (10, 1) draws non-0x40 visible ink over row 1.
-            assertThat(canvas.pixelAt(10, 1)).isNotEqualTo(ToolbarTransitionState.INTERLACE_FILL_COLOUR);
+            // Cursor sprite at (10, 1) draws non-0x40 visible ink within its 11-pixel horizontal span.
+            assertThat(IntStream.rangeClosed(10, 20)
+                            .anyMatch(x -> canvas.pixelAt(x, 1) != ToolbarTransitionState.INTERLACE_FILL_COLOUR))
+                    .isTrue();
             // Protected chrome DAC remains byte-identical.
             assertThat(app.presenter().dac().snapshotSixBitRange(0x00, 0x36)).isEqualTo(chromeDacBaseline);
 

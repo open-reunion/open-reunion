@@ -114,7 +114,7 @@ class ScreenTransitionsDesktopSmokeTest {
         runner.addPreAndRender(
                 "research:fadein",
                 (a, _, _) -> {
-                    for (int i = 0; i < SceneFadeTransitionState.FADE_OUT_TICKS + 2; i++) {
+                    for (int i = 0; i < SceneFadeTransitionState.FADE_OUT_TICKS; i++) {
                         a.stepAnimationFrameForTesting();
                     }
                 },

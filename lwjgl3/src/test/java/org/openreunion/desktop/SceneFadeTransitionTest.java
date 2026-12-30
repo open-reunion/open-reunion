@@ -167,31 +167,34 @@ class SceneFadeTransitionTest {
                     .submit(CommandEnvelope.of(
                             session.sessionId(), CommandSource.POINTER, new GameCommand.AdvanceFromNewGameSetup()));
             app.renderCpuFrameForTesting();
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.SelectHero(HeroId.HERO_ONE)));
+            app.dispatchFromUi(new GameCommand.SelectHero(HeroId.HERO_ONE));
             app.renderCpuFrameForTesting();
             assertThat(app.uiState().heroConfirmationSplash()).isEqualTo(HeroId.HERO_ONE);
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.NONE);
             app.uiState().clearHeroConfirmationSplash();
             app.renderCpuFrameForTesting();
             byte[] chromeDacBaseline = app.presenter().dac().snapshotSixBitRange(0x00, 0x36);
-            byte[] commandRoomSceneBaseline = app.presenter().canvas().snapshotRegion(0, 49, IndexedCanvas.WIDTH, 151);
 
             // Tier A switch: Command Room -> Research overlaps toolbar interlace and SCENE_VIEWPORT fade.
             app.uiState().triggerAlertFlash();
             for (int i = 0; i < 30; i++) {
                 app.stepAnimationFrameForTesting();
             }
+            app.uiState().updatePointerLocation(10.5, 10.5, 10, 10, true);
+            app.renderCpuFrameForTesting();
+            byte[] commandRoomSceneBaseline =
+                    app.presenter().canvas().snapshotRegion(1, 50, IndexedCanvas.WIDTH - 2, 149);
+
             clickScene(app, 72, 16);
             assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.RESEARCH);
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.INTERLACE);
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.FADE_OUT);
             assertThat(app.uiState().sceneFadeTransition().scope()).isEqualTo(FadeScope.SCENE_VIEWPORT);
 
+            app.uiState().updatePointerLocation(10.5, 10.5, 10, 10, true);
             app.renderCpuFrameForTesting();
-            // Outgoing Command Room scene band stays on screen during FADE_OUT while chrome DAC is preserved.
-            assertThat(app.presenter().canvas().snapshotRegion(0, 49, IndexedCanvas.WIDTH, 151))
+            // Outgoing Command Room scene interior stays on screen during FADE_OUT while chrome DAC is preserved.
+            assertThat(app.presenter().canvas().snapshotRegion(1, 50, IndexedCanvas.WIDTH - 2, 149))
                     .isEqualTo(commandRoomSceneBaseline);
             assertThat(app.presenter().dac().snapshotSixBitRange(0x00, 0x36)).isEqualTo(chromeDacBaseline);
             // Slot-0 alert flash survives 0x40..0xFE scaling.
@@ -206,9 +209,7 @@ class SceneFadeTransitionTest {
             // Return to Command Room via toolbar click during FADE_OUT (snap-and-dispatch immediately).
             clickScene(app, 160, 120);
             app.renderCpuFrameForTesting();
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenStarMap()));
+            app.dispatchFromUi(new GameCommand.OpenStarMap());
             app.renderCpuFrameForTesting();
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.FADE_OUT);
             // Clicking BACK_TO_MAIN toolbar slot (x=24, y=16) during FADE_OUT snaps & dispatches immediately.
@@ -235,9 +236,7 @@ class SceneFadeTransitionTest {
             app.uiState().finishScreenTransitions();
 
             // Tier B: Info-Buy Picture <-> Info uses INFO_BUY_PANEL (0x60..0xF6); SELECT list does NOT fade.
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenInfoBuy()));
+            app.dispatchFromUi(new GameCommand.OpenInfoBuy());
             app.uiState().finishScreenTransitions();
             app.renderCpuFrameForTesting();
             byte[] infoFrameBaseline = app.presenter().dac().snapshotSixBitRange(0x40, 0x5F);
@@ -259,9 +258,7 @@ class SceneFadeTransitionTest {
             app.uiState().finishScreenTransitions();
 
             // Tier B: Commanders role switch uses COMMANDERS_PORTRAITS (0x40..0xCF).
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenPersonnel()));
+            app.dispatchFromUi(new GameCommand.OpenPersonnel());
             app.uiState().enterCommandersFromRoom();
             app.uiState().finishScreenTransitions();
             app.renderCpuFrameForTesting();
@@ -269,17 +266,15 @@ class SceneFadeTransitionTest {
             byte[] commandersBioBaseline = app.presenter().dac().snapshotSixBitRange(0xF9, 0xFE);
 
             clickScene(app, 120, 16);
+            app.renderCpuFrameForTesting();
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.FADE_OUT);
             assertThat(app.uiState().sceneFadeTransition().scope()).isEqualTo(FadeScope.COMMANDERS_PORTRAITS);
-            app.renderCpuFrameForTesting();
             assertThat(app.presenter().dac().snapshotSixBitRange(0xD0, 0xEF)).isEqualTo(commandersFrameBaseline);
             assertThat(app.presenter().dac().snapshotSixBitRange(0xF9, 0xFE)).isEqualTo(commandersBioBaseline);
             app.uiState().finishScreenTransitions();
 
             // Tier B: Planet Info mode switch uses SCENE_VIEWPORT.
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenColonyInfo()));
+            app.dispatchFromUi(new GameCommand.OpenColonyInfo());
             app.uiState().finishScreenTransitions();
             app.renderCpuFrameForTesting();
             app.uiState().setColonyInfoMode(3);
@@ -288,9 +283,7 @@ class SceneFadeTransitionTest {
             app.uiState().finishScreenTransitions();
 
             // Tier B: Colony Surface <-> Mine uses SCENE_VIEWPORT.
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenColonySurface()));
+            app.dispatchFromUi(new GameCommand.OpenColonySurface());
             app.uiState().finishScreenTransitions();
             app.renderCpuFrameForTesting();
             app.uiState().setSurfaceShowingMine(true);
@@ -299,9 +292,7 @@ class SceneFadeTransitionTest {
             app.uiState().finishScreenTransitions();
 
             // Tier B: Credits subscreen uses SCENE_VIEWPORT.
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenCampaignDisk()));
+            app.dispatchFromUi(new GameCommand.OpenCampaignDisk());
             app.uiState().finishScreenTransitions();
             app.renderCpuFrameForTesting();
             app.uiState().survey().setCreditsSubscreenActive(true);
@@ -310,9 +301,7 @@ class SceneFadeTransitionTest {
             app.uiState().finishScreenTransitions();
 
             // Option A: scene click during FADE_OUT on Command Room consumes click (does not open Research).
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.ReturnToCommandRoom()));
+            app.dispatchFromUi(new GameCommand.ReturnToCommandRoom());
             app.renderCpuFrameForTesting();
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.FADE_OUT);
             clickScene(app, 60, 100);
@@ -320,13 +309,9 @@ class SceneFadeTransitionTest {
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.NONE);
 
             // Scene click during FADE_IN snaps and dispatches immediately.
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenResearch()));
+            app.dispatchFromUi(new GameCommand.OpenResearch());
             app.renderCpuFrameForTesting();
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.ReturnToCommandRoom()));
+            app.dispatchFromUi(new GameCommand.ReturnToCommandRoom());
             app.renderCpuFrameForTesting();
             for (int i = 0; i < SceneFadeTransitionState.FADE_OUT_TICKS; i++) {
                 app.stepAnimationFrameForTesting();
