@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -13,10 +14,17 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.io.json.JsonBudget;
 import org.openreunion.io.json.NullPolicy;
@@ -40,8 +48,14 @@ import org.openreunion.preferences.WindowPreferences;
  */
 public record PreferencesStore(Path preferencesFile) implements PreferencesPersistence {
     private static final int SCHEMA_VERSION = 1;
+    static final int MAX_INVALID_BACKUPS = 3;
+    private static final int MAX_QUARANTINE_COLLISION_ATTEMPTS = 64;
+    private static final DateTimeFormatter BACKUP_TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     public static final int MAX_PREFERENCES_BYTES = JsonBudget.PREFERENCES.maxBytes();
     private static final Set<String> SUPPORTED_LANGUAGES = Set.copyOf(TextCatalogueLoader.bundledLocales());
+
+    private record InvalidBackupEntry(Path path, String timestamp, int suffix) {}
 
     /** Creates a store bound to an explicit preferences file path. */
     public PreferencesStore(Path preferencesFile) {
@@ -129,6 +143,195 @@ public record PreferencesStore(Path preferencesFile) implements PreferencesPersi
         }
     }
 
+    @Override
+    public PreferencesLoadOutcome loadWithRecovery() {
+        return loadWithRecovery(Clock.systemUTC());
+    }
+
+    PreferencesLoadOutcome loadWithRecovery(Clock clock) {
+        Objects.requireNonNull(clock, "clock");
+        try {
+            return new PreferencesLoadOutcome.Loaded(load());
+        } catch (PreferencesException ex) {
+            if (ex.failureKind() != PreferencesException.FailureKind.CONTENT_OR_SCHEMA) {
+                return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+            }
+            Path absoluteFile = preferencesFile.toAbsolutePath();
+            Path parent = absoluteFile.getParent();
+            Path fileNamePath = absoluteFile.getFileName();
+            if (parent == null || fileNamePath == null) {
+                return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+            }
+            try {
+                BasicFileAttributes attrs =
+                        Files.readAttributes(absoluteFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (attrs.isSymbolicLink() || !attrs.isRegularFile()) {
+                    return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+                }
+            } catch (IOException ioEx) {
+                ex.addSuppressed(ioEx);
+                return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+            }
+
+            String fileName = fileNamePath.toString();
+            Path backupPath;
+            try {
+                backupPath = quarantineInvalidFile(absoluteFile, parent, fileName, clock);
+            } catch (IOException | RuntimeException quarantineEx) {
+                ex.addSuppressed(quarantineEx);
+                return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+            }
+
+            ApplicationPreferences defaults = ApplicationPreferences.defaults();
+            try {
+                save(defaults);
+            } catch (PreferencesException saveEx) {
+                ex.addSuppressed(saveEx);
+                restoreQuarantinedFileBestEffort(backupPath, absoluteFile, parent, ex);
+                return new PreferencesLoadOutcome.UnreadablePreserved(defaults, ex);
+            }
+
+            pruneInvalidBackups(parent, fileName, backupPath);
+            return new PreferencesLoadOutcome.QuarantinedAndReset(
+                    defaults, backupPath.getFileName().toString(), ex);
+        }
+    }
+
+    private static void restoreQuarantinedFileBestEffort(
+            Path backupPath, Path originalFile, Path parent, PreferencesException primary) {
+        try {
+            if (!Files.exists(originalFile, LinkOption.NOFOLLOW_LINKS)) {
+                Files.move(backupPath, originalFile);
+                syncDirectoryBestEffort(parent);
+            }
+        } catch (IOException | RuntimeException rollbackEx) {
+            primary.addSuppressed(rollbackEx);
+        }
+    }
+
+    private static Path quarantineInvalidFile(Path source, Path parent, String fileName, Clock clock)
+            throws IOException {
+        String baseName = fileName + ".invalid-" + BACKUP_TIMESTAMP_FORMAT.format(clock.instant());
+        IOException lastFailure = null;
+        for (int attempt = 0; attempt <= MAX_QUARANTINE_COLLISION_ATTEMPTS; attempt++) {
+            String candidateName = attempt == 0 ? baseName : baseName + "-" + attempt;
+            Path candidate = parent.resolve(candidateName);
+            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            if (tryHardLinkAndDelete(source, candidate)) {
+                syncDirectoryBestEffort(parent);
+                return candidate;
+            }
+            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            try {
+                // Deliberately omit REPLACE_EXISTING and ATOMIC_MOVE so POSIX rename(2) never overwrites a backup.
+                Files.move(source, candidate);
+                syncDirectoryBestEffort(parent);
+                return candidate;
+            } catch (FileAlreadyExistsException ex) {
+                lastFailure = ex;
+            }
+        }
+        throw new IOException("Unable to find unused quarantine backup filename for " + fileName, lastFailure);
+    }
+
+    private static boolean tryHardLinkAndDelete(Path source, Path candidate) throws IOException {
+        try {
+            Files.createLink(candidate, source);
+        } catch (FileAlreadyExistsException _) {
+            return false;
+        } catch (UnsupportedOperationException | SecurityException | IOException _) {
+            return false;
+        }
+        try {
+            Files.delete(source);
+            return true;
+        } catch (IOException deleteEx) {
+            try {
+                Files.deleteIfExists(candidate);
+            } catch (IOException cleanupEx) {
+                if (cleanupEx != deleteEx) {
+                    deleteEx.addSuppressed(cleanupEx);
+                }
+            }
+            throw deleteEx;
+        }
+    }
+
+    private static void pruneInvalidBackups(Path parent, String fileName, Path pinnedBackup) {
+        Pattern backupPattern =
+                Pattern.compile("^" + Pattern.quote(fileName) + "\\.invalid-(\\d{8}T\\d{6}Z)(?:-([1-9]\\d*))?$");
+        List<InvalidBackupEntry> entries = new ArrayList<>();
+        try (var stream = Files.newDirectoryStream(parent)) {
+            for (Path child : stream) {
+                Path childName = child.getFileName();
+                if (childName == null) {
+                    continue;
+                }
+                Matcher matcher = backupPattern.matcher(childName.toString());
+                if (!matcher.matches()) {
+                    continue;
+                }
+                try {
+                    BasicFileAttributes attrs =
+                            Files.readAttributes(child, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    if (attrs.isSymbolicLink() || !attrs.isRegularFile()) {
+                        continue;
+                    }
+                } catch (IOException _) {
+                    continue;
+                }
+                String suffixText = matcher.group(2);
+                int suffix = 0;
+                if (suffixText != null) {
+                    try {
+                        suffix = Integer.parseInt(suffixText);
+                    } catch (NumberFormatException _) {
+                        continue;
+                    }
+                }
+                entries.add(new InvalidBackupEntry(child, matcher.group(1), suffix));
+            }
+        } catch (IOException _) {
+            return;
+        }
+        entries.sort(Comparator.comparing(InvalidBackupEntry::timestamp)
+                .reversed()
+                .thenComparing(
+                        Comparator.comparingInt(InvalidBackupEntry::suffix).reversed()));
+
+        int kept = 1; // Always retain the newly created backup even if the wall clock moved backwards.
+        for (InvalidBackupEntry entry : entries) {
+            if (isSameFilePath(entry.path(), pinnedBackup)) {
+                continue;
+            }
+            if (kept < MAX_INVALID_BACKUPS) {
+                kept++;
+                continue;
+            }
+            try {
+                Files.deleteIfExists(entry.path());
+            } catch (IOException _) {
+                // Pruning is best-effort and must not turn a successful recovery into a startup failure.
+            }
+        }
+    }
+
+    private static boolean isSameFilePath(Path first, Path second) {
+        return first.toAbsolutePath().normalize().equals(second.toAbsolutePath().normalize());
+    }
+
+    private static void syncDirectoryBestEffort(Path directory) {
+        try (var dirChannel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            dirChannel.force(true);
+        } catch (IOException _) {
+            // Directory fsync is best-effort across host filesystems.
+        }
+    }
+
     /**
      * Atomically writes {@code preferences} as UTF-8 JSON to disk via an exclusive temporary file and fsync.
      *
@@ -198,13 +401,12 @@ public record PreferencesStore(Path preferencesFile) implements PreferencesPersi
                 Files.move(tempFile, preferencesFile, StandardCopyOption.REPLACE_EXISTING);
             }
             tempFile = null;
-            try (var dirChannel = FileChannel.open(parent, StandardOpenOption.READ)) {
-                dirChannel.force(true);
-            } catch (IOException _) {
-                // Directory fsync is best-effort across host filesystems.
-            }
+            syncDirectoryBestEffort(parent);
         } catch (IOException ex) {
-            throw new PreferencesException("Failed to write preferences file: " + preferencesFile, ex);
+            throw new PreferencesException(
+                    "Failed to write preferences file: " + preferencesFile,
+                    ex,
+                    PreferencesException.FailureKind.IO_ERROR);
         } finally {
             if (tempFile != null) {
                 try {
@@ -221,11 +423,13 @@ public record PreferencesStore(Path preferencesFile) implements PreferencesPersi
             BasicFileAttributes attrs =
                     Files.readAttributes(preferencesFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (attrs.isSymbolicLink() || !attrs.isRegularFile()) {
-                throw new PreferencesException("Preferences path is not a regular file");
+                throw new PreferencesException(
+                        "Preferences path is not a regular file", PreferencesException.FailureKind.NON_REGULAR_FILE);
             }
             if (attrs.size() > MAX_PREFERENCES_BYTES) {
                 throw new PreferencesException(
-                        "Preferences file exceeds maximum size of " + MAX_PREFERENCES_BYTES + " bytes");
+                        "Preferences file exceeds maximum size of " + MAX_PREFERENCES_BYTES + " bytes",
+                        PreferencesException.FailureKind.CONTENT_OR_SCHEMA);
             }
             byte[] buffer = new byte[MAX_PREFERENCES_BYTES];
             int offset = 0;
@@ -239,12 +443,16 @@ public record PreferencesStore(Path preferencesFile) implements PreferencesPersi
                 }
                 if (in.read() != -1) {
                     throw new PreferencesException(
-                            "Preferences file exceeds maximum size of " + MAX_PREFERENCES_BYTES + " bytes");
+                            "Preferences file exceeds maximum size of " + MAX_PREFERENCES_BYTES + " bytes",
+                            PreferencesException.FailureKind.CONTENT_OR_SCHEMA);
                 }
                 return buffer;
             }
         } catch (IOException ex) {
-            throw new PreferencesException("Failed to read preferences file: " + preferencesFile, ex);
+            throw new PreferencesException(
+                    "Failed to read preferences file: " + preferencesFile,
+                    ex,
+                    PreferencesException.FailureKind.IO_ERROR);
         }
     }
 

@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -185,12 +186,18 @@ class SettingsOverlayIntegrationTest {
 
     @Test
     @DisplayName(
-            "Untrusted corrupt preferences file stays untouched on F12 filter change and INTEGER mode syncs pointer clicks")
+            "Untrusted symlink preferences file stays untouched on F12 filter change and INTEGER mode syncs pointer clicks")
     void untrustedPreferencesRemainUntouchedAndIntegerModeSyncsPointers(@TempDir Path tempDir) throws IOException {
-        Path corruptFile = tempDir.resolve("preferences.json");
+        Path targetFile = tempDir.resolve("external-preferences.json");
         String sentinel = "{ corrupt-preferences }";
-        Files.writeString(corruptFile, sentinel, StandardCharsets.UTF_8);
-        var store = new PreferencesStore(corruptFile);
+        Files.writeString(targetFile, sentinel, StandardCharsets.UTF_8);
+        Path corruptLink = tempDir.resolve("preferences.json");
+        try {
+            Files.createSymbolicLink(corruptLink, targetFile);
+        } catch (UnsupportedOperationException | IOException ex) {
+            Assumptions.abort("Symbolic links unavailable on host filesystem: " + ex.getMessage());
+        }
+        var store = new PreferencesStore(corruptLink);
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var session = PlaySession.forSyntheticTesting(
@@ -217,7 +224,8 @@ class SettingsOverlayIntegrationTest {
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.DOWN, false);
             assertThat(app.presenter().scalingMode()).isEqualTo(ScalingMode.INTEGER);
-            assertThat(Files.readString(corruptFile, StandardCharsets.UTF_8)).isEqualTo(sentinel);
+            assertThat(Files.isSymbolicLink(corruptLink)).isTrue();
+            assertThat(Files.readString(targetFile, StandardCharsets.UTF_8)).isEqualTo(sentinel);
 
             app.processKeyDown(Input.Keys.ESCAPE, false);
             assertThat(app.isSettingsOverlayOpen()).isFalse();
@@ -326,16 +334,64 @@ class SettingsOverlayIntegrationTest {
     }
 
     @Test
-    @DisplayName(
-            "Untrusted corrupt preferences file remains untouched when MEDIA_BOOTSTRAP admits a valid media directory")
-    void untrustedPreferencesRemainUntouchedOnMediaBootstrapAdmission(@TempDir Path tempDir)
-            throws IOException, InterruptedException {
-        Path floppyDir = OriginalMediaAssumptions.assumeFloppyDir();
-
+    @DisplayName("Regular corrupt preferences file is quarantined on startup and subsequent F12 filter changes persist")
+    void corruptRegularPreferencesQuarantineAndPersistF12Change(@TempDir Path tempDir) throws IOException {
         Path corruptFile = tempDir.resolve("preferences.json");
         String sentinel = "{ \"schemaVersion\" : 99, \"future\" : true }";
         Files.writeString(corruptFile, sentinel, StandardCharsets.UTF_8);
         var store = new PreferencesStore(corruptFile);
+        var loaded = DesktopLauncher.loadBasePreferences(store);
+        assertThat(loaded.untrustedExistingFile()).isFalse();
+        assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
+        try (var children = Files.list(tempDir)) {
+            var backups = children.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
+                    .toList();
+            assertThat(backups).hasSize(1);
+            assertThat(Files.readString(backups.getFirst(), StandardCharsets.UTF_8))
+                    .isEqualTo(sentinel);
+        }
+
+        DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
+        var session = PlaySession.forSyntheticTesting(
+                catalogue,
+                NewGameSeedLoader.loadStandard(catalogue),
+                ImprovementSelections.allOff(),
+                89L,
+                SaveStorage.unavailable());
+        var app = DesktopApplication.builder(session, loaded.preferences(), store)
+                .initialStatusBanner(loaded.startupBanner())
+                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+                .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
+                .pollSystemPointer(true)
+                .autoPlayIntroOnFirstLaunch(false)
+                .audioDeviceFactory((_, _) -> new NoOpAudioDevice())
+                .build();
+        try {
+            app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.DOWN, false);
+            assertThat(store.load().window().scalingMode()).isEqualTo(ScalingMode.PIXEL_ART);
+        } finally {
+            app.dispose();
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "Untrusted symlink preferences file remains untouched when MEDIA_BOOTSTRAP admits a valid media directory")
+    void untrustedPreferencesRemainUntouchedOnMediaBootstrapAdmission(@TempDir Path tempDir)
+            throws IOException, InterruptedException {
+        Path floppyDir = OriginalMediaAssumptions.assumeFloppyDir();
+
+        Path targetFile = tempDir.resolve("external-preferences.json");
+        String sentinel = "{ \"schemaVersion\" : 99, \"future\" : true }";
+        Files.writeString(targetFile, sentinel, StandardCharsets.UTF_8);
+        Path corruptLink = tempDir.resolve("preferences.json");
+        try {
+            Files.createSymbolicLink(corruptLink, targetFile);
+        } catch (UnsupportedOperationException | IOException ex) {
+            Assumptions.abort("Symbolic links unavailable on host filesystem: " + ex.getMessage());
+        }
+        var store = new PreferencesStore(corruptLink);
         var loaded = DesktopLauncher.loadBasePreferences(store);
         assertThat(loaded.untrustedExistingFile()).isTrue();
 
@@ -376,7 +432,8 @@ class SettingsOverlayIntegrationTest {
                 Thread.sleep(10);
             }
             assertThat(session.projection().activeScreen()).isEqualTo(NavigationScreen.ENTRY_MENU);
-            assertThat(Files.readString(corruptFile, StandardCharsets.UTF_8)).isEqualTo(sentinel);
+            assertThat(Files.isSymbolicLink(corruptLink)).isTrue();
+            assertThat(Files.readString(targetFile, StandardCharsets.UTF_8)).isEqualTo(sentinel);
         } finally {
             Gdx.graphics = prevGraphics;
             Gdx.input = prevInput;

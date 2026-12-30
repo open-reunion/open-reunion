@@ -380,7 +380,8 @@ class DesktopUiLayoutTest {
     }
 
     @Test
-    @DisplayName("DesktopLauncher recovers on invalid prefs and cancelled NativeDirectoryChooser returns Cancelled")
+    @DisplayName(
+            "DesktopLauncher quarantines invalid regular prefs, preserves non-regular paths, and chooser respects cancel")
     void desktopLauncherFallsBackOnInvalidPrefsAndChooserRespectsCancel(@TempDir Path tempDir) throws IOException {
         Path prefFile = tempDir.resolve("preferences.json");
         var store = new PreferencesStore(prefFile);
@@ -393,9 +394,28 @@ class DesktopUiLayoutTest {
 
         var loaded = DesktopLauncher.loadBasePreferences(store);
         assertThat(loaded.preferences()).isEqualTo(ApplicationPreferences.defaults());
+        assertThat(loaded.untrustedExistingFile()).isFalse();
         assertThat(loaded.startupBanner()).isNotBlank();
         assertThat(loaded.startupBanner()).doesNotContain(tempDir.toString());
-        assertThat(Files.readString(prefFile, StandardCharsets.UTF_8)).isEqualTo(corruptJson);
+        assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
+        try (var children = Files.list(tempDir)) {
+            List<Path> backups = children.filter(
+                            p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
+                    .toList();
+            assertThat(backups).hasSize(1);
+            assertThat(Files.readString(backups.getFirst(), StandardCharsets.UTF_8))
+                    .isEqualTo(corruptJson);
+        }
+
+        // Non-regular path (directory) must stay untouched and block saves.
+        Path dirPrefs = tempDir.resolve("dir-preferences.json");
+        Files.createDirectories(dirPrefs);
+        var preserved = DesktopLauncher.loadBasePreferences(new PreferencesStore(dirPrefs));
+        assertThat(preserved.preferences()).isEqualTo(ApplicationPreferences.defaults());
+        assertThat(preserved.untrustedExistingFile()).isTrue();
+        assertThat(preserved.startupBanner()).isNotBlank().isNotEqualTo(loaded.startupBanner());
+        assertThat(preserved.startupBanner()).doesNotContain(tempDir.toString());
+        assertThat(Files.isDirectory(dirPrefs)).isTrue();
 
         var chooser = new NativeDirectoryChooser();
         chooser.cancelActive();

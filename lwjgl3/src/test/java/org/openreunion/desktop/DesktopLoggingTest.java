@@ -65,7 +65,27 @@ class DesktopLoggingTest {
         }
     }
 
-    private String probe(Path logs, String mode) throws IOException, InterruptedException {
+    @Test
+    @DisplayName("Quarantined invalid preferences emit a single-line WARN on stderr and full stack trace in log file")
+    void quarantinedPreferencesKeepStackTraceOutOfStderrAndInFile() throws Exception {
+        var logs = directory.resolve("prefs-logs");
+        var config = directory.resolve("prefs-config");
+        Files.createDirectories(config);
+        var error = probe(logs, "prefs-quarantine", config.toString());
+        assertThat(error)
+                .contains("Preferences file could not be loaded", "keyBindings", "preferences.json.invalid-")
+                .doesNotContain("Caused by:", "UnrecognizedPropertyException", "\tat ");
+        var file = Files.readString(logs.resolve("open-reunion.log"));
+        assertThat(file)
+                .contains(
+                        "Preferences file could not be loaded",
+                        "preferences.json.invalid-",
+                        "Preferences load failure details",
+                        "UnrecognizedPropertyException",
+                        "Caused by:");
+    }
+
+    private String probe(Path logs, String mode, String... extraArgs) throws IOException, InterruptedException {
         var output = directory.resolve(mode + "-stdout.txt");
         var error = directory.resolve(mode + "-stderr.txt");
         var command = new ArrayList<String>();
@@ -75,6 +95,9 @@ class DesktopLoggingTest {
         command.add(System.getProperty("openreunion.testClasspath"));
         command.add(LoggingProbe.class.getName());
         command.add(mode);
+        for (String extra : extraArgs) {
+            command.add(extra);
+        }
         var process = new ProcessBuilder(command)
                 .redirectOutput(output.toFile())
                 .redirectError(error.toFile())

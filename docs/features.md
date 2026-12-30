@@ -134,3 +134,5 @@ Planned multi-pass shaders are listed in [docs/roadmap.md](roadmap.md).
 | `audio.musicTrack` | `1` | `0` (stopped), `1`, or `2` |
 | `audio.musicFormat` | `"mod"` | `"mod"` or `"fm"` |
 | `audio.musicDspEnabled` | `true` | Boolean |
+
+`preferences.json` uses a strict closed `schemaVersion: 1` schema. If a regular `preferences.json` file fails content or schema validation (for example malformed JSON, retired keys such as `keyBindings`, unsupported `schemaVersion`, or an oversized file), desktop startup backs it up verbatim to `preferences.json.invalid-<UTC>` in the same directory (keeping at most the 3 most recent backups) and immediately writes fresh v1 defaults atomically so subsequent changes persist. Symlinks, non-regular files, read/I/O failures, and failed quarantine are left untouched with preference saving disabled for that session.

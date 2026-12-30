@@ -28,6 +28,7 @@ import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.platform.UserDirectories;
 import org.openreunion.io.platform.UserDirectories.DirectoryKind;
 import org.openreunion.io.preferences.PreferencesException;
+import org.openreunion.io.preferences.PreferencesLoadOutcome;
 import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.FileSaveStorage;
@@ -152,17 +153,88 @@ public final class DesktopLauncher {
 
     record LoadedPreferences(ApplicationPreferences preferences, String startupBanner, boolean untrustedExistingFile) {}
 
+    private static final int MAX_FAILURE_SUMMARY_CHARS = 200;
+
     static LoadedPreferences loadBasePreferences(PreferencesPersistence preferencesPersistence) {
         Objects.requireNonNull(preferencesPersistence, "preferencesPersistence");
-        try {
-            return new LoadedPreferences(preferencesPersistence.load(), "", false);
-        } catch (PreferencesException ex) {
-            OperationalFailure.report(LOG, Level.WARN, "Failed to load preferences; starting with defaults", ex);
-            return new LoadedPreferences(
-                    ApplicationPreferences.defaults(),
-                    TextCatalogueLoader.loadEnglish().get(TextKey.PLATFORM_PREFS_LOAD_WARNING),
-                    true);
+        return switch (preferencesPersistence.loadWithRecovery()) {
+            case PreferencesLoadOutcome.Loaded(ApplicationPreferences prefs) -> new LoadedPreferences(prefs, "", false);
+            case PreferencesLoadOutcome.QuarantinedAndReset(
+                    ApplicationPreferences prefs,
+                    String backupFileName,
+                    PreferencesException cause) -> {
+                LOG.warn(
+                        "Preferences file could not be loaded ({}); backed up to {} and reset to defaults",
+                        summarisePreferencesFailure(cause),
+                        backupFileName);
+                LOG.info("Preferences load failure details", cause);
+                yield new LoadedPreferences(
+                        prefs,
+                        TextCatalogueLoader.loadEnglish().get(TextKey.PLATFORM_PREFS_QUARANTINED_WARNING),
+                        false);
+            }
+            case PreferencesLoadOutcome.UnreadablePreserved(
+                    ApplicationPreferences prefs,
+                    PreferencesException cause) -> {
+                OperationalFailure.report(LOG, Level.WARN, "Failed to load preferences; starting with defaults", cause);
+                yield new LoadedPreferences(
+                        prefs, TextCatalogueLoader.loadEnglish().get(TextKey.PLATFORM_PREFS_LOAD_WARNING), true);
+            }
+        };
+    }
+
+    private static String summarisePreferencesFailure(PreferencesException cause) {
+        String message = cause.getMessage();
+        if (message == null || message.isBlank()) {
+            return cause.getClass().getSimpleName();
         }
+        String firstLine = "";
+        int start = 0;
+        int len = message.length();
+        while (start < len) {
+            int end = start;
+            while (end < len && message.charAt(end) != '\n' && message.charAt(end) != '\r') {
+                end++;
+            }
+            String candidate = message.substring(start, end).trim();
+            if (!candidate.isEmpty()) {
+                firstLine = candidate;
+                break;
+            }
+            start = end + 1;
+        }
+        if (firstLine.isEmpty()) {
+            return cause.getClass().getSimpleName();
+        }
+        int jacksonClassIdx = firstLine.indexOf(" (class ");
+        if (jacksonClassIdx > 0) {
+            firstLine = firstLine.substring(0, jacksonClassIdx).trim();
+        }
+        int jacksonLocIdx = firstLine.indexOf(" at [");
+        if (jacksonLocIdx > 0) {
+            firstLine = firstLine.substring(0, jacksonLocIdx).trim();
+        }
+        String sanitised = sanitiseLogLine(firstLine);
+        if (sanitised.length() > MAX_FAILURE_SUMMARY_CHARS) {
+            return sanitised.substring(0, MAX_FAILURE_SUMMARY_CHARS - 3) + "...";
+        }
+        return sanitised;
+    }
+
+    private static String sanitiseLogLine(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (Character.isISOControl(ch)) {
+                if (out == null) {
+                    out = new StringBuilder(text.length()).append(text, 0, i);
+                }
+                out.append(' ');
+            } else if (out != null) {
+                out.append(ch);
+            }
+        }
+        return out != null ? out.toString() : text;
     }
 
     private static void runWindowAfterLoggingInit(Window window, WindowPreferences windowPreferences) {

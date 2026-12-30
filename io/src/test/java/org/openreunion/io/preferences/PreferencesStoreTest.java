@@ -6,8 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -371,5 +377,226 @@ class PreferencesStoreTest {
         assertThatThrownBy(() -> new PreferencesStore(wrongCaseFile).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("language");
+    }
+
+    @Test
+    @DisplayName(
+            "loadWithRecovery quarantines invalid regular files verbatim, writes defaults immediately, and leaves load() read-only")
+    void loadWithRecoveryQuarantinesInvalidRegularFilesAndResetsDefaults() throws IOException {
+        Path configDir = tempDir.resolve("recovery");
+        Files.createDirectories(configDir);
+        Path file = configDir.resolve("preferences.json");
+        var store = new PreferencesStore(file);
+        Clock t1 = Clock.fixed(Instant.parse("2026-12-30T05:30:00Z"), ZoneOffset.UTC);
+
+        // Clean missing file returns Loaded(defaults) without creating a file.
+        assertThat(store.loadWithRecovery(t1))
+                .isEqualTo(new PreferencesLoadOutcome.Loaded(ApplicationPreferences.defaults()));
+        assertThat(file).doesNotExist();
+
+        // Legacy keyBindings regular file is rejected by read-only load() and quarantined by loadWithRecovery().
+        store.save(ApplicationPreferences.defaults());
+        String legacyKeyBindings = Files.readString(file, StandardCharsets.UTF_8)
+                .replace("\"language\" : \"en\"", "\"keyBindings\" : { },\n  \"language\" : \"en\"");
+        Files.writeString(file, legacyKeyBindings, StandardCharsets.UTF_8);
+
+        assertThatThrownBy(store::load)
+                .isInstanceOfSatisfying(
+                        PreferencesException.class,
+                        ex -> assertThat(ex.failureKind())
+                                .isEqualTo(PreferencesException.FailureKind.CONTENT_OR_SCHEMA));
+        assertThat(Files.readString(file, StandardCharsets.UTF_8)).isEqualTo(legacyKeyBindings);
+        assertThat(listInvalidBackups(configDir)).isEmpty();
+
+        PreferencesLoadOutcome legacyOutcome = store.loadWithRecovery(t1);
+        assertThat(legacyOutcome).isInstanceOfSatisfying(PreferencesLoadOutcome.QuarantinedAndReset.class, q -> {
+            assertThat(q.preferences()).isEqualTo(ApplicationPreferences.defaults());
+            assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053000Z");
+            assertThat(q.cause().failureKind()).isEqualTo(PreferencesException.FailureKind.CONTENT_OR_SCHEMA);
+        });
+        assertThat(Files.readString(
+                        configDir.resolve("preferences.json.invalid-20261230T053000Z"), StandardCharsets.UTF_8))
+                .isEqualTo(legacyKeyBindings);
+        assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
+
+        // Malformed JSON, unsupported schemaVersion, and oversized regular files all quarantine cleanly.
+        Clock t2 = Clock.fixed(Instant.parse("2026-12-30T05:31:00Z"), ZoneOffset.UTC);
+        String malformed = "{ broken json";
+        Files.writeString(file, malformed, StandardCharsets.UTF_8);
+        assertThat(store.loadWithRecovery(t2))
+                .isInstanceOfSatisfying(
+                        PreferencesLoadOutcome.QuarantinedAndReset.class,
+                        q -> assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053100Z"));
+        assertThat(Files.readString(
+                        configDir.resolve("preferences.json.invalid-20261230T053100Z"), StandardCharsets.UTF_8))
+                .isEqualTo(malformed);
+
+        Clock t3 = Clock.fixed(Instant.parse("2026-12-30T05:32:00Z"), ZoneOffset.UTC);
+        String oversized = "x".repeat(PreferencesStore.MAX_PREFERENCES_BYTES + 16);
+        Files.writeString(file, oversized, StandardCharsets.UTF_8);
+        assertThat(store.loadWithRecovery(t3))
+                .isInstanceOfSatisfying(
+                        PreferencesLoadOutcome.QuarantinedAndReset.class,
+                        q -> assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053200Z"));
+        assertThat(Files.size(configDir.resolve("preferences.json.invalid-20261230T053200Z")))
+                .isEqualTo(oversized.length());
+        assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
+    }
+
+    @Test
+    @DisplayName(
+            "loadWithRecovery resolves same-second collisions without clobbering, caps backups at 3, pins new backup on clock skew, and ignores unrelated files or symlinks")
+    void loadWithRecoveryHandlesCollisionsRetentionAndClockSkew() throws IOException {
+        Path configDir = tempDir.resolve("retention");
+        Files.createDirectories(configDir);
+        Path file = configDir.resolve("preferences.json");
+        var store = new PreferencesStore(file);
+
+        Path unrelated = configDir.resolve("preferences.json.invalid-notes.txt");
+        Files.writeString(unrelated, "keep me", StandardCharsets.UTF_8);
+        Path symlinkTarget = tempDir.resolve("external-target.json");
+        Files.writeString(symlinkTarget, "external", StandardCharsets.UTF_8);
+        Path symlinkBackup = configDir.resolve("preferences.json.invalid-20200101T000000Z");
+        boolean symlinkCreated = false;
+        try {
+            Files.createSymbolicLink(symlinkBackup, symlinkTarget);
+            symlinkCreated = true;
+        } catch (UnsupportedOperationException | IOException _) {
+            // Symlinks unavailable on host filesystem.
+        }
+
+        // Three collisions within the exact same second produce base, -1, -2 without overwriting.
+        Clock sameSecond = Clock.fixed(Instant.parse("2026-12-30T06:00:00Z"), ZoneOffset.UTC);
+        for (int i = 0; i < 3; i++) {
+            Files.writeString(file, "{ bad-" + i, StandardCharsets.UTF_8);
+            var outcome = store.loadWithRecovery(sameSecond);
+            assertThat(outcome).isInstanceOf(PreferencesLoadOutcome.QuarantinedAndReset.class);
+        }
+        assertThat(Files.readString(
+                        configDir.resolve("preferences.json.invalid-20261230T060000Z"), StandardCharsets.UTF_8))
+                .isEqualTo("{ bad-0");
+        assertThat(Files.readString(
+                        configDir.resolve("preferences.json.invalid-20261230T060000Z-1"), StandardCharsets.UTF_8))
+                .isEqualTo("{ bad-1");
+        assertThat(Files.readString(
+                        configDir.resolve("preferences.json.invalid-20261230T060000Z-2"), StandardCharsets.UTF_8))
+                .isEqualTo("{ bad-2");
+
+        // Fourth and fifth invalid files at later timestamps prune oldest regular backups down to 3.
+        Files.writeString(file, "{ bad-3", StandardCharsets.UTF_8);
+        store.loadWithRecovery(Clock.fixed(Instant.parse("2026-12-30T06:01:00Z"), ZoneOffset.UTC));
+        Files.writeString(file, "{ bad-4", StandardCharsets.UTF_8);
+        store.loadWithRecovery(Clock.fixed(Instant.parse("2026-12-30T06:02:00Z"), ZoneOffset.UTC));
+
+        List<String> kept = listInvalidBackups(configDir).stream()
+                .filter(p -> !Files.isSymbolicLink(p))
+                .map(p -> p.getFileName().toString())
+                .sorted()
+                .toList();
+        assertThat(kept)
+                .hasSize(PreferencesStore.MAX_INVALID_BACKUPS)
+                .containsExactly(
+                        "preferences.json.invalid-20261230T060000Z-2",
+                        "preferences.json.invalid-20261230T060100Z",
+                        "preferences.json.invalid-20261230T060200Z");
+
+        // Backward clock jump pins the newly created backup rather than immediately deleting it.
+        Files.writeString(file, "{ bad-skew", StandardCharsets.UTF_8);
+        var skewOutcome = store.loadWithRecovery(Clock.fixed(Instant.parse("2025-01-01T00:00:00Z"), ZoneOffset.UTC));
+        assertThat(skewOutcome).isInstanceOf(PreferencesLoadOutcome.QuarantinedAndReset.class);
+        List<String> keptAfterSkew = listInvalidBackups(configDir).stream()
+                .filter(p -> !Files.isSymbolicLink(p))
+                .map(p -> p.getFileName().toString())
+                .sorted()
+                .toList();
+        assertThat(keptAfterSkew)
+                .hasSize(PreferencesStore.MAX_INVALID_BACKUPS)
+                .containsExactly(
+                        "preferences.json.invalid-20250101T000000Z",
+                        "preferences.json.invalid-20261230T060100Z",
+                        "preferences.json.invalid-20261230T060200Z");
+
+        // Unrelated file and symlink backup were never touched.
+        assertThat(Files.readString(unrelated, StandardCharsets.UTF_8)).isEqualTo("keep me");
+        if (symlinkCreated) {
+            assertThat(Files.isSymbolicLink(symlinkBackup)).isTrue();
+            assertThat(Files.readString(symlinkTarget, StandardCharsets.UTF_8)).isEqualTo("external");
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "loadWithRecovery preserves symlinks, directories, and files in unwritable directories without modifying them")
+    void loadWithRecoveryPreservesNonRegularAndUnwritablePaths() throws IOException {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-30T07:00:00Z"), ZoneOffset.UTC);
+
+        // Directory at preferences path.
+        Path dirPath = tempDir.resolve("dir-prefs.json");
+        Files.createDirectories(dirPath);
+        assertThat(new PreferencesStore(dirPath).loadWithRecovery(clock))
+                .isInstanceOfSatisfying(
+                        PreferencesLoadOutcome.UnreadablePreserved.class,
+                        u -> assertThat(u.cause().failureKind())
+                                .isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE));
+        assertThat(Files.isDirectory(dirPath)).isTrue();
+
+        // Symlink at preferences path pointing to invalid JSON must stay untouched.
+        Path target = tempDir.resolve("real-prefs.json");
+        Files.writeString(target, "{ broken }", StandardCharsets.UTF_8);
+        Path linkPath = tempDir.resolve("link-prefs.json");
+        boolean linkCreated = false;
+        try {
+            Files.createSymbolicLink(linkPath, target);
+            linkCreated = true;
+        } catch (UnsupportedOperationException | IOException _) {
+            // Symlinks unavailable on host filesystem.
+        }
+        if (linkCreated) {
+            assertThat(new PreferencesStore(linkPath).loadWithRecovery(clock))
+                    .isInstanceOfSatisfying(
+                            PreferencesLoadOutcome.UnreadablePreserved.class,
+                            u -> assertThat(u.cause().failureKind())
+                                    .isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE));
+            assertThat(Files.isSymbolicLink(linkPath)).isTrue();
+            assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("{ broken }");
+        }
+
+        // Read-only parent directory (POSIX) must fail closed and leave original file intact.
+        Path roDir = tempDir.resolve("readonly");
+        Files.createDirectories(roDir);
+        Path roFile = roDir.resolve("preferences.json");
+        Files.writeString(roFile, "{ broken }", StandardCharsets.UTF_8);
+        boolean madeReadOnly = roDir.toFile().setWritable(false);
+        Assumptions.assumeTrue(madeReadOnly && !Files.isWritable(roDir), "Host allows writing despite chmod -w");
+        try {
+            assertThat(new PreferencesStore(roFile).loadWithRecovery(clock))
+                    .isInstanceOf(PreferencesLoadOutcome.UnreadablePreserved.class);
+            assertThat(Files.readString(roFile, StandardCharsets.UTF_8)).isEqualTo("{ broken }");
+            assertThat(listInvalidBackups(roDir)).isEmpty();
+        } finally {
+            roDir.toFile().setWritable(true);
+        }
+    }
+
+    @Test
+    @DisplayName("QuarantinedAndReset rejects blank or path-separator backupFileName values")
+    void quarantinedOutcomeRejectsUnsafeBackupFileNames() {
+        var cause = new PreferencesException("invalid");
+        var prefs = ApplicationPreferences.defaults();
+        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, " ", cause))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, "sub/backup.json", cause))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, "sub\\backup.json", cause))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static List<Path> listInvalidBackups(Path directory) throws IOException {
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
+                    .filter(p -> !p.getFileName().toString().endsWith(".txt"))
+                    .filter(p -> Files.exists(p, LinkOption.NOFOLLOW_LINKS))
+                    .toList();
+        }
     }
 }

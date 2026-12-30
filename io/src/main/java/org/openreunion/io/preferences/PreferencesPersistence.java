@@ -14,6 +14,18 @@ public interface PreferencesPersistence {
     /** Loads persisted application preferences, or returns defaults when none are stored. */
     ApplicationPreferences load();
 
+    /**
+     * Loads persisted preferences, applying storage-specific recovery (such as quarantining an invalid regular file)
+     * when supported.
+     */
+    default PreferencesLoadOutcome loadWithRecovery() {
+        try {
+            return new PreferencesLoadOutcome.Loaded(load());
+        } catch (PreferencesException ex) {
+            return new PreferencesLoadOutcome.UnreadablePreserved(ApplicationPreferences.defaults(), ex);
+        }
+    }
+
     /** Persists {@code preferences}. */
     void save(ApplicationPreferences preferences);
 

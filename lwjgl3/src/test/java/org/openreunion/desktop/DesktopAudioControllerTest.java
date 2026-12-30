@@ -905,11 +905,19 @@ class DesktopAudioControllerTest {
             failedApp.dispose();
         }
 
-        // 3. DesktopLauncher fallback from unreadable preferences.json must keep existing file on disk untouched.
+        // 3. DesktopLauncher quarantines invalid regular preferences.json and allows subsequent saves to persist.
         String corruptJson = "{ \"schemaVersion\" : 99 }\n";
         Files.writeString(prefFile, corruptJson, StandardCharsets.UTF_8);
         var loadedCorrupt = DesktopLauncher.loadBasePreferences(store);
-        assertThat(loadedCorrupt.untrustedExistingFile()).isTrue();
+        assertThat(loadedCorrupt.untrustedExistingFile()).isFalse();
+        assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
+        try (var children = Files.list(prefFile.getParent())) {
+            var backups = children.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
+                    .toList();
+            assertThat(backups).hasSize(1);
+            assertThat(Files.readString(backups.getFirst(), StandardCharsets.UTF_8))
+                    .isEqualTo(corruptJson);
+        }
         var corruptSession = PlaySession.forMediaTesting(
                 catalogue,
                 NewGameSeedLoader.loadStandard(catalogue),
@@ -924,9 +932,33 @@ class DesktopAudioControllerTest {
             assertThat(launcherApp.preferredMusicTrack()).isEqualTo(AudioPreferences.TRACK_TWO);
             launcherApp.persistPreferredMusicFormat(MusicFormat.FM);
             assertThat(launcherApp.preferredMusicFormat()).isEqualTo(MusicFormat.FM);
-            assertThat(Files.readString(prefFile, StandardCharsets.UTF_8)).isEqualTo(corruptJson);
+            assertThat(store.load().audio().musicTrack()).isEqualTo(AudioPreferences.TRACK_TWO);
+            assertThat(store.load().audio().musicFormat()).isEqualTo(MusicFormat.FM);
         } finally {
             launcherApp.dispose();
+        }
+
+        // 4. Unreadable/non-regular preferences path stays preserved and blocks writes.
+        Path dirPrefFile = tempDir.resolve("dir-prefs.json");
+        Files.createDirectories(dirPrefFile);
+        var dirStore = new PreferencesStore(dirPrefFile);
+        var loadedUntrusted = DesktopLauncher.loadBasePreferences(dirStore);
+        assertThat(loadedUntrusted.untrustedExistingFile()).isTrue();
+        var untrustedSession = PlaySession.forMediaTesting(
+                catalogue,
+                NewGameSeedLoader.loadStandard(catalogue),
+                loadedUntrusted.preferences().withMediaDirectory(floppyDir),
+                MediaManifestLoader.loadDefault(),
+                19L,
+                SaveStorage.unavailable());
+        var untrustedApp = DesktopApplication.launcherBuilder(untrustedSession, loadedUntrusted, dirStore)
+                .build();
+        try {
+            untrustedApp.persistPreferredMusicTrack(AudioPreferences.TRACK_TWO);
+            assertThat(untrustedApp.preferredMusicTrack()).isEqualTo(AudioPreferences.TRACK_TWO);
+            assertThat(Files.isDirectory(dirPrefFile)).isTrue();
+        } finally {
+            untrustedApp.dispose();
         }
     }
 

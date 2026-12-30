@@ -799,6 +799,7 @@ public enum TextKey {
     PLATFORM_CHOOSER_NO_MACOS(single("platform.chooser_no_macos", ui())),
     PLATFORM_CHOOSER_NO_WINDOWS(single("platform.chooser_no_windows", ui())),
     PLATFORM_PREFS_LOAD_WARNING(single("platform.prefs_load_warning", ui())),
+    PLATFORM_PREFS_QUARANTINED_WARNING(single("platform.prefs_quarantined_warning", ui())),
 
     // Common formatting helpers.
     COMMON_UNKNOWN(single("common.unknown", box(16, 1))),

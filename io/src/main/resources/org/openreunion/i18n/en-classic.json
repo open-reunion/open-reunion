@@ -904,6 +904,7 @@
     "platform.chooser_no_macos": "No native directory chooser found (/usr/bin/osascript); launch with --media-dir",
     "platform.chooser_no_windows": "No Windows PowerShell directory chooser found; launch with --media-dir",
     "platform.prefs_load_warning": "Preferences could not be loaded; using defaults with existing file untouched.",
+    "platform.prefs_quarantined_warning": "Previous preferences could not be loaded and were backed up; defaults are active.",
 
     "common.unknown": "Unknown",
     "common.msg_date_prefix": "{year}-{month}-{day}: ",
