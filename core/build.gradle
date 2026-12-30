@@ -1,5 +1,25 @@
 plugins { id 'java-test-fixtures' }
 
+def generatedBuildInfoDir = layout.buildDirectory.dir('generated/resources/build-info')
+
+def generateBuildInfo = tasks.register('generateBuildInfo') {
+    def versionValue = project.version.toString()
+    def outputDir = generatedBuildInfoDir
+    inputs.property('version', versionValue)
+    outputs.dir(outputDir)
+    doLast {
+        if (versionValue.contains('\n') || versionValue.contains('\r') || versionValue.contains('\u0000')) {
+            throw new GradleException("Invalid build version containing control characters: ${versionValue}")
+        }
+        def escaped = versionValue.replace('\\', '\\\\')
+        def target = outputDir.get().file('org/openreunion/diagnostics/build-info.properties').asFile
+        target.parentFile.mkdirs()
+        target.setText("version=${escaped}\n", 'UTF-8')
+    }
+}
+
+sourceSets.main.resources.srcDir(generateBuildInfo)
+
 dependencies {
     implementation 'org.slf4j:slf4j-api:2.0.20'
     testFixturesImplementation platform('org.junit:junit-bom:6.1.3')

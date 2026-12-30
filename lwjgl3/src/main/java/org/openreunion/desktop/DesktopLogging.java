@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.openreunion.diagnostics.BuildVersion;
 import org.openreunion.io.platform.UserDirectories;
 import org.slf4j.LoggerFactory;
 
@@ -35,7 +36,8 @@ final class DesktopLogging {
                 context.start();
                 configure(context);
             }
-            LoggerFactory.getLogger(DesktopLogging.class).info("Desktop diagnostics initialised");
+            LoggerFactory.getLogger(DesktopLogging.class)
+                    .info("Desktop diagnostics initialised (version {})", BuildVersion.current());
         }
     }
 

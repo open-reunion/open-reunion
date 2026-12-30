@@ -91,6 +91,8 @@ The root `check` task includes formatting, toolchain verification, Checkstyle, a
 
 ## Packaging and release staging
 
+Project version resolves automatically without external plugins: `-PreleaseVersion=<version>` overrides, otherwise Gradle invokes `git describe --tags --match 'v*' --abbrev=7` (exact tag `v1.0.0-rc5` becomes `1.0.0-rc5`; commits ahead of a tag become `<lastTag>-dev+<shortSha>`; untagged repositories fall back to `0.0.0-dev+<shortSha>` or `0.0.0-dev`). `:core:generateBuildInfo` writes a deterministic `org/openreunion/diagnostics/build-info.properties` resource (and JAR manifests record `Implementation-Version`) exposed via `BuildVersion` for the desktop startup log and Entry Menu label. Pushing a `v*` Git tag triggers `.github/workflows/release.yml` automatically (with `workflow_dispatch` retained for manual runs and a tag-commit consistency guard).
+
 Build an unpacked application distribution in `lwjgl3/build/install/lwjgl3`:
 
 ```sh

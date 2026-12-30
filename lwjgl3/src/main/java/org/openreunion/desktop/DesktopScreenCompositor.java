@@ -1,10 +1,12 @@
 package org.openreunion.desktop;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import org.openreunion.definitions.DefinitionCatalogue;
+import org.openreunion.diagnostics.BuildVersion;
 import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.i18n.TextKey;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -36,6 +38,15 @@ import org.openreunion.ui.screen.toolbar.ToolbarSlots;
  * {@code 320x49} top chrome, modal overlay dispatch, and hardware-aligned cursors.
  */
 final class DesktopScreenCompositor {
+    static final int ENTRY_VERSION_X = 3;
+    static final int ENTRY_VERSION_Y = 193;
+    static final int ENTRY_VERSION_GLYPH_HEIGHT = 5;
+    static final int ENTRY_VERSION_MAX_RIGHT_X = 224;
+    private static final int ENTRY_VERSION_MIN_PALETTE_SLOT = 0x21;
+    private static final int ENTRY_VERSION_FALLBACK_WHITE_SLOT = 0x21;
+
+    private record MicroGlyph(int width, int[] rows) {}
+
     private DesktopScreenCompositor() {}
 
     /**
@@ -382,11 +393,118 @@ final class DesktopScreenCompositor {
                         .filter(action -> action == EntryMenuAction.REPLAY_INTRO)
                         .isPresent();
         renderReplayIntroCornerButton(canvas, replayHighlighted, ui.textCatalogue());
+        renderEntryVersionLabel(canvas, dac, BuildVersion.displayLabel());
         if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
             IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
             dac.loadCursorPalette(iconMain);
             canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
         }
+    }
+
+    static void renderEntryVersionLabel(IndexedCanvas canvas, VgaDac dac, String versionLabel) {
+        if (versionLabel == null || versionLabel.isBlank()) {
+            return;
+        }
+        int whiteSlot = brightestWhiteEntrySlot(dac);
+        String upper = versionLabel.toUpperCase(Locale.ROOT);
+        int cursorX = ENTRY_VERSION_X;
+        for (int i = 0; i < upper.length(); i++) {
+            char ch = upper.charAt(i);
+            if (ch == ' ') {
+                cursorX += 3;
+                if (cursorX >= ENTRY_VERSION_MAX_RIGHT_X) {
+                    break;
+                }
+                continue;
+            }
+            MicroGlyph glyph = microVersionGlyph(ch);
+            if (cursorX + glyph.width() > ENTRY_VERSION_MAX_RIGHT_X) {
+                break;
+            }
+            int[] rows = glyph.rows();
+            for (int r = 0; r < rows.length; r++) {
+                int bits = rows[r];
+                for (int c = 0; c < glyph.width(); c++) {
+                    if ((bits & (1 << (glyph.width() - 1 - c))) != 0) {
+                        canvas.setPixel(cursorX + c, ENTRY_VERSION_Y + r, whiteSlot);
+                    }
+                }
+            }
+            cursorX += glyph.width() + 1;
+        }
+    }
+
+    private static MicroGlyph microVersionGlyph(char ch) {
+        return switch (ch) {
+            case '0' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b101, 0b101, 0b111});
+            case '1' -> new MicroGlyph(3, new int[] {0b010, 0b110, 0b010, 0b010, 0b111});
+            case '2' -> new MicroGlyph(3, new int[] {0b111, 0b001, 0b111, 0b100, 0b111});
+            case '3' -> new MicroGlyph(3, new int[] {0b111, 0b001, 0b011, 0b001, 0b111});
+            case '4' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b111, 0b001, 0b001});
+            case '5' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b111, 0b001, 0b111});
+            case '6' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b111, 0b101, 0b111});
+            case '7' -> new MicroGlyph(3, new int[] {0b111, 0b001, 0b010, 0b010, 0b010});
+            case '8' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b111, 0b101, 0b111});
+            case '9' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b111, 0b001, 0b111});
+            case 'A' -> new MicroGlyph(3, new int[] {0b010, 0b101, 0b111, 0b101, 0b101});
+            case 'B' -> new MicroGlyph(3, new int[] {0b110, 0b101, 0b110, 0b101, 0b110});
+            case 'C' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b100, 0b100, 0b111});
+            case 'D' -> new MicroGlyph(3, new int[] {0b110, 0b101, 0b101, 0b101, 0b110});
+            case 'E' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b110, 0b100, 0b111});
+            case 'F' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b110, 0b100, 0b100});
+            case 'G' -> new MicroGlyph(3, new int[] {0b111, 0b100, 0b101, 0b101, 0b111});
+            case 'H' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b111, 0b101, 0b101});
+            case 'I' -> new MicroGlyph(3, new int[] {0b111, 0b010, 0b010, 0b010, 0b111});
+            case 'J' -> new MicroGlyph(3, new int[] {0b001, 0b001, 0b001, 0b101, 0b010});
+            case 'K' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b110, 0b101, 0b101});
+            case 'L' -> new MicroGlyph(3, new int[] {0b100, 0b100, 0b100, 0b100, 0b111});
+            case 'M' -> new MicroGlyph(5, new int[] {0b10001, 0b11011, 0b10101, 0b10001, 0b10001});
+            case 'N' -> new MicroGlyph(4, new int[] {0b1001, 0b1101, 0b1011, 0b1001, 0b1001});
+            case 'O' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b101, 0b101, 0b111});
+            case 'P' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b111, 0b100, 0b100});
+            case 'Q' -> new MicroGlyph(3, new int[] {0b111, 0b101, 0b101, 0b110, 0b001});
+            case 'R' -> new MicroGlyph(3, new int[] {0b110, 0b101, 0b110, 0b101, 0b101});
+            case 'S' -> new MicroGlyph(3, new int[] {0b011, 0b100, 0b010, 0b001, 0b110});
+            case 'T' -> new MicroGlyph(3, new int[] {0b111, 0b010, 0b010, 0b010, 0b010});
+            case 'U' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b101, 0b101, 0b111});
+            case 'V' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b101, 0b101, 0b010});
+            case 'W' -> new MicroGlyph(5, new int[] {0b10001, 0b10001, 0b10101, 0b11011, 0b10001});
+            case 'X' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b010, 0b101, 0b101});
+            case 'Y' -> new MicroGlyph(3, new int[] {0b101, 0b101, 0b010, 0b010, 0b010});
+            case 'Z' -> new MicroGlyph(3, new int[] {0b111, 0b001, 0b010, 0b100, 0b111});
+            case '.' -> new MicroGlyph(1, new int[] {0b0, 0b0, 0b0, 0b0, 0b1});
+            case '-' -> new MicroGlyph(3, new int[] {0b000, 0b000, 0b111, 0b000, 0b000});
+            case '+' -> new MicroGlyph(3, new int[] {0b000, 0b010, 0b111, 0b010, 0b000});
+            case '/' -> new MicroGlyph(3, new int[] {0b001, 0b001, 0b010, 0b100, 0b100});
+            case '_' -> new MicroGlyph(3, new int[] {0b000, 0b000, 0b000, 0b000, 0b111});
+            case ':' -> new MicroGlyph(1, new int[] {0b0, 0b1, 0b0, 0b1, 0b0});
+            default -> new MicroGlyph(3, new int[ENTRY_VERSION_GLYPH_HEIGHT]);
+        };
+    }
+
+    static int brightestWhiteEntrySlot(VgaDac dac) {
+        int bestSlot = ENTRY_VERSION_FALLBACK_WHITE_SLOT;
+        int bestMin = 0;
+        int bestSpread = Integer.MAX_VALUE;
+        int bestSum = -1;
+        for (int slot = ENTRY_VERSION_MIN_PALETTE_SLOT; slot < VgaDac.ENTRY_COUNT; slot++) {
+            int r = dac.sixBitChannel(slot, 0);
+            int g = dac.sixBitChannel(slot, 1);
+            int b = dac.sixBitChannel(slot, 2);
+            int minChannel = Math.min(r, Math.min(g, b));
+            int maxChannel = Math.max(r, Math.max(g, b));
+            int spread = maxChannel - minChannel;
+            int sum = r + g + b;
+            if (minChannel > bestMin
+                    || (minChannel == bestMin && spread < bestSpread)
+                    || (minChannel == bestMin && spread == bestSpread && sum > bestSum)) {
+                bestSlot = slot;
+                bestMin = minChannel;
+                bestSpread = spread;
+                bestSum = sum;
+            }
+        }
+        return bestMin == 0 ? ENTRY_VERSION_FALLBACK_WHITE_SLOT : bestSlot;
     }
 
     private static void renderReplayIntroCornerButton(

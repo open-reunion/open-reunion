@@ -1,8 +1,15 @@
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+import javax.inject.Inject
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.attributes.Category
 import org.gradle.api.attributes.DocsType
 import org.gradle.api.attributes.Usage
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
+import org.gradle.process.ExecOperations
 
 plugins {
     id 'base'
@@ -36,7 +43,62 @@ spotless {
     }
 }
 
-def resolvedVersion = providers.gradleProperty('releaseVersion').getOrElse('0.0.0-SNAPSHOT')
+interface GitVersionParameters extends ValueSourceParameters {
+    DirectoryProperty getRootDir()
+}
+
+abstract class GitVersionValueSource implements ValueSource<String, GitVersionParameters> {
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Override
+    String obtain() {
+        File repoDir = parameters.rootDir.get().asFile
+        String described = runGit(repoDir, ['describe', '--tags', '--match', 'v*', '--abbrev=7'])
+        if (described != null && !described.isEmpty()) {
+            String stripped = described.startsWith('v') ? described.substring(1) : described
+            def aheadMatcher = (stripped =~ /^(.+)-([0-9]+)-g([0-9a-f]+)$/)
+            if (aheadMatcher.matches()) {
+                return "${aheadMatcher.group(1)}-dev+${aheadMatcher.group(3)}"
+            }
+            return stripped
+        }
+        String sha = runGit(repoDir, ['rev-parse', '--short=7', 'HEAD'])
+        if (sha != null && sha ==~ /^[0-9a-f]+$/) {
+            return "0.0.0-dev+${sha}"
+        }
+        return '0.0.0-dev'
+    }
+
+    private String runGit(File repoWorkingDir, List<String> commandArgs) {
+        try {
+            def stdout = new ByteArrayOutputStream()
+            def stderr = new ByteArrayOutputStream()
+            def result = execOperations.exec { spec ->
+                spec.workingDir(repoWorkingDir)
+                spec.executable('git')
+                spec.args(commandArgs)
+                spec.standardOutput = stdout
+                spec.errorOutput = stderr
+                spec.ignoreExitValue = true
+            }
+            if (result.exitValue != 0) {
+                return null
+            }
+            return stdout.toString(StandardCharsets.UTF_8).trim()
+        } catch (org.gradle.process.internal.ExecException | IOException ignored) {
+            return null
+        }
+    }
+}
+
+def releaseVersionProp = providers.gradleProperty('releaseVersion')
+        .map { it.trim() }
+        .filter { !it.isEmpty() }
+def gitVersionProvider = providers.of(GitVersionValueSource) {
+    parameters.rootDir.set(layout.projectDirectory)
+}
+def resolvedVersion = releaseVersionProp.orElse(gitVersionProvider).get()
 
 allprojects {
     group = 'org.openreunion'
@@ -64,6 +126,14 @@ subprojects {
     tasks.withType(AbstractArchiveTask).configureEach {
         preserveFileTimestamps = false
         reproducibleFileOrder = true
+    }
+    tasks.withType(Jar).configureEach {
+        manifest {
+            attributes(
+                    'Implementation-Title': 'Open Reunion',
+                    'Implementation-Version': resolvedVersion
+            )
+        }
     }
 }
 

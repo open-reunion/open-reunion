@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openreunion.diagnostics.BuildVersion;
 import org.slf4j.LoggerFactory;
 
 class DesktopLoggingLifecycleTest {
@@ -67,7 +68,10 @@ class DesktopLoggingLifecycleTest {
         String firstLog = Files.readString(firstDir.resolve("open-reunion.log"), StandardCharsets.UTF_8);
         String secondLog = Files.readString(secondDir.resolve("open-reunion.log"), StandardCharsets.UTF_8);
         assertThat(firstLog).contains("first-session-event").doesNotContain("second-session-event");
-        assertThat(secondLog).contains("Desktop diagnostics initialised", "second-session-event");
+        assertThat(secondLog)
+                .contains(
+                        "Desktop diagnostics initialised (version " + BuildVersion.current() + ")",
+                        "second-session-event");
         assertThat(secondLog).doesNotContain("first-session-event");
     }
 
