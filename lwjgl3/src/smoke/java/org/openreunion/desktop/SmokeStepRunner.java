@@ -695,7 +695,7 @@ final class SmokeStepRunner {
     }
 
     private void verifyFrameIfOriginal(DesktopApplication app, int fbw, int fbh) throws IOException {
-        if (frameVerified || fbw <= 0 || fbh <= 0) {
+        if (frameVerified || fbw <= 0 || fbh <= 0 || app.isSettingsOverlayOpen()) {
             return;
         }
         NavigationScreen screen = app.session().projection().activeScreen();

@@ -23,8 +23,6 @@ import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.Improvement;
 import org.openreunion.preferences.ImprovementSelections;
 import org.openreunion.session.PlaySession;
-import org.openreunion.session.command.CommandEnvelope;
-import org.openreunion.session.command.CommandSource;
 import org.openreunion.session.command.GameCommand;
 import org.openreunion.testing.OriginalMediaAssumptions;
 import org.openreunion.ui.input.PointerButtons;
@@ -133,17 +131,12 @@ class ToolbarPageScrollTransitionTest {
                 .audioDeviceFactory(noOpDeviceFactory())
                 .build();
         try {
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenNewGameSetup()));
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.AdvanceFromNewGameSetup()));
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.SelectHero(HeroId.HERO_ONE)));
+            app.dispatchFromUi(new GameCommand.OpenNewGameSetup());
+            app.dispatchFromUi(new GameCommand.AdvanceFromNewGameSetup());
+            app.dispatchFromUi(new GameCommand.SelectHero(HeroId.HERO_ONE));
             app.uiState().clearHeroConfirmationSplash();
             app.renderCpuFrameForTesting();
+            assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(SceneFadeTransitionState.Phase.NONE);
             byte[] chromeDacBaseline = app.presenter().dac().snapshotSixBitRange(0x00, 0x36);
 
             // Pointer click on Page Arrow (x = 304.5, y = 16.5) triggers SCROLL_NEXT.

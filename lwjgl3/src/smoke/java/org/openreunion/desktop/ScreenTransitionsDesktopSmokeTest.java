@@ -86,15 +86,19 @@ class ScreenTransitionsDesktopSmokeTest {
         });
         runner.addClick(
                 "hero:select", SmokeStepRunner.scenePoint(240, 100), Input.Buttons.LEFT, false, (a, _, _, _, _) -> {
-                    a.uiState().clearHeroConfirmationSplash();
-                    a.uiState().finishScreenTransitions();
                     SmokeStepRunner.require(
                             a.session().projection().activeScreen() == NavigationScreen.COMMAND_ROOM,
                             "Expected COMMAND_ROOM");
                 });
-        runner.addIdleFrame("command-room:settled", (a, _, _, fbw, fbh) -> {
-            runner.verifyAndCaptureOriginalFrame(a, fbw, fbh, false, "01-command-room-settled");
-        });
+        runner.addPreAndRender(
+                "command-room:settled",
+                (a, _, _) -> {
+                    a.uiState().clearHeroConfirmationSplash();
+                    a.uiState().finishScreenTransitions();
+                },
+                (a, _, _, fbw, fbh) -> {
+                    runner.verifyAndCaptureOriginalFrame(a, fbw, fbh, false, "01-command-room-settled");
+                });
 
         // 2. Command Room -> Research: capture overlapped interlace + scene FADE_OUT, FADE_IN, and settled.
         runner.addClick(

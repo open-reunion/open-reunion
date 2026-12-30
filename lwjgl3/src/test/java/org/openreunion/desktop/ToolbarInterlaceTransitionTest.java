@@ -25,8 +25,6 @@ import org.openreunion.model.HeroId;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.ImprovementSelections;
 import org.openreunion.session.PlaySession;
-import org.openreunion.session.command.CommandEnvelope;
-import org.openreunion.session.command.CommandSource;
 import org.openreunion.session.command.GameCommand;
 import org.openreunion.session.projection.NavigationScreen;
 import org.openreunion.testing.OriginalMediaAssumptions;
@@ -183,19 +181,14 @@ class ToolbarInterlaceTransitionTest {
                 .audioDeviceFactory(noOpDeviceFactory())
                 .build();
         try {
-            // Enter Command Room (hero splash skipped cleanly).
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.OpenNewGameSetup()));
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.AdvanceFromNewGameSetup()));
-            session.gateway()
-                    .submit(CommandEnvelope.of(
-                            session.sessionId(), CommandSource.POINTER, new GameCommand.SelectHero(HeroId.HERO_ONE)));
+            // Enter Command Room through DesktopApplication so hero splash suppresses startup fade.
+            app.dispatchFromUi(new GameCommand.OpenNewGameSetup());
+            app.dispatchFromUi(new GameCommand.AdvanceFromNewGameSetup());
+            app.dispatchFromUi(new GameCommand.SelectHero(HeroId.HERO_ONE));
             app.uiState().clearHeroConfirmationSplash();
             app.renderCpuFrameForTesting();
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.NONE);
+            assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(SceneFadeTransitionState.Phase.NONE);
             byte[] chromeDacBaseline = app.presenter().dac().snapshotSixBitRange(0x00, 0x36);
 
             // Switch Command Room -> Research via toolbar slot 1 (x = 72, y = 16).
