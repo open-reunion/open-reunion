@@ -13,6 +13,8 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.HeroConfirmationSequence.AudioCue;
 import org.openreunion.desktop.HeroConfirmationSequence.Phase;
 import org.openreunion.desktop.platform.DirectoryChoice;
+import org.openreunion.desktop.settings.GameplayOption;
+import org.openreunion.desktop.settings.GameplaySetting;
 import org.openreunion.desktop.settings.SettingsOverlayKey;
 import org.openreunion.desktop.settings.SettingsTab;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
@@ -158,9 +160,8 @@ class HeroConfirmationTransitionTest {
             assertThat(firstApp.settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst()
-                            .enabled())
-                    .isFalse();
+                            .getFirst())
+                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
         } finally {
             firstApp.dispose();
         }
@@ -186,9 +187,8 @@ class HeroConfirmationTransitionTest {
                             .settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst()
-                            .enabled())
-                    .isTrue();
+                            .getFirst())
+                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
         } finally {
             secondApp.dispose();
         }
@@ -207,9 +207,8 @@ class HeroConfirmationTransitionTest {
                             .settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst()
-                            .enabled())
-                    .isTrue();
+                            .getFirst())
+                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
         } finally {
             stickyApp.dispose();
         }
@@ -384,9 +383,8 @@ class HeroConfirmationTransitionTest {
             assertThat(app2.settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .get(1)
-                            .enabled())
-                    .isTrue();
+                            .get(1))
+                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
         } finally {
             app2.dispose();
         }

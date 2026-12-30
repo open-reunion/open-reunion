@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.openreunion.desktop.DesktopUiFont;
 import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
-import org.openreunion.desktop.settings.GameplayToggleOption;
+import org.openreunion.desktop.settings.GameplayOption;
 import org.openreunion.desktop.settings.GraphicsFilterOption;
 import org.openreunion.desktop.settings.LanguageOption;
 import org.openreunion.desktop.settings.OverlayRect;
@@ -24,6 +24,7 @@ import org.openreunion.desktop.settings.SettingsOverlayView;
 import org.openreunion.desktop.settings.SettingsTab;
 import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.i18n.TextKey;
+import org.openreunion.preferences.MusicFormat;
 
 /**
  * Translucent OpenGL overlay renderer matching {@code MediaBootstrapRenderer} and {@code NewGameSetupRenderer}.
@@ -53,6 +54,8 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
     private static final Color ROW_SELECTED_FILL = new Color(0.20f, 0.42f, 0.56f, 0.34f);
     private static final Color ROW_DISABLED_FILL = new Color(0.14f, 0.18f, 0.26f, 0.12f);
     private static final Color RADIO_WELL_FILL = new Color(0.05f, 0.06f, 0.09f, 0.80f);
+    private static final Color VOLUME_BAR_FILL = new Color(0.18f, 0.48f, 0.68f, 0.92f);
+    private static final Color VOLUME_BAR_MUTED_FILL = new Color(0.22f, 0.26f, 0.34f, 0.85f);
     private static final Color BUTTON_FILL = new Color(0.24f, 0.34f, 0.50f, 0.30f);
     private static final Color BUTTON_HOVER_FILL = new Color(0.30f, 0.44f, 0.64f, 0.42f);
     private static final Color BUTTON_BORDER = new Color(0.46f, 0.58f, 0.78f, 0.96f);
@@ -129,7 +132,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         SettingsTab activeTab = snapshot.activeTab();
         boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> options = snapshot.visibleOptions();
-        List<GameplayToggleOption> gameplayOptions = snapshot.gameplayOptions();
+        List<GameplayOption> gameplayOptions = snapshot.gameplayOptions();
         List<LanguageOption> languages = snapshot.languageOptions();
         int rowCount = switch (activeTab) {
             case GRAPHICS -> options.size();
@@ -180,13 +183,50 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         drawFilledRadio(row.radioBounds(), selected, safeLh);
                     }
                     case GAMEPLAY -> {
-                        boolean enabled = gameplayOptions.get(i).enabled();
+                        GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
-                        Color rowFill = focused || i == snapshot.hoveredRowIndex()
-                                ? ROW_HOVER_FILL
-                                : (enabled ? ROW_SELECTED_FILL : ROW_FILL);
-                        drawFilledRect(row.rowBounds(), rowFill, safeLh);
-                        drawFilledCheckbox(row.radioBounds(), enabled, safeLh);
+                        boolean hovered = i == snapshot.hoveredRowIndex();
+                        switch (option) {
+                            case GameplayOption.Toggle toggle -> {
+                                Color rowFill = focused || hovered
+                                        ? ROW_HOVER_FILL
+                                        : (toggle.enabled() ? ROW_SELECTED_FILL : ROW_FILL);
+                                drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                                drawFilledCheckbox(row.radioBounds(), toggle.enabled(), safeLh);
+                            }
+                            case GameplayOption.Volume volume -> {
+                                Color rowFill = focused || hovered ? ROW_HOVER_FILL : ROW_FILL;
+                                drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                                var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
+                                drawFilledRect(controls.minusButton(), BUTTON_FILL, safeLh);
+                                drawFilledRect(controls.plusButton(), BUTTON_FILL, safeLh);
+                                drawFilledRect(controls.barTrack(), RADIO_WELL_FILL, safeLh);
+                                if (volume.percent() > 0) {
+                                    float fillW =
+                                            Math.max(1.0f, controls.barTrack().width() * (volume.percent() / 100.0f));
+                                    var barFill = new OverlayRect(
+                                            controls.barTrack().x(),
+                                            controls.barTrack().y(),
+                                            fillW,
+                                            controls.barTrack().height());
+                                    drawFilledRect(
+                                            barFill, volume.muted() ? VOLUME_BAR_MUTED_FILL : VOLUME_BAR_FILL, safeLh);
+                                }
+                            }
+                            case GameplayOption.Format format -> {
+                                Color rowFill = focused || hovered ? ROW_HOVER_FILL : ROW_FILL;
+                                drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                                var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
+                                drawFilledRect(
+                                        controls.modButton(),
+                                        format.activeFormat() == MusicFormat.MOD ? TAB_ACTIVE_FILL : BUTTON_FILL,
+                                        safeLh);
+                                drawFilledRect(
+                                        controls.fmButton(),
+                                        format.activeFormat() == MusicFormat.FM ? TAB_ACTIVE_FILL : BUTTON_FILL,
+                                        safeLh);
+                            }
+                        }
                     }
                     case LANGUAGE -> {
                         boolean selected = languages.get(i).localeCode().equals(snapshot.activeLanguage());
@@ -234,11 +274,40 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         drawRadioBorder(row.radioBounds(), selectable, selected, safeLh);
                     }
                     case GAMEPLAY -> {
-                        boolean enabled = gameplayOptions.get(i).enabled();
+                        GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
-                        Color border = focused || enabled ? BUTTON_BORDER : PANEL_BORDER;
-                        drawRectBorder(row.rowBounds(), border, safeLh);
-                        drawRectBorder(row.radioBounds(), enabled || focused ? TEXT_ACCENT : BUTTON_BORDER, safeLh);
+                        switch (option) {
+                            case GameplayOption.Toggle toggle -> {
+                                drawRectBorder(
+                                        row.rowBounds(),
+                                        focused || toggle.enabled() ? BUTTON_BORDER : PANEL_BORDER,
+                                        safeLh);
+                                drawRectBorder(
+                                        row.radioBounds(),
+                                        toggle.enabled() || focused ? TEXT_ACCENT : BUTTON_BORDER,
+                                        safeLh);
+                            }
+                            case GameplayOption.Volume volume -> {
+                                drawRectBorder(row.rowBounds(), focused ? BUTTON_BORDER : PANEL_BORDER, safeLh);
+                                var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
+                                Color controlBorder = volume.muted() ? DISABLED_BORDER : BUTTON_BORDER;
+                                drawRectBorder(controls.minusButton(), controlBorder, safeLh);
+                                drawRectBorder(controls.barTrack(), controlBorder, safeLh);
+                                drawRectBorder(controls.plusButton(), controlBorder, safeLh);
+                            }
+                            case GameplayOption.Format format -> {
+                                drawRectBorder(row.rowBounds(), focused ? BUTTON_BORDER : PANEL_BORDER, safeLh);
+                                var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
+                                drawRectBorder(
+                                        controls.modButton(),
+                                        format.activeFormat() == MusicFormat.MOD ? TEXT_ACCENT : PANEL_BORDER,
+                                        safeLh);
+                                drawRectBorder(
+                                        controls.fmButton(),
+                                        format.activeFormat() == MusicFormat.FM ? TEXT_ACCENT : PANEL_BORDER,
+                                        safeLh);
+                            }
+                        }
                     }
                     case LANGUAGE -> {
                         boolean selected = languages.get(i).localeCode().equals(snapshot.activeLanguage());
@@ -299,14 +368,55 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
                     }
                     case GAMEPLAY -> {
-                        GameplayToggleOption option = gameplayOptions.get(i);
+                        GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
-                        Color textColour = option.enabled() || focused ? TEXT_ACCENT : TEXT_PRIMARY;
                         String name = option.displayName(textCatalogue);
-                        String line = row.rowBounds().height() >= 18.0f
-                                ? name + " \u2014 " + option.description(textCatalogue)
-                                : name;
-                        drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                        switch (option) {
+                            case GameplayOption.Toggle toggle -> {
+                                Color textColour = toggle.enabled() || focused ? TEXT_ACCENT : TEXT_PRIMARY;
+                                String line = row.rowBounds().height() >= 18.0f
+                                        ? name + " \u2014 " + option.description(textCatalogue)
+                                        : name;
+                                drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                            }
+                            case GameplayOption.Volume volume -> {
+                                var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
+                                float labelX = row.rowBounds().x() + 10.0f;
+                                float labelW = Math.max(16.0f, controls.labelMaxX() - labelX - 4.0f);
+                                Color textColour = volume.muted() ? TEXT_MUTED : (focused ? TEXT_ACCENT : TEXT_PRIMARY);
+                                String line = row.rowBounds().height() >= 18.0f
+                                        ? name + " \u2014 " + option.description(textCatalogue)
+                                        : name;
+                                drawTruncatedLine(detailFont, line, labelX, textY, labelW, textColour, safeLh);
+                                Color ctrlText = volume.muted() ? TEXT_MUTED : TEXT_PRIMARY;
+                                drawControlLabel(detailFont, "-", controls.minusButton(), ctrlText, safeLh);
+                                drawControlLabel(detailFont, "+", controls.plusButton(), ctrlText, safeLh);
+                                drawControlLabel(
+                                        detailFont, volume.percent() + "%", controls.barTrack(), TEXT_PRIMARY, safeLh);
+                            }
+                            case GameplayOption.Format format -> {
+                                var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
+                                float labelX = row.rowBounds().x() + 10.0f;
+                                float labelW = Math.max(16.0f, controls.labelMaxX() - labelX - 4.0f);
+                                Color textColour = focused ? TEXT_ACCENT : TEXT_PRIMARY;
+                                String line = row.rowBounds().height() >= 18.0f
+                                        ? name + " \u2014 " + option.description(textCatalogue)
+                                        : name;
+                                drawTruncatedLine(detailFont, line, labelX, textY, labelW, textColour, safeLh);
+                                drawControlLabel(
+                                        detailFont,
+                                        textCatalogue.get(TextKey.GAMEPLAY_MUSIC_FORMAT_MOD),
+                                        controls.modButton(),
+                                        format.activeFormat() == MusicFormat.MOD ? TEXT_ACCENT : TEXT_MUTED,
+                                        safeLh);
+                                drawControlLabel(
+                                        detailFont,
+                                        textCatalogue.get(TextKey.GAMEPLAY_MUSIC_FORMAT_FM),
+                                        controls.fmButton(),
+                                        format.activeFormat() == MusicFormat.FM ? TEXT_ACCENT : TEXT_MUTED,
+                                        safeLh);
+                            }
+                        }
                     }
                     case LANGUAGE -> {
                         LanguageOption language = languages.get(i);
@@ -448,6 +558,27 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         float cy = viewportH - radio.centreY();
         shapeRenderer.setColor(radioBorderColour(selectable, selected));
         shapeRenderer.circle(cx, cy, radius, 18);
+    }
+
+    private void drawControlLabel(BitmapFont font, String label, OverlayRect rect, Color colour, float viewportH) {
+        if (rect.width() < 8.0f || rect.height() < 8.0f) {
+            return;
+        }
+        font.setColor(colour);
+        float capHeight = Math.max(8.0f, font.getCapHeight());
+        float baselineTop = viewportH - (rect.y() + ((rect.height() - capHeight) * 0.5f));
+        String sanitised = sanitise(font, label);
+        font.draw(
+                spriteBatch,
+                sanitised,
+                rect.x(),
+                baselineTop,
+                0,
+                sanitised.length(),
+                rect.width(),
+                Align.center,
+                false,
+                "");
     }
 
     private void drawFilledCheckbox(OverlayRect box, boolean checked, float viewportH) {

@@ -14,7 +14,9 @@ import org.openreunion.desktop.cutscene.OpeningCutscenePresentation;
 import org.openreunion.desktop.cutscene.OpeningIntroController;
 import org.openreunion.desktop.platform.DirectoryChooser;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
+import org.openreunion.desktop.settings.GameplayChange;
 import org.openreunion.desktop.settings.GameplaySetting;
+import org.openreunion.desktop.settings.GameplaySettingsState;
 import org.openreunion.desktop.settings.LanguageOption;
 import org.openreunion.desktop.settings.SettingsOverlayController;
 import org.openreunion.desktop.settings.SettingsOverlayKey;
@@ -202,9 +204,8 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 .languageOptions(LanguageOption.DEFAULTS)
                 .initialLanguage(builder.initialPreferences.language())
                 .languageSelectionHandler(this::applyLiveLanguageSelection)
-                .initialClassicHeroTransition(builder.initialPreferences.isClassicHeroTransitionEnabled())
-                .initialPlayIntroOnLaunch(builder.initialPreferences.isPlayIntroOnLaunchEnabled())
-                .gameplayToggleHandler(this::applyLiveGameplayToggle)
+                .initialGameplayState(GameplaySettingsState.from(builder.initialPreferences))
+                .gameplayChangeHandler(this::applyLiveGameplayChange)
                 .textCatalogue(this.textCatalogue)
                 .build();
         this.bootstrap = new DesktopBootstrapCoordinator(
@@ -1006,11 +1007,13 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
     @Override
     public void persistPreferredMusicFormat(MusicFormat format) {
         preferences.persistPreferredMusicFormat(format);
+        syncOverlayGameplaySettings();
     }
 
     @Override
     public void setInMemoryMusicFormatForNoMedia(MusicFormat format) {
         preferences.setInMemoryMusicFormatForNoMedia(format);
+        syncOverlayGameplaySettings();
     }
 
     @Override
@@ -1021,11 +1024,13 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
     @Override
     public void persistPreferredMusicDspEnabled(boolean enabled) {
         preferences.persistPreferredMusicDspEnabled(enabled);
+        syncOverlayGameplaySettings();
     }
 
     @Override
     public void setInMemoryMusicDspForNoMedia(boolean enabled) {
         preferences.setInMemoryMusicDspForNoMedia(enabled);
+        syncOverlayGameplaySettings();
     }
 
     void handleRuntimeMediaFailure(AdmittedMediaSet mediaSet, MediaVerificationException ex) {
@@ -1372,18 +1377,66 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         }
     }
 
-    private void applyLiveGameplayToggle(GameplaySetting setting, boolean enabled) {
-        switch (setting) {
-            case CLASSIC_HERO_TRANSITION -> preferences.persistClassicHeroTransition(enabled);
-            case PLAY_INTRO_ON_LAUNCH -> preferences.persistPlayIntroOnLaunch(enabled);
+    private void applyLiveGameplayChange(GameplayChange change) {
+        runInputWithMediaRecovery(() -> {
+            try {
+                switch (change) {
+                    case GameplayChange.Toggle(GameplaySetting setting, boolean enabled) -> {
+                        switch (setting) {
+                            case CLASSIC_HERO_TRANSITION -> preferences.persistClassicHeroTransition(enabled);
+                            case PLAY_INTRO_ON_LAUNCH -> preferences.persistPlayIntroOnLaunch(enabled);
+                            case MUTE_AUDIO -> preferences.persistAudioMuted(enabled);
+                            case MUSIC_DSP -> applyLiveMusicDspFromOverlay(enabled);
+                            case MUSIC_VOLUME, EFFECTS_VOLUME, MUSIC_FORMAT ->
+                                throw new IllegalArgumentException("Not a toggle setting: " + setting);
+                        }
+                    }
+                    case GameplayChange.Volume(GameplaySetting setting, int percent) -> {
+                        switch (setting) {
+                            case MUSIC_VOLUME -> preferences.persistMusicVolume(percent);
+                            case EFFECTS_VOLUME -> preferences.persistEffectsVolume(percent);
+                            default -> throw new IllegalArgumentException("Not a volume setting: " + setting);
+                        }
+                    }
+                    case GameplayChange.MusicFormatSelected(MusicFormat targetFormat) ->
+                        applyLiveMusicFormatFromOverlay(targetFormat);
+                }
+            } finally {
+                syncOverlayGameplaySettings();
+            }
+        });
+    }
+
+    private void applyLiveMusicFormatFromOverlay(MusicFormat targetFormat) {
+        AdmittedMediaSet mediaSet = session.admittedMediaSet().orElse(null);
+        if (mediaSet == null) {
+            audioController.switchMusicFormat(null, targetFormat);
+            preferences.setInMemoryMusicFormatForNoMedia(targetFormat);
+            uiState.setDiskMusicFormat(targetFormat);
+            campaign.clearPresentedFrameKey();
+        } else if (audioController.isBackendEnabled() && audioController.switchMusicFormat(mediaSet, targetFormat)) {
+            preferences.persistPreferredMusicFormat(targetFormat);
+            uiState.setDiskMusicFormat(targetFormat);
+            campaign.clearPresentedFrameKey();
         }
-        syncOverlayGameplaySettings();
+    }
+
+    private void applyLiveMusicDspFromOverlay(boolean enabled) {
+        AdmittedMediaSet mediaSet = session.admittedMediaSet().orElse(null);
+        if (mediaSet == null) {
+            audioController.setMusicDspEnabled(enabled);
+            preferences.setInMemoryMusicDspForNoMedia(enabled);
+            uiState.setDiskMusicDspEnabled(enabled);
+            campaign.clearPresentedFrameKey();
+        } else if (audioController.isBackendEnabled() && audioController.setMusicDspEnabled(enabled)) {
+            preferences.persistPreferredMusicDspEnabled(enabled);
+            uiState.setDiskMusicDspEnabled(enabled);
+            campaign.clearPresentedFrameKey();
+        }
     }
 
     private void syncOverlayGameplaySettings() {
-        ApplicationPreferences current = preferences.current();
-        settingsOverlay.syncGameplaySettings(
-                current.isClassicHeroTransitionEnabled(), current.isPlayIntroOnLaunchEnabled());
+        settingsOverlay.syncGameplaySettings(GameplaySettingsState.from(preferences.current()));
     }
 
     private void recordOutcome(CommandOutcome outcome) {

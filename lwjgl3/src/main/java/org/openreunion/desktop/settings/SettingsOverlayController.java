@@ -8,6 +8,7 @@ import org.openreunion.desktop.scaling.ScalingCategory;
 import org.openreunion.desktop.scaling.ScalingFilterCatalogue;
 import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
 import org.openreunion.i18n.TextCatalogue;
+import org.openreunion.preferences.MusicFormat;
 import org.openreunion.preferences.ScalingMode;
 import org.openreunion.ui.input.PointerButtons;
 import org.openreunion.ui.input.PressGate;
@@ -19,11 +20,13 @@ import org.openreunion.ui.input.PressGate;
  * pointer selection and keyboard navigation ({@code Up/Down}, {@code Left/Right}, {@code Enter/Space}, {@code Esc}).
  */
 public final class SettingsOverlayController {
+    public static final int VOLUME_STEP = 5;
+
     private final ScalingFilterCatalogue catalogue;
     private final ScalingSelectionHandler selectionHandler;
     private final List<LanguageOption> languageOptions;
     private final LanguageSelectionHandler languageSelectionHandler;
-    private final GameplayToggleHandler gameplayToggleHandler;
+    private final GameplayChangeHandler gameplayChangeHandler;
     private TextCatalogue textCatalogue;
     private final PressGate pressGate = new PressGate();
 
@@ -31,8 +34,7 @@ public final class SettingsOverlayController {
     private SettingsTab activeTab = SettingsTab.GRAPHICS;
     private ScalingCategory activeSubTab = ScalingCategory.REGULAR;
     private ScalingMode activeMode;
-    private boolean classicHeroTransitionEnabled;
-    private boolean playIntroOnLaunchEnabled;
+    private GameplaySettingsState gameplayState;
     private int focusedGameplayRowIndex;
     private String activeLanguage;
     private int hoveredTopTabIndex = -1;
@@ -65,9 +67,8 @@ public final class SettingsOverlayController {
                 languageOptions,
                 initialLanguage,
                 languageSelectionHandler,
-                false,
-                false,
-                (_, _) -> {},
+                GameplaySettingsState.DEFAULTS,
+                _ -> {},
                 textCatalogue);
     }
 
@@ -78,9 +79,8 @@ public final class SettingsOverlayController {
             List<LanguageOption> languageOptions,
             String initialLanguage,
             LanguageSelectionHandler languageSelectionHandler,
-            boolean initialClassicHeroTransition,
-            boolean initialPlayIntroOnLaunch,
-            GameplayToggleHandler gameplayToggleHandler,
+            GameplaySettingsState initialGameplayState,
+            GameplayChangeHandler gameplayChangeHandler,
             TextCatalogue textCatalogue) {
         this.catalogue = Objects.requireNonNull(catalogue, "catalogue");
         this.activeMode = Objects.requireNonNull(initialMode, "initialMode");
@@ -90,9 +90,8 @@ public final class SettingsOverlayController {
             throw new IllegalArgumentException("languageOptions must not be empty");
         }
         this.languageSelectionHandler = Objects.requireNonNull(languageSelectionHandler, "languageSelectionHandler");
-        this.classicHeroTransitionEnabled = initialClassicHeroTransition;
-        this.playIntroOnLaunchEnabled = initialPlayIntroOnLaunch;
-        this.gameplayToggleHandler = Objects.requireNonNull(gameplayToggleHandler, "gameplayToggleHandler");
+        this.gameplayState = Objects.requireNonNull(initialGameplayState, "initialGameplayState");
+        this.gameplayChangeHandler = Objects.requireNonNull(gameplayChangeHandler, "gameplayChangeHandler");
         this.textCatalogue = Objects.requireNonNull(textCatalogue, "textCatalogue");
         this.activeLanguage = resolveLanguageCode(initialLanguage);
         this.activeSubTab = catalogue.descriptorFor(initialMode).category();
@@ -106,9 +105,8 @@ public final class SettingsOverlayController {
         private List<LanguageOption> languageOptions = LanguageOption.DEFAULTS;
         private String initialLanguage = "en";
         private LanguageSelectionHandler languageSelectionHandler = _ -> {};
-        private boolean initialClassicHeroTransition;
-        private boolean initialPlayIntroOnLaunch;
-        private GameplayToggleHandler gameplayToggleHandler = (_, _) -> {};
+        private GameplaySettingsState initialGameplayState = GameplaySettingsState.DEFAULTS;
+        private GameplayChangeHandler gameplayChangeHandler = _ -> {};
         private TextCatalogue textCatalogue = TextCatalogue.keyEcho();
 
         private Builder(
@@ -133,18 +131,13 @@ public final class SettingsOverlayController {
             return this;
         }
 
-        public Builder initialClassicHeroTransition(boolean value) {
-            this.initialClassicHeroTransition = value;
+        public Builder initialGameplayState(GameplaySettingsState value) {
+            this.initialGameplayState = Objects.requireNonNull(value, "initialGameplayState");
             return this;
         }
 
-        public Builder initialPlayIntroOnLaunch(boolean value) {
-            this.initialPlayIntroOnLaunch = value;
-            return this;
-        }
-
-        public Builder gameplayToggleHandler(GameplayToggleHandler value) {
-            this.gameplayToggleHandler = Objects.requireNonNull(value, "gameplayToggleHandler");
+        public Builder gameplayChangeHandler(GameplayChangeHandler value) {
+            this.gameplayChangeHandler = Objects.requireNonNull(value, "gameplayChangeHandler");
             return this;
         }
 
@@ -162,9 +155,8 @@ public final class SettingsOverlayController {
                     languageOptions,
                     initialLanguage,
                     languageSelectionHandler,
-                    initialClassicHeroTransition,
-                    initialPlayIntroOnLaunch,
-                    gameplayToggleHandler,
+                    initialGameplayState,
+                    gameplayChangeHandler,
                     textCatalogue);
         }
     }
@@ -195,10 +187,9 @@ public final class SettingsOverlayController {
         }
     }
 
-    /** Synchronises the Gameplay checkbox states without firing {@link GameplayToggleHandler}. */
-    public void syncGameplaySettings(boolean classicHeroTransition, boolean playIntroOnLaunch) {
-        this.classicHeroTransitionEnabled = classicHeroTransition;
-        this.playIntroOnLaunchEnabled = playIntroOnLaunch;
+    /** Synchronises the Gameplay settings state without firing {@link GameplayChangeHandler}. */
+    public void syncGameplaySettings(GameplaySettingsState state) {
+        this.gameplayState = Objects.requireNonNull(state, "state");
     }
 
     /** Toggles open/closed state, syncing the visible sub-tab to the active filter when opening. */
@@ -232,9 +223,17 @@ public final class SettingsOverlayController {
         List<GraphicsFilterOption> visible = optionsForSubTab(activeSubTab);
         String activeName = catalogue.descriptorFor(activeMode).displayName(textCatalogue);
         String activeLangName = findLanguageOption(activeLanguage).displayName(textCatalogue);
-        List<GameplayToggleOption> gameplayOptions = List.of(
-                new GameplayToggleOption(GameplaySetting.CLASSIC_HERO_TRANSITION, classicHeroTransitionEnabled),
-                new GameplayToggleOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, playIntroOnLaunchEnabled));
+        List<GameplayOption> gameplayOptions = List.of(
+                new GameplayOption.Toggle(
+                        GameplaySetting.CLASSIC_HERO_TRANSITION, gameplayState.classicHeroTransition()),
+                new GameplayOption.Toggle(GameplaySetting.PLAY_INTRO_ON_LAUNCH, gameplayState.playIntroOnLaunch()),
+                new GameplayOption.Toggle(GameplaySetting.MUTE_AUDIO, gameplayState.muted()),
+                new GameplayOption.Volume(
+                        GameplaySetting.MUSIC_VOLUME, gameplayState.musicVolume(), gameplayState.muted()),
+                new GameplayOption.Volume(
+                        GameplaySetting.EFFECTS_VOLUME, gameplayState.effectsVolume(), gameplayState.muted()),
+                new GameplayOption.Format(GameplaySetting.MUSIC_FORMAT, gameplayState.musicFormat()),
+                new GameplayOption.Toggle(GameplaySetting.MUSIC_DSP, gameplayState.musicDspEnabled()));
         return new SettingsOverlaySnapshot(
                 open,
                 activeTab,
@@ -272,13 +271,15 @@ public final class SettingsOverlayController {
             case LEFT -> {
                 switch (activeTab) {
                     case GRAPHICS -> cycleSubTab(-1);
-                    case GAMEPLAY, LANGUAGE -> cycleTopTab(-1);
+                    case GAMEPLAY -> adjustFocusedGameplayRow(-1);
+                    case LANGUAGE -> cycleTopTab(-1);
                 }
             }
             case RIGHT -> {
                 switch (activeTab) {
                     case GRAPHICS -> cycleSubTab(1);
-                    case GAMEPLAY, LANGUAGE -> cycleTopTab(1);
+                    case GAMEPLAY -> adjustFocusedGameplayRow(1);
+                    case LANGUAGE -> cycleTopTab(1);
                 }
             }
             case UP -> {
@@ -386,7 +387,7 @@ public final class SettingsOverlayController {
                     var row = layout.rows().get(i);
                     if (row.rowBounds().contains(logicalX, logicalY)) {
                         focusedGameplayRowIndex = i;
-                        toggleGameplaySetting(settings[i]);
+                        handleGameplayRowClick(settings[i], row.rowBounds(), logicalX, logicalY);
                         return true;
                     }
                 }
@@ -477,26 +478,140 @@ public final class SettingsOverlayController {
         focusedGameplayRowIndex = (focusedGameplayRowIndex + delta + count) % count;
     }
 
+    private void adjustFocusedGameplayRow(int direction) {
+        GameplaySetting setting = GameplaySetting.values()[focusedGameplayRowIndex];
+        switch (setting) {
+            case CLASSIC_HERO_TRANSITION, PLAY_INTRO_ON_LAUNCH, MUTE_AUDIO, MUSIC_DSP ->
+                setGameplayToggle(setting, direction > 0);
+            case MUSIC_VOLUME ->
+                setGameplayVolume(setting, Math.clamp(gameplayState.musicVolume() + (direction * VOLUME_STEP), 0, 100));
+            case EFFECTS_VOLUME ->
+                setGameplayVolume(
+                        setting, Math.clamp(gameplayState.effectsVolume() + (direction * VOLUME_STEP), 0, 100));
+            case MUSIC_FORMAT -> setGameplayFormat(direction < 0 ? MusicFormat.MOD : MusicFormat.FM);
+        }
+    }
+
     private void confirmGameplayToggle() {
         GameplaySetting[] settings = GameplaySetting.values();
         int targetIndex =
                 hoveredRowIndex >= 0 && hoveredRowIndex < settings.length ? hoveredRowIndex : focusedGameplayRowIndex;
         focusedGameplayRowIndex = targetIndex;
-        toggleGameplaySetting(settings[targetIndex]);
+        GameplaySetting setting = settings[targetIndex];
+        switch (setting) {
+            case CLASSIC_HERO_TRANSITION -> setGameplayToggle(setting, !gameplayState.classicHeroTransition());
+            case PLAY_INTRO_ON_LAUNCH -> setGameplayToggle(setting, !gameplayState.playIntroOnLaunch());
+            case MUTE_AUDIO -> setGameplayToggle(setting, !gameplayState.muted());
+            case MUSIC_DSP -> setGameplayToggle(setting, !gameplayState.musicDspEnabled());
+            case MUSIC_VOLUME -> {
+                int next = gameplayState.musicVolume() >= 100
+                        ? 0
+                        : Math.min(100, gameplayState.musicVolume() + VOLUME_STEP);
+                setGameplayVolume(setting, next);
+            }
+            case EFFECTS_VOLUME -> {
+                int next = gameplayState.effectsVolume() >= 100
+                        ? 0
+                        : Math.min(100, gameplayState.effectsVolume() + VOLUME_STEP);
+                setGameplayVolume(setting, next);
+            }
+            case MUSIC_FORMAT ->
+                setGameplayFormat(gameplayState.musicFormat() == MusicFormat.MOD ? MusicFormat.FM : MusicFormat.MOD);
+        }
     }
 
-    private void toggleGameplaySetting(GameplaySetting setting) {
-        boolean next = switch (setting) {
+    private void handleGameplayRowClick(GameplaySetting setting, OverlayRect rowBounds, double x, double y) {
+        switch (setting) {
+            case CLASSIC_HERO_TRANSITION -> setGameplayToggle(setting, !gameplayState.classicHeroTransition());
+            case PLAY_INTRO_ON_LAUNCH -> setGameplayToggle(setting, !gameplayState.playIntroOnLaunch());
+            case MUTE_AUDIO -> setGameplayToggle(setting, !gameplayState.muted());
+            case MUSIC_DSP -> setGameplayToggle(setting, !gameplayState.musicDspEnabled());
+            case MUSIC_VOLUME, EFFECTS_VOLUME -> {
+                int current = setting == GameplaySetting.MUSIC_VOLUME
+                        ? gameplayState.musicVolume()
+                        : gameplayState.effectsVolume();
+                var controls = SettingsOverlayLayout.stepperControls(rowBounds);
+                if (controls.minusButton().contains(x, y)) {
+                    setGameplayVolume(setting, Math.clamp(current - VOLUME_STEP, 0, 100));
+                } else if (controls.plusButton().contains(x, y)) {
+                    setGameplayVolume(setting, Math.clamp(current + VOLUME_STEP, 0, 100));
+                } else if (controls.barTrack().contains(x, y)) {
+                    double ratio = (x - controls.barTrack().x())
+                            / Math.max(1.0, controls.barTrack().width());
+                    int snapped = (int) Math.clamp(Math.round(ratio * 20.0) * 5L, 0L, 100L);
+                    setGameplayVolume(setting, snapped);
+                }
+            }
+            case MUSIC_FORMAT -> {
+                var controls = SettingsOverlayLayout.formatControls(rowBounds);
+                if (controls.modButton().contains(x, y)) {
+                    setGameplayFormat(MusicFormat.MOD);
+                } else if (controls.fmButton().contains(x, y)) {
+                    setGameplayFormat(MusicFormat.FM);
+                } else {
+                    setGameplayFormat(
+                            gameplayState.musicFormat() == MusicFormat.MOD ? MusicFormat.FM : MusicFormat.MOD);
+                }
+            }
+        }
+    }
+
+    private void setGameplayToggle(GameplaySetting setting, boolean next) {
+        boolean changed = switch (setting) {
             case CLASSIC_HERO_TRANSITION -> {
-                classicHeroTransitionEnabled = !classicHeroTransitionEnabled;
-                yield classicHeroTransitionEnabled;
+                boolean diff = gameplayState.classicHeroTransition() != next;
+                gameplayState = gameplayState.withClassicHeroTransition(next);
+                yield diff;
             }
             case PLAY_INTRO_ON_LAUNCH -> {
-                playIntroOnLaunchEnabled = !playIntroOnLaunchEnabled;
-                yield playIntroOnLaunchEnabled;
+                boolean diff = gameplayState.playIntroOnLaunch() != next;
+                gameplayState = gameplayState.withPlayIntroOnLaunch(next);
+                yield diff;
             }
+            case MUTE_AUDIO -> {
+                boolean diff = gameplayState.muted() != next;
+                gameplayState = gameplayState.withMuted(next);
+                yield diff;
+            }
+            case MUSIC_DSP -> {
+                boolean diff = gameplayState.musicDspEnabled() != next;
+                gameplayState = gameplayState.withMusicDspEnabled(next);
+                yield diff;
+            }
+            case MUSIC_VOLUME, EFFECTS_VOLUME, MUSIC_FORMAT ->
+                throw new IllegalArgumentException("Not a toggle setting: " + setting);
         };
-        gameplayToggleHandler.onToggle(setting, next);
+        if (changed) {
+            gameplayChangeHandler.onChange(new GameplayChange.Toggle(setting, next));
+        }
+    }
+
+    private void setGameplayVolume(GameplaySetting setting, int percent) {
+        int clamped = Math.clamp(percent, 0, 100);
+        boolean changed = switch (setting) {
+            case MUSIC_VOLUME -> {
+                boolean diff = gameplayState.musicVolume() != clamped;
+                gameplayState = gameplayState.withMusicVolume(clamped);
+                yield diff;
+            }
+            case EFFECTS_VOLUME -> {
+                boolean diff = gameplayState.effectsVolume() != clamped;
+                gameplayState = gameplayState.withEffectsVolume(clamped);
+                yield diff;
+            }
+            default -> throw new IllegalArgumentException("Not a volume setting: " + setting);
+        };
+        if (changed) {
+            gameplayChangeHandler.onChange(new GameplayChange.Volume(setting, clamped));
+        }
+    }
+
+    private void setGameplayFormat(MusicFormat format) {
+        if (gameplayState.musicFormat() == format) {
+            return;
+        }
+        gameplayState = gameplayState.withMusicFormat(format);
+        gameplayChangeHandler.onChange(new GameplayChange.MusicFormatSelected(format));
     }
 
     private void stepLanguage(int delta) {

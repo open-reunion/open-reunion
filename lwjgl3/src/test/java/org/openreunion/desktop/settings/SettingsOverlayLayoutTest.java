@@ -123,6 +123,39 @@ class SettingsOverlayLayoutTest {
                 .isFalse();
     }
 
+    @Test
+    @DisplayName(
+            "Gameplay 7-row layout keeps stepper and format pill controls non-overlapping and contained across viewports")
+    void gameplaySevenRowControlsStayContainedAndDisjoint() {
+        for (int[] size : new int[][] {{1920, 1080}, {1000, 700}, {640, 400}, {320, 200}, {1, 1}}) {
+            var layout = SettingsOverlayLayout.compute(size[0], size[1], 7, false);
+            assertThat(layout.subTabs()).isEmpty();
+            assertThat(layout.rows()).hasSize(7);
+            for (var row : layout.rows()) {
+                OverlayRect bounds = row.rowBounds();
+                assertContained(layout.panel(), bounds);
+
+                var stepper = SettingsOverlayLayout.stepperControls(bounds);
+                assertContained(bounds, stepper.minusButton());
+                assertContained(bounds, stepper.barTrack());
+                assertContained(bounds, stepper.plusButton());
+                assertThat(stepper.minusButton().intersects(stepper.barTrack())).isFalse();
+                assertThat(stepper.barTrack().intersects(stepper.plusButton())).isFalse();
+                assertThat(stepper.minusButton().intersects(stepper.plusButton()))
+                        .isFalse();
+                assertThat(stepper.labelMaxX())
+                        .isLessThanOrEqualTo(stepper.minusButton().x());
+
+                var format = SettingsOverlayLayout.formatControls(bounds);
+                assertContained(bounds, format.modButton());
+                assertContained(bounds, format.fmButton());
+                assertThat(format.modButton().intersects(format.fmButton())).isFalse();
+                assertThat(format.labelMaxX())
+                        .isLessThanOrEqualTo(format.modButton().x());
+            }
+        }
+    }
+
     private static void assertContained(OverlayRect outer, OverlayRect inner) {
         assertThat(inner.x()).isGreaterThanOrEqualTo(outer.x());
         assertThat(inner.y()).isGreaterThanOrEqualTo(outer.y());

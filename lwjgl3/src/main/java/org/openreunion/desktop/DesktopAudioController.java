@@ -199,6 +199,9 @@ final class DesktopAudioController implements AutoCloseable {
                     || (!wasMuted && prefs.muted())) {
                 musicDsp.resetDelayLines();
             }
+            if (!wasMuted && prefs.muted()) {
+                activeVoices.clear();
+            }
         } finally {
             stateLock.unlock();
         }

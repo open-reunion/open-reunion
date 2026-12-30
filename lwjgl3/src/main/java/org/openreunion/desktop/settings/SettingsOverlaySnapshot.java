@@ -13,7 +13,7 @@ public record SettingsOverlaySnapshot(
         ScalingMode activeMode,
         String activeDisplayName,
         List<GraphicsFilterOption> visibleOptions,
-        List<GameplayToggleOption> gameplayOptions,
+        List<GameplayOption> gameplayOptions,
         int focusedGameplayRowIndex,
         String activeLanguage,
         String activeLanguageDisplayName,

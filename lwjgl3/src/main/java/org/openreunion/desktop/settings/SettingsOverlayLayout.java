@@ -32,6 +32,13 @@ public final class SettingsOverlayLayout {
     /** Row hitbox and radio indicator geometry for one entry in the visible filter list. */
     public record FilterRowRect(OverlayRect rowBounds, OverlayRect radioBounds) {}
 
+    /** Right-aligned stepper/bar geometry for volume rows in the {@code Gameplay} tab. */
+    public record StepperControlRects(
+            OverlayRect minusButton, OverlayRect barTrack, OverlayRect plusButton, float labelMaxX) {}
+
+    /** Right-aligned dual-pill geometry for the {@code MOD}/{@code FM} music format row. */
+    public record FormatControlRects(OverlayRect modButton, OverlayRect fmButton, float labelMaxX) {}
+
     /** Complete non-overlapping logical viewport layout computed for one Settings overlay frame. */
     public record Layout(
             OverlayRect panel,
@@ -143,5 +150,38 @@ public final class SettingsOverlayLayout {
                 List.copyOf(subTabs),
                 List.copyOf(rows),
                 closeButton);
+    }
+
+    /** Computes non-overlapping right-aligned {@code [-]}, volume bar, and {@code [+]} bounds inside {@code row}. */
+    public static StepperControlRects stepperControls(OverlayRect row) {
+        float padR = Math.min(8.0f, row.width() * 0.03f);
+        float groupW = Math.max(12.0f, Math.min(188.0f, row.width() * 0.36f));
+        float groupX = row.x() + row.width() - padR - groupW;
+        float btnH = Math.max(1.0f, Math.min(22.0f, row.height() * 0.72f));
+        float btnY = row.y() + ((row.height() - btnH) * 0.5f);
+        float gap = Math.min(6.0f, groupW * 0.04f);
+        float btnW = Math.max(2.0f, Math.min(24.0f, (groupW - (gap * 2.0f)) * 0.20f));
+        float barX = groupX + btnW + gap;
+        float barW = Math.max(2.0f, groupW - ((btnW + gap) * 2.0f));
+        float barH = Math.max(1.0f, Math.min(14.0f, btnH * 0.65f));
+        float barY = row.y() + ((row.height() - barH) * 0.5f);
+        var minus = new OverlayRect(groupX, btnY, btnW, btnH);
+        var track = new OverlayRect(barX, barY, barW, barH);
+        var plus = new OverlayRect(barX + barW + gap, btnY, btnW, btnH);
+        return new StepperControlRects(minus, track, plus, Math.max(row.x(), groupX - gap));
+    }
+
+    /** Computes non-overlapping right-aligned {@code MOD} and {@code FM} pill bounds inside {@code row}. */
+    public static FormatControlRects formatControls(OverlayRect row) {
+        float padR = Math.min(8.0f, row.width() * 0.03f);
+        float groupW = Math.max(10.0f, Math.min(116.0f, row.width() * 0.26f));
+        float groupX = row.x() + row.width() - padR - groupW;
+        float gap = Math.min(6.0f, groupW * 0.06f);
+        float pillW = Math.max(2.0f, (groupW - gap) * 0.5f);
+        float pillH = Math.max(1.0f, Math.min(22.0f, row.height() * 0.72f));
+        float pillY = row.y() + ((row.height() - pillH) * 0.5f);
+        var mod = new OverlayRect(groupX, pillY, pillW, pillH);
+        var fm = new OverlayRect(groupX + pillW + gap, pillY, pillW, pillH);
+        return new FormatControlRects(mod, fm, Math.max(row.x(), groupX - gap));
     }
 }

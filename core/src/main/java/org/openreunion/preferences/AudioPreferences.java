@@ -98,6 +98,21 @@ public record AudioPreferences(
         }
     }
 
+    /** Returns a copy with updated {@link #musicVolume()} ({@code 0..100}). */
+    public AudioPreferences withMusicVolume(int updatedMusicVolume) {
+        return new AudioPreferences(updatedMusicVolume, effectsVolume, muted, musicTrack, musicFormat, musicDspEnabled);
+    }
+
+    /** Returns a copy with updated {@link #effectsVolume()} ({@code 0..100}). */
+    public AudioPreferences withEffectsVolume(int updatedEffectsVolume) {
+        return new AudioPreferences(musicVolume, updatedEffectsVolume, muted, musicTrack, musicFormat, musicDspEnabled);
+    }
+
+    /** Returns a copy with updated {@link #muted()} state. */
+    public AudioPreferences withMuted(boolean updatedMuted) {
+        return new AudioPreferences(musicVolume, effectsVolume, updatedMuted, musicTrack, musicFormat, musicDspEnabled);
+    }
+
     /** Returns a copy with updated campaign {@link #musicTrack} ({@code 0 = stopped, 1..2 = track}). */
     public AudioPreferences withMusicTrack(int musicTrack) {
         return new AudioPreferences(musicVolume, effectsVolume, muted, musicTrack, musicFormat, musicDspEnabled);

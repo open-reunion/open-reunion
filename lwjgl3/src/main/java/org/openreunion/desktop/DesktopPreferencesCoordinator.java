@@ -97,6 +97,30 @@ final class DesktopPreferencesCoordinator {
         return updated;
     }
 
+    void persistAudioMuted(boolean muted) {
+        AudioPreferences currentAudio = rememberedPreferences.audio();
+        if (currentAudio.muted() == muted) {
+            return;
+        }
+        applyAndOptionallySaveAudio(currentAudio.withMuted(muted), true, "audio mute");
+    }
+
+    void persistMusicVolume(int percent) {
+        AudioPreferences currentAudio = rememberedPreferences.audio();
+        if (currentAudio.musicVolume() == percent) {
+            return;
+        }
+        applyAndOptionallySaveAudio(currentAudio.withMusicVolume(percent), true, "music volume");
+    }
+
+    void persistEffectsVolume(int percent) {
+        AudioPreferences currentAudio = rememberedPreferences.audio();
+        if (currentAudio.effectsVolume() == percent) {
+            return;
+        }
+        applyAndOptionallySaveAudio(currentAudio.withEffectsVolume(percent), true, "effects volume");
+    }
+
     void persistPreferredMusicTrack(int trackNumber) {
         AudioPreferences currentAudio = rememberedPreferences.audio();
         if (currentAudio.musicTrack() == trackNumber) {
