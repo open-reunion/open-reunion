@@ -4,22 +4,31 @@ import java.util.Objects;
 import org.openreunion.ui.screen.toolbar.ToolbarSlots;
 
 /**
- * Tracks top {@code 320x32} toolbar reveal transitions at {@code 60 Hz}.
+ * Tracks top {@code 320x32} toolbar reveal and page-scroll transitions at {@code 60 Hz}.
  *
- * <p>Reproduces the two-pass interlaced scanline reveal ({@code 8} ticks top-down replacing odd rows with scene slot
- * {@code 0x40}, followed by {@code 8} ticks bottom-up restoring odd rows) whenever the visible toolbar changes on a
- * shared-chrome screen.
+ * <p>Reproduces both the two-pass interlaced scanline reveal ({@code 8} ticks top-down replacing odd rows with scene
+ * slot {@code 0x40}, followed by {@code 8} ticks bottom-up restoring odd rows) when the visible toolbar changes and the
+ * {@code 21}-step vertical page-arrow scroll across two {@code 320x32} pages separated by a single {@code 0x02} black
+ * seam row.
  */
 final class ToolbarTransitionState {
     static final int BAR_WIDTH = 320;
     static final int BAR_HEIGHT = 32;
     static final int INTERLACE_TICKS = 16;
     static final int INTERLACE_FILL_COLOUR = 0x40;
+    static final int SCROLL_TICKS = 21;
+    static final int SCROLL_SEAM_COLOUR = 0x02;
+    private static final int PAGE_STRIDE_ROWS = BAR_HEIGHT + 1;
+
+    private static final int[] SCROLL_ROW_OFFSETS = {1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1};
+    private static final int[] SCROLL_PREFIX_SUMS = buildPrefixSums(SCROLL_ROW_OFFSETS);
 
     /** Active top-toolbar transition mode. */
     enum Mode {
         NONE,
-        INTERLACE
+        INTERLACE,
+        SCROLL_NEXT,
+        SCROLL_PREV
     }
 
     /** Pixel source selected for a single row during an active interlace sweep. */
@@ -92,6 +101,27 @@ final class ToolbarTransitionState {
         renderedSinceStart = false;
     }
 
+    /**
+     * Starts a {@code 21}-step vertical page-arrow scroll between page 1 ({@code effectivePage == 0}) and page 2
+     * ({@code effectivePage == 1}) separated by a single {@code 0x02} black seam row.
+     */
+    void startPageScroll(
+            ToolbarSlots slots, int fromPage, int toPage, boolean tradeRoutesEnabled, boolean transitionsEnabled) {
+        Objects.requireNonNull(slots, "slots");
+        validatePage(fromPage);
+        validatePage(toPage);
+        settledSpec = new ToolbarSpec(slots, toPage, tradeRoutesEnabled);
+        if (!transitionsEnabled || !slots.hasPageTwo() || fromPage == toPage) {
+            finish();
+            return;
+        }
+        mode = (fromPage == 0 && toPage == 1) ? Mode.SCROLL_NEXT : Mode.SCROLL_PREV;
+        tick = 0;
+        fromSpec = new ToolbarSpec(slots, 0, tradeRoutesEnabled);
+        toSpec = new ToolbarSpec(slots, 1, tradeRoutesEnabled);
+        renderedSinceStart = false;
+    }
+
     /** Records that the currently active transition has been composited at least once. */
     void markRendered() {
         renderedSinceStart = true;
@@ -99,10 +129,19 @@ final class ToolbarTransitionState {
 
     /** Advances the active toolbar transition by one {@code 60 Hz} presentation tick. */
     void advanceOneTick() {
-        if (mode == Mode.INTERLACE) {
-            tick++;
-            if (tick >= INTERLACE_TICKS) {
-                finish();
+        switch (mode) {
+            case NONE -> {}
+            case INTERLACE -> {
+                tick++;
+                if (tick >= INTERLACE_TICKS) {
+                    finish();
+                }
+            }
+            case SCROLL_NEXT, SCROLL_PREV -> {
+                tick++;
+                if (tick >= SCROLL_TICKS) {
+                    finish();
+                }
             }
         }
     }
@@ -124,6 +163,22 @@ final class ToolbarTransitionState {
 
     boolean isInterlaceActive() {
         return mode == Mode.INTERLACE && fromSpec != null && toSpec != null;
+    }
+
+    boolean isScrollActive() {
+        return (mode == Mode.SCROLL_NEXT || mode == Mode.SCROLL_PREV) && fromSpec != null && toSpec != null;
+    }
+
+    /**
+     * Returns the top visible row ({@code 0..33}) inside the {@code 65}-row scrolling strip ({@code Page 1: 0..31},
+     * black seam: {@code 32}, {@code Page 2: 33..64}) for the active scroll tick.
+     */
+    int scrollTopRow() {
+        return switch (mode) {
+            case SCROLL_NEXT -> 1 + SCROLL_PREFIX_SUMS[tick];
+            case SCROLL_PREV -> PAGE_STRIDE_ROWS - SCROLL_PREFIX_SUMS[tick + 1];
+            case NONE, INTERLACE -> 0;
+        };
     }
 
     Mode mode() {
@@ -172,5 +227,19 @@ final class ToolbarTransitionState {
 
     VisualState visualState() {
         return new VisualState(mode, tick);
+    }
+
+    private static void validatePage(int page) {
+        if (page < 0 || page > 1) {
+            throw new IllegalArgumentException("page must be 0 or 1: " + page);
+        }
+    }
+
+    private static int[] buildPrefixSums(int[] offsets) {
+        int[] sums = new int[offsets.length + 1];
+        for (int i = 0; i < offsets.length; i++) {
+            sums[i + 1] = sums[i] + offsets[i];
+        }
+        return sums;
     }
 }

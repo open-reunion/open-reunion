@@ -594,7 +594,10 @@ final class KeyboardFocusController {
                 DesktopToolbarResolver.activeToolbar(host.session().catalogue(), projection, ui);
         if (commands.hasPageTwo()) {
             host.audioController().playSfx(host.session().admittedMediaSet().orElse(null), "icon");
-            ui.toggleToolbarPage(projection.activeScreen());
+            ui.toggleToolbarPage(
+                    projection.activeScreen(),
+                    commands,
+                    projection.improvementSelections().isEnabled(Improvement.TRADE_ROUTES));
         }
     }
 

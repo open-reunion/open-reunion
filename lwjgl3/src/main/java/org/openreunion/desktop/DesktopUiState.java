@@ -20,6 +20,7 @@ import org.openreunion.session.projection.ActiveInteractionView;
 import org.openreunion.session.projection.CampaignView;
 import org.openreunion.session.projection.MessageLogEntryView;
 import org.openreunion.session.projection.NavigationScreen;
+import org.openreunion.ui.screen.toolbar.ToolbarSlots;
 
 /**
  * Purely transient desktop presentation state separated from canonical persisted gameplay state.
@@ -886,11 +887,13 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         alertFlashCyclesRemaining = 4;
     }
 
-    void toggleToolbarPage(NavigationScreen activeScreen) {
-        toolbarPage = toolbarPage == 0 ? 1 : 0;
+    void toggleToolbarPage(NavigationScreen activeScreen, ToolbarSlots slots, boolean tradeRoutesEnabled) {
+        int fromPage = toolbarPage;
+        toolbarPage = fromPage == 0 ? 1 : 0;
         if (activeScreen == NavigationScreen.COMMAND_ROOM) {
             savedCommandRoomToolbarPage = toolbarPage;
         }
+        toolbarTransition.startPageScroll(slots, fromPage, toolbarPage, tradeRoutesEnabled, screenTransitionsEnabled);
     }
 
     void resetToolbarPage() {

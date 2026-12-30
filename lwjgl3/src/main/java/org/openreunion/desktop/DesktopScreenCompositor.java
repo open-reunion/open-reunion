@@ -619,6 +619,31 @@ final class DesktopScreenCompositor {
                 }
             }
             toolbarTransition.markRendered();
+        } else if (toolbarTransition.isScrollActive()) {
+            var page1Spec = toolbarTransition.fromSpec();
+            var page2Spec = toolbarTransition.toSpec();
+            if (tradeRoutes || page1Spec.tradeRoutesEnabled()) {
+                dac.loadGreenAccentRamp();
+            }
+            renderToolbarSpec(canvas, iconMain, icons, charset, page1Spec, ui.textCatalogue());
+            byte[] page1Rows =
+                    canvas.snapshotRegion(0, 0, ToolbarTransitionState.BAR_WIDTH, ToolbarTransitionState.BAR_HEIGHT);
+            renderToolbarSpec(canvas, iconMain, icons, charset, page2Spec, ui.textCatalogue());
+            byte[] page2Rows =
+                    canvas.snapshotRegion(0, 0, ToolbarTransitionState.BAR_WIDTH, ToolbarTransitionState.BAR_HEIGHT);
+            int topRow = toolbarTransition.scrollTopRow();
+            for (int dstRow = 0; dstRow < ToolbarTransitionState.BAR_HEIGHT; dstRow++) {
+                int stripRow = topRow + dstRow;
+                if (stripRow < ToolbarTransitionState.BAR_HEIGHT) {
+                    canvas.restoreRow(page1Rows, stripRow, dstRow);
+                } else if (stripRow == ToolbarTransitionState.BAR_HEIGHT) {
+                    canvas.drawHorizontalLine(
+                            0, ToolbarTransitionState.BAR_WIDTH - 1, dstRow, ToolbarTransitionState.SCROLL_SEAM_COLOUR);
+                } else {
+                    canvas.restoreRow(page2Rows, stripRow - (ToolbarTransitionState.BAR_HEIGHT + 1), dstRow);
+                }
+            }
+            toolbarTransition.markRendered();
         } else {
             if (tradeRoutes) {
                 dac.loadGreenAccentRamp();

@@ -1007,7 +1007,10 @@ final class DesktopInputRouter {
                     case ScreenToolbar.ToolbarHit.PageToggle() -> {
                         host.audioController()
                                 .playSfx(host.session().admittedMediaSet().orElse(null), "icon");
-                        ui.toggleToolbarPage(projection.activeScreen());
+                        ui.toggleToolbarPage(
+                                projection.activeScreen(),
+                                toolbarCmds,
+                                projection.improvementSelections().isEnabled(Improvement.TRADE_ROUTES));
                     }
                     case ScreenToolbar.ToolbarHit.Slot slot ->
                         toolbarCmds.commandAt(slot).ifPresent(cmd -> executeToolbarCommand(host, projection, ui, cmd));
