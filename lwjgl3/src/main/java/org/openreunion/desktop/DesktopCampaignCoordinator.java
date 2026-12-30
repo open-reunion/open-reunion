@@ -13,6 +13,7 @@ import org.openreunion.media.admission.MediaVerificationException;
 import org.openreunion.media.asset.CommandRoomAnimAsset;
 import org.openreunion.media.asset.CutsceneMusicAsset;
 import org.openreunion.media.presentation.MediaRoleRepository;
+import org.openreunion.model.StaffRole;
 import org.openreunion.persistence.SaveSlotSummary;
 import org.openreunion.preferences.Improvement;
 import org.openreunion.session.PlaySession;
@@ -62,10 +63,32 @@ final class DesktopCampaignCoordinator {
     private final DesktopScreenMusicCoordinator musicCoordinator;
     private final DesktopOpeningIntroCoordinator introCoordinator;
     private final DesktopBootstrapCoordinator bootstrapCoordinator;
+
+    private record SceneViewKey(
+            NavigationScreen screen,
+            boolean fullScreen,
+            DesktopUiState.PersonnelSubscreen personnelSubscreen,
+            StaffRole selectedHireRole,
+            boolean surfaceShowingMine,
+            String surfaceBodyId,
+            int colonyInfoMode,
+            String colonyInfoBodyId,
+            String starMapSystemId,
+            String starMapZoomedBodyId,
+            int infoBuySelectedIndex,
+            boolean infoBuyShowPicture,
+            boolean infoBuyEditorOpen,
+            boolean spaceLocalOfferActive,
+            boolean creditsSubscreenActive,
+            boolean satelliteAnimActive,
+            boolean prisonerIntroActive,
+            int defeatEndingSlide) {}
+
     private AdmittedMediaSet currentBinding;
     private AdmittedMediaSet verifiedVictoryEndingMediaSet;
     private VictoryEndingPresentation verifiedVictoryEndingView;
     private PresentedFrameKey lastPresentedFrameKey;
+    private SceneViewKey lastSceneViewKey;
 
     DesktopCampaignCoordinator(
             PlaySession session,
@@ -112,6 +135,8 @@ final class DesktopCampaignCoordinator {
         introCoordinator.clearActiveMediaSet();
         musicCoordinator.clearLastScreen();
         lastPresentedFrameKey = null;
+        lastSceneViewKey = null;
+        uiState.sceneFadeTransition().reset();
         inputRouter.disarmAll();
     }
 
@@ -127,6 +152,8 @@ final class DesktopCampaignCoordinator {
             verifiedVictoryEndingView = null;
             uiState.victoryEndingPresentation().reset();
             lastPresentedFrameKey = null;
+            lastSceneViewKey = null;
+            uiState.sceneFadeTransition().reset();
             uiState.clearHeroConfirmationSplash();
             audioController.stopHeroSelectSfx();
             audioController.stopMusic();
@@ -150,6 +177,8 @@ final class DesktopCampaignCoordinator {
         verifiedVictoryEndingMediaSet = null;
         verifiedVictoryEndingView = null;
         uiState.victoryEndingPresentation().reset();
+        lastSceneViewKey = null;
+        uiState.sceneFadeTransition().reset();
         canvasPresenter.invalidateGpu();
         bootstrapCoordinator.clearStatusBanner();
         session.reportMediaFailure(mediaSet, ex.rejection());
@@ -662,7 +691,115 @@ final class DesktopCampaignCoordinator {
             presentationClock.reset();
         }
         syncToolbarTransition(projection, replaced, prevScreen);
+        syncSceneFadeTransition(projection, replaced);
         return projection;
+    }
+
+    private void syncSceneFadeTransition(SessionProjection projection, boolean replaced) {
+        NavigationScreen screen = projection.activeScreen();
+        if (screen == NavigationScreen.MEDIA_BOOTSTRAP
+                || screen == NavigationScreen.NEW_GAME_SETUP
+                || screen == NavigationScreen.VICTORY_ENDING
+                || screen == NavigationScreen.EXITED
+                || uiState.heroConfirmationSplash() != null
+                || uiState.heroConfirmation().isCommandRoomFadeInActive()
+                || introCoordinator.isActive()) {
+            lastSceneViewKey = null;
+            uiState.sceneFadeTransition().reset();
+            return;
+        }
+        SceneViewKey current = buildSceneViewKey(projection);
+        if (replaced || lastSceneViewKey == null) {
+            lastSceneViewKey = current;
+            uiState.sceneFadeTransition().finish();
+            return;
+        }
+        if (current.equals(lastSceneViewKey)) {
+            return;
+        }
+        SceneFadeTransitionState.FadeScope scope = resolveFadeScope(lastSceneViewKey, current);
+        lastSceneViewKey = current;
+        uiState.sceneFadeTransition().startFade(scope, uiState.isScreenTransitionsEnabled());
+    }
+
+    private SceneViewKey buildSceneViewKey(SessionProjection projection) {
+        NavigationScreen screen = projection.activeScreen();
+        boolean prisonerIntro = screen == NavigationScreen.ALIEN_TALK && uiState.isPrisonerIntroActive();
+        boolean fullScreen = !usesSharedChrome(screen) || prisonerIntro;
+        CampaignView.Active active = projection.campaign() instanceof CampaignView.Active a ? a : null;
+        DesktopUiState.PersonnelSubscreen personnelSubscreen = screen == NavigationScreen.PERSONNEL
+                ? uiState.personnelSubscreen()
+                : DesktopUiState.PersonnelSubscreen.COMMANDERS_HIRING;
+        StaffRole hireRole = screen == NavigationScreen.PERSONNEL
+                        && personnelSubscreen == DesktopUiState.PersonnelSubscreen.COMMANDERS_HIRING
+                ? uiState.selectedHireRole()
+                : StaffRole.PILOT;
+        boolean surfaceMine = screen == NavigationScreen.COLONY_SURFACE && uiState.isSurfaceShowingMine();
+        String surfaceBody = screen == NavigationScreen.COLONY_SURFACE && active != null
+                ? active.economy().selectedBodyId()
+                : "";
+        int infoMode = screen == NavigationScreen.COLONY_INFO ? uiState.colonyInfoMode() : 0;
+        String infoBody = screen == NavigationScreen.COLONY_INFO && active != null
+                ? active.economy().selectedBodyId()
+                : "";
+        boolean mapScreen = screen == NavigationScreen.STAR_MAP || screen == NavigationScreen.DESTINATION_PICKER;
+        String mapSystem = mapScreen ? uiState.survey().starMapSystemId() : "";
+        String mapZoom = mapScreen ? uiState.survey().starMapZoomedBodyId() : "";
+        boolean infoBuy = screen == NavigationScreen.INFO_BUY;
+        boolean editorOpen = infoBuy
+                && active != null
+                && active.economy().manufacturing().editor()
+                        instanceof ManufacturingView.ActiveManufacturingEditorView.Open;
+        int infoBuyIdx = infoBuy ? uiState.survey().infoBuySelectedIndex() : 0;
+        boolean infoBuyPic = infoBuy && !editorOpen && uiState.survey().isInfoBuyShowPicture();
+        boolean localOffer = screen == NavigationScreen.SPACE_LOCAL
+                && active != null
+                && active.economy().spaceLocal().pendingOffer() instanceof SpaceLocalView.PendingOfferView.Active;
+        boolean credits =
+                screen == NavigationScreen.CAMPAIGN_DISK && uiState.survey().isCreditsSubscreenActive();
+        boolean satellite = uiState.survey().isSatelliteAnimActive();
+        int defeatSlide = screen == NavigationScreen.DEFEAT_ENDING ? uiState.defeatEndingSlide() : 0;
+        return new SceneViewKey(
+                screen,
+                fullScreen,
+                personnelSubscreen,
+                hireRole,
+                surfaceMine,
+                surfaceBody,
+                infoMode,
+                infoBody,
+                mapSystem,
+                mapZoom,
+                infoBuyIdx,
+                infoBuyPic,
+                editorOpen,
+                localOffer,
+                credits,
+                satellite,
+                prisonerIntro,
+                defeatSlide);
+    }
+
+    private static SceneFadeTransitionState.FadeScope resolveFadeScope(SceneViewKey previous, SceneViewKey current) {
+        if (previous.fullScreen() || current.fullScreen()) {
+            return SceneFadeTransitionState.FadeScope.FULL_SCREEN;
+        }
+        if (previous.screen() != current.screen() || previous.satelliteAnimActive() != current.satelliteAnimActive()) {
+            return SceneFadeTransitionState.FadeScope.SCENE_VIEWPORT;
+        }
+        if (current.screen() == NavigationScreen.INFO_BUY
+                && (previous.infoBuySelectedIndex() != current.infoBuySelectedIndex()
+                        || previous.infoBuyShowPicture() != current.infoBuyShowPicture()
+                        || previous.infoBuyEditorOpen() != current.infoBuyEditorOpen())) {
+            return SceneFadeTransitionState.FadeScope.INFO_BUY_PANEL;
+        }
+        if (current.screen() == NavigationScreen.PERSONNEL
+                && previous.personnelSubscreen() == DesktopUiState.PersonnelSubscreen.COMMANDERS_HIRING
+                && current.personnelSubscreen() == DesktopUiState.PersonnelSubscreen.COMMANDERS_HIRING
+                && previous.selectedHireRole() != current.selectedHireRole()) {
+            return SceneFadeTransitionState.FadeScope.COMMANDERS_PORTRAITS;
+        }
+        return SceneFadeTransitionState.FadeScope.SCENE_VIEWPORT;
     }
 
     private void syncToolbarTransition(SessionProjection projection, boolean replaced, NavigationScreen prevScreen) {

@@ -170,6 +170,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
 
     // Top chrome & hover
     private final ToolbarTransitionState toolbarTransition = new ToolbarTransitionState();
+    private final SceneFadeTransitionState sceneFadeTransition = new SceneFadeTransitionState();
     private boolean screenTransitionsEnabled;
     private int toolbarPage;
     private int savedCommandRoomToolbarPage;
@@ -452,6 +453,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
             inlineBuffer.setLength(0);
             resetAllAnimationTracks();
             toolbarTransition.reset();
+            sceneFadeTransition.reset();
             savedCommandRoomToolbarPage = 0;
             toolbarPage = 0;
             enterCommandersFromRoom();
@@ -679,6 +681,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         modalBlinkCounter = (modalBlinkCounter + 1) % 50;
         inlineBlinkFrame = (inlineBlinkFrame % 20) + 1;
         toolbarTransition.advanceOneTick();
+        sceneFadeTransition.advanceOneTick();
         HeroConfirmationSequence.AudioCue cue = heroConfirmation.advanceOneTick();
         if (cue != HeroConfirmationSequence.AudioCue.NONE) {
             pendingHeroAudioCue = cue;
@@ -1089,6 +1092,14 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         return toolbarTransition;
     }
 
+    SceneFadeTransitionState sceneFadeTransition() {
+        return sceneFadeTransition;
+    }
+
+    boolean isSceneFadeOutActive() {
+        return sceneFadeTransition.isFadeOutActive();
+    }
+
     boolean isScreenTransitionsEnabled() {
         return screenTransitionsEnabled;
     }
@@ -1097,11 +1108,13 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         this.screenTransitionsEnabled = enabled;
         if (!enabled) {
             toolbarTransition.finish();
+            sceneFadeTransition.finish();
         }
     }
 
     void finishScreenTransitions() {
         toolbarTransition.finish();
+        sceneFadeTransition.finish();
     }
 
     int toolbarPage() {
@@ -2369,6 +2382,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
                 (inlineEditorKind != InlineEditorKind.NONE || fleet.isInlineTextActive(lastScreen))
                         && isInlineUnderlineLit(),
                 heroConfirmation.visualState(),
+                sceneFadeTransition.visualState(),
                 commandRoomDoor,
                 isShipInfoDoorPhase2(),
                 isShipInfoDoorReverse(),
@@ -2462,6 +2476,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
             String inlineText,
             boolean inlineUnderlineLit,
             HeroConfirmationSequence.VisualState heroSplash,
+            SceneFadeTransitionState.VisualState sceneFade,
             CommandRoomDoor commandRoomDoor,
             boolean shipInfoDoorPhase2,
             boolean shipInfoDoorReverse,

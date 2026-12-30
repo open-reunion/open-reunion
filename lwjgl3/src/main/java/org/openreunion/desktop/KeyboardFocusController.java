@@ -146,6 +146,7 @@ final class KeyboardFocusController {
         }
 
         if (ui.survey().isSatelliteAnimActive()) {
+            ui.finishScreenTransitions();
             ui.blockClockHoldKeyUntilRelease();
             ui.survey().dismissSatelliteLaunchOverlay();
             return false;
@@ -172,14 +173,14 @@ final class KeyboardFocusController {
             return false;
         }
 
+        ui.finishScreenTransitions();
+
         if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
             if (keyCode == Input.Keys.ENTER || keyCode == Input.Keys.NUMPAD_ENTER || keyCode == Input.Keys.SPACE) {
                 input.activateSyntheticClick(host, projection, ui, PointerButtons.LEFT_BUTTON_BIT, false, 160, 120);
             }
             return false;
         }
-
-        ui.finishScreenTransitions();
 
         return dispatchKeyboardShortcut(host, projection, ui, input, keyCode, shiftHeld);
     }
@@ -454,12 +455,14 @@ final class KeyboardFocusController {
             return true;
         }
         if (activeScreen == NavigationScreen.ALIEN_SCENE) {
+            ui.finishScreenTransitions();
             ui.blockClockHoldKeyUntilRelease();
             host.dispatchFromUi(new GameCommand.DismissAlienScene());
             input.disarmAll();
             return true;
         }
         if (activeScreen == NavigationScreen.ALIEN_TALK && ui.isPrisonerIntroActive()) {
+            ui.finishScreenTransitions();
             ui.blockClockHoldKeyUntilRelease();
             ui.dismissPrisonerIntro();
             host.audioController().stopRegularVoices();

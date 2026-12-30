@@ -186,7 +186,15 @@ final class DesktopInputRouter {
             ui.setCursorId(0);
             entryPointerAdapter
                     .observe(buttonMask, logicalX, logicalY, viewport)
-                    .ifPresent(action -> dispatchEntryMenuAction(host, action));
+                    .ifPresent(action -> {
+                        boolean wasFadeOut = ui.isSceneFadeOutActive();
+                        ui.finishScreenTransitions();
+                        if (wasFadeOut) {
+                            disarmAll();
+                            return;
+                        }
+                        dispatchEntryMenuAction(host, action);
+                    });
             return false;
         }
 
@@ -194,6 +202,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (!scenePressGate.admit(buttonMask)) {
+                return false;
+            }
+            if (consumeFadeOutClick(ui)) {
                 return false;
             }
             selectHeroAt(host, ui, sx, sy);
@@ -215,6 +226,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
+                if (consumeFadeOutClick(ui)) {
+                    return false;
+                }
                 dismissNonEditableModal(host, projection, ui);
                 disarmAll();
             }
@@ -264,6 +278,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
+                if (consumeFadeOutClick(ui)) {
+                    return false;
+                }
                 host.dispatchFromUi(new GameCommand.DismissAlienScene());
                 disarmAll();
             }
@@ -274,6 +291,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
+                if (consumeFadeOutClick(ui)) {
+                    return false;
+                }
                 ui.advanceDefeatEndingSlide();
                 disarmAll();
             }
@@ -290,6 +310,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
+                if (consumeFadeOutClick(ui)) {
+                    return false;
+                }
                 ui.dismissPrisonerIntro();
                 host.audioController().stopRegularVoices();
                 disarmAll();
@@ -301,6 +324,9 @@ final class DesktopInputRouter {
             ui.setHoverCaption("");
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
+                if (consumeFadeOutClick(ui)) {
+                    return false;
+                }
                 ui.survey().dismissSatelliteLaunchOverlay();
                 disarmAll();
             }
@@ -989,6 +1015,16 @@ final class DesktopInputRouter {
         }
     }
 
+    private boolean consumeFadeOutClick(DesktopUiState ui) {
+        boolean wasFadeOut = ui.isSceneFadeOutActive();
+        ui.finishScreenTransitions();
+        if (wasFadeOut) {
+            disarmAll();
+            return true;
+        }
+        return false;
+    }
+
     private boolean dispatchResolvedClick(
             DesktopScreenHost host,
             SessionProjection projection,
@@ -1000,7 +1036,14 @@ final class DesktopInputRouter {
             boolean shiftHeld,
             int sx,
             int sy) {
+        boolean wasFadeOut = ui.isSceneFadeOutActive();
         ui.finishScreenTransitions();
+        if (wasFadeOut
+                && (hit instanceof ScreenHotspotTable.HotspotResult.Screen
+                        || hit instanceof ScreenHotspotTable.HotspotResult.Miss)) {
+            disarmAll();
+            return false;
+        }
         return switch (hit) {
             case ScreenHotspotTable.HotspotResult.Toolbar(ScreenToolbar.ToolbarHit tbHit) -> {
                 switch (tbHit) {

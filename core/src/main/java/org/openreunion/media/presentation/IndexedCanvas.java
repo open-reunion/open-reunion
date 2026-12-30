@@ -190,6 +190,33 @@ public final class IndexedCanvas {
         System.arraycopy(srcRows, srcOffset, pixels, dstRow * WIDTH, WIDTH);
     }
 
+    /** Copies all {@code 64,000} indexed framebuffer bytes into {@code dst} without allocating. */
+    public void copyPixelsTo(byte[] dst) {
+        Objects.requireNonNull(dst, "dst");
+        if (dst.length != PIXEL_COUNT) {
+            throw new IllegalArgumentException("Expected " + PIXEL_COUNT + " pixels, got " + dst.length);
+        }
+        System.arraycopy(pixels, 0, dst, 0, PIXEL_COUNT);
+    }
+
+    /**
+     * Restores {@code rowCount} consecutive full rows from a {@code 64,000}-byte canvas snapshot at {@code startRow}.
+     */
+    public void restoreRows(byte[] srcFullCanvas, int startRow, int rowCount) {
+        Objects.requireNonNull(srcFullCanvas, "srcFullCanvas");
+        if (srcFullCanvas.length != PIXEL_COUNT) {
+            throw new IllegalArgumentException("Expected " + PIXEL_COUNT + " pixels, got " + srcFullCanvas.length);
+        }
+        if (startRow < 0 || rowCount < 0 || startRow + rowCount > HEIGHT) {
+            throw new IndexOutOfBoundsException("Invalid row range: startRow=" + startRow + " rowCount=" + rowCount);
+        }
+        if (rowCount == 0) {
+            return;
+        }
+        int offset = startRow * WIDTH;
+        System.arraycopy(srcFullCanvas, offset, pixels, offset, rowCount * WIDTH);
+    }
+
     /** Returns a defensive copy of all {@code 64,000} indexed framebuffer bytes. */
     public byte[] pixelsCopy() {
         return pixels.clone();

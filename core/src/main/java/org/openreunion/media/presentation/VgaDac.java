@@ -87,13 +87,16 @@ public final class VgaDac {
 
     /**
      * Updates inclusive DAC slots {@code firstSlotInclusive..lastSlotInclusive} by scaling a baseline 6-bit palette by
-     * continuous {@code factor} ({@code 0.0} = black, {@code 1.0} = base palette).
+     * continuous {@code factor} ({@code 0.0} = black, {@code 1.0} = base palette). Preserves the transient slot-0
+     * alert-flash override whenever {@code firstSlotInclusive > 0}.
      */
     public void scaleRangeBrightness(
             byte[] baseSixBit768, int firstSlotInclusive, int lastSlotInclusive, double factor) {
         validateSixBitPaletteArray(baseSixBit768);
         validateSlotRange(firstSlotInclusive, lastSlotInclusive);
-        flashRedOverrideSixBit = -1;
+        if (firstSlotInclusive == 0) {
+            flashRedOverrideSixBit = -1;
+        }
         double clamped = Math.clamp(Double.isFinite(factor) ? factor : 0.0, 0.0, 1.0);
         int startByte = firstSlotInclusive * 3;
         int endByte = (lastSlotInclusive + 1) * 3;
@@ -301,6 +304,12 @@ public final class VgaDac {
         int g = rgb8Channel(slot, 1);
         int b = rgb8Channel(slot, 2);
         return ((299 * r) + (587 * g) + (114 * b)) / 1000;
+    }
+
+    /** Copies all 256 stored 6-bit RGB triplets ({@code 768} bytes) into {@code dst768} without allocating. */
+    public void copySixBitTo(byte[] dst768) {
+        validateSixBitPaletteArray(dst768);
+        System.arraycopy(sixBitRgb, 0, dst768, 0, ENTRY_COUNT * 3);
     }
 
     /** Returns a defensive snapshot of all 256 stored 6-bit RGB triplets ({@code 768} bytes). */

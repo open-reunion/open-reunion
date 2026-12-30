@@ -78,7 +78,8 @@ final class DesktopScreenCompositor {
 
         if (screen == NavigationScreen.ENTRY_MENU) {
             renderEntryMenu(repo, mediaSet, canvas, dac, ui);
-            return "ENTRY_MENU:" + ui.pointerSceneX() + "," + ui.pointerSceneY();
+            finalizeFullScreenFrame(canvas, dac, repo, mediaSet, ui);
+            return appendSceneFadeKey("ENTRY_MENU:" + ui.pointerSceneX() + "," + ui.pointerSceneY(), ui);
         }
         if (screen == NavigationScreen.HERO_SELECTION) {
             HeroId splash = ui.heroConfirmationSplash();
@@ -87,7 +88,8 @@ final class DesktopScreenCompositor {
                 return heroSplashCacheKey(ui.heroConfirmation());
             }
             renderHeroSelection(repo, mediaSet, canvas, dac, ui);
-            return "HERO_SELECTION:" + ui.pointerSceneX() + "," + ui.pointerSceneY();
+            finalizeFullScreenFrame(canvas, dac, repo, mediaSet, ui);
+            return appendSceneFadeKey("HERO_SELECTION:" + ui.pointerSceneX() + "," + ui.pointerSceneY(), ui);
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
             renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, ui.heroConfirmation());
@@ -96,22 +98,17 @@ final class DesktopScreenCompositor {
         if (screen == NavigationScreen.ALIEN_SCENE) {
             dac.clearAlertFlash();
             SpaceLocalAndDiplomacyRenderer.renderAlienScene(canvas, dac, repo, mediaSet, projection.campaign(), ui);
-            if (ui.isPointerInScene()) {
-                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
-                dac.loadCursorPalette(iconMain);
-                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
-            }
-            return "ALIEN_SCENE:" + projection.revision() + ":" + ui.alienSceneFrame();
+            finalizeFullScreenFrame(canvas, dac, repo, mediaSet, ui);
+            return appendSceneFadeKey("ALIEN_SCENE:" + projection.revision() + ":" + ui.alienSceneFrame(), ui);
         }
         if (screen == NavigationScreen.DEFEAT_ENDING) {
             dac.clearAlertFlash();
             GroundBattleScreensRenderer.renderDefeatEnding(canvas, dac, repo, mediaSet, projection.campaign(), ui);
-            if (ui.isPointerInScene()) {
-                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
-                dac.loadCursorPalette(iconMain);
-                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
-            }
-            return "DEFEAT_ENDING:" + projection.revision() + ":" + ui.defeatEndingSlide() + ":" + ui.defeatAnimFrame();
+            finalizeFullScreenFrame(canvas, dac, repo, mediaSet, ui);
+            return appendSceneFadeKey(
+                    "DEFEAT_ENDING:" + projection.revision() + ":" + ui.defeatEndingSlide() + ":"
+                            + ui.defeatAnimFrame(),
+                    ui);
         }
         if (screen == NavigationScreen.VICTORY_ENDING) {
             dac.clearAlertFlash();
@@ -128,12 +125,9 @@ final class DesktopScreenCompositor {
         if (screen == NavigationScreen.ALIEN_TALK && ui.isPrisonerIntroActive()) {
             dac.clearAlertFlash();
             SpaceLocalAndDiplomacyRenderer.renderPrisonerIntroScene10(canvas, dac, repo, mediaSet, ui);
-            if (ui.isPointerInScene()) {
-                IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
-                dac.loadCursorPalette(iconMain);
-                canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
-            }
-            return "ALIEN_TALK_SCENE10:" + projection.revision() + ":" + ui.prisonerIntroFrame();
+            finalizeFullScreenFrame(canvas, dac, repo, mediaSet, ui);
+            return appendSceneFadeKey(
+                    "ALIEN_TALK_SCENE10:" + projection.revision() + ":" + ui.prisonerIntroFrame(), ui);
         }
 
         // All in-game and disk screens share the canonical 320x49 top chrome.
@@ -169,14 +163,14 @@ final class DesktopScreenCompositor {
                     labelStore,
                     false,
                     autosaveLabels(textCatalogue));
-            applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
-            return "ENTRY_DISK:" + projection.revision();
+            finalizeSharedChromeFrame(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui, false);
+            return appendSceneFadeKey("ENTRY_DISK:" + projection.revision(), ui);
         }
 
         if (!(projection.campaign() instanceof CampaignView.Active active)) {
             canvas.clear(0x40);
-            applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
-            return "INACTIVE";
+            finalizeSharedChromeFrame(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui, false);
+            return appendSceneFadeKey("INACTIVE", ui);
         }
 
         ToolbarSlots toolbarCmds = DesktopToolbarResolver.activeToolbar(catalogue, projection, ui);
@@ -307,13 +301,16 @@ final class DesktopScreenCompositor {
                     ui.survey().satelliteAnimStep());
         }
 
-        applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
-        if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmation().isCommandRoomFadeInActive()) {
+        boolean heroFadeIn =
+                screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmation().isCommandRoomFadeInActive();
+        finalizeSharedChromeFrame(
+                canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui, heroFadeIn);
+        if (heroFadeIn) {
             int step = ui.heroConfirmation().commandRoomFadeInTick();
             dac.scaleFullScreenBrightness(step, HeroConfirmationSequence.COMMAND_ROOM_FADE_IN_TICKS);
             return screen.name() + ":" + projection.revision() + ":" + ui.animTick() + ":FADE_IN:" + step;
         }
-        return screen.name() + ":" + projection.revision() + ":" + ui.animTick();
+        return appendSceneFadeKey(screen.name() + ":" + projection.revision() + ":" + ui.animTick(), ui);
     }
 
     private static DiskOperationsRenderer.AutosaveLabels autosaveLabels(TextCatalogue textCatalogue) {
@@ -394,11 +391,6 @@ final class DesktopScreenCompositor {
                         .isPresent();
         renderReplayIntroCornerButton(canvas, replayHighlighted, ui.textCatalogue());
         renderEntryVersionLabel(canvas, dac, BuildVersion.displayLabel());
-        if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
-            IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
-            dac.loadCursorPalette(iconMain);
-            canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
-        }
     }
 
     static void renderEntryVersionLabel(IndexedCanvas canvas, VgaDac dac, String versionLabel) {
@@ -574,11 +566,6 @@ final class DesktopScreenCompositor {
         dac.clearAlertFlash();
         dac.loadFullScreenPalette(choisePic);
         canvas.blitOpaque(choisePic, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
-        if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
-            IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
-            dac.loadCursorPalette(iconMain);
-            canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
-        }
     }
 
     private static void renderSharedTopChrome(
@@ -794,6 +781,100 @@ final class DesktopScreenCompositor {
         return ui.hoverCaption();
     }
 
+    private static void finalizeFullScreenFrame(
+            IndexedCanvas canvas, VgaDac dac, MediaRoleRepository repo, AdmittedMediaSet mediaSet, DesktopUiState ui) {
+        SceneFadeTransitionState fade = ui.sceneFadeTransition();
+        if (fade.isFadeOutActive() && fade.hasOutgoingSnapshot()) {
+            canvas.restoreRows(fade.outgoingPixels(), 0, IndexedCanvas.HEIGHT);
+            dac.scaleRangeBrightness(fade.outgoingDac(), 0, 255, fade.currentBrightness());
+            fade.markRendered();
+        } else {
+            fade.captureCleanFrame(canvas, dac);
+            if (fade.phase() == SceneFadeTransitionState.Phase.FADE_IN) {
+                dac.scaleRangeBrightness(fade.lastCleanDac(), 0, 255, fade.currentBrightness());
+                fade.markRendered();
+            }
+        }
+        if (mediaSet.findMember(UiScreenPictureAsset.ICON_MAIN).isPresent() && ui.isPointerInScene()) {
+            IndexedPicture iconMain = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.ICON_MAIN);
+            dac.loadCursorPalette(iconMain);
+            canvas.blitCursor(iconMain, 0, ui.pointerSceneX(), ui.pointerSceneY());
+        }
+    }
+
+    private static void finalizeSharedChromeFrame(
+            IndexedCanvas canvas,
+            VgaDac dac,
+            IndexedPicture iconMain,
+            MediaRoleRepository repo,
+            AdmittedMediaSet mediaSet,
+            DefinitionCatalogue catalogue,
+            CharsetGlyphSheet charset,
+            SessionProjection projection,
+            DesktopUiState ui,
+            boolean heroFadeIn) {
+        dac.restoreSceneFontRamps();
+        SceneFadeTransitionState fade = ui.sceneFadeTransition();
+        boolean fadeOutFullScreen = fade.isFadeOutActive()
+                && fade.hasOutgoingSnapshot()
+                && fade.scope().isFullScreen();
+        if (!heroFadeIn) {
+            if (fade.isFadeOutActive() && fade.hasOutgoingSnapshot()) {
+                if (fadeOutFullScreen) {
+                    canvas.restoreRows(fade.outgoingPixels(), 0, IndexedCanvas.HEIGHT);
+                } else {
+                    canvas.restoreRows(
+                            fade.outgoingPixels(),
+                            SceneFadeTransitionState.SCENE_START_ROW,
+                            SceneFadeTransitionState.SCENE_ROW_COUNT);
+                }
+            } else {
+                fade.captureCleanFrame(canvas, dac);
+            }
+        }
+        applyChromeOverlaysAndCursor(
+                canvas,
+                dac,
+                iconMain,
+                repo,
+                mediaSet,
+                catalogue,
+                charset,
+                projection,
+                ui,
+                !heroFadeIn && fade.isFadeOutActive(),
+                !heroFadeIn && fadeOutFullScreen);
+        if (heroFadeIn) {
+            return;
+        }
+        if (fade.isFadeOutActive() && fade.hasOutgoingSnapshot()) {
+            var scope = fade.scope();
+            dac.scaleRangeBrightness(fade.outgoingDac(), scope.firstSlot(), scope.lastSlot(), fade.currentBrightness());
+            if (scope.isFullScreen() && ui.isPointerInScene()) {
+                dac.loadCursorPalette(iconMain);
+            }
+            fade.markRendered();
+        } else if (fade.phase() == SceneFadeTransitionState.Phase.FADE_IN) {
+            var scope = fade.scope();
+            dac.scaleRangeBrightness(
+                    fade.lastCleanDac(), scope.firstSlot(), scope.lastSlot(), fade.currentBrightness());
+            if (scope.isFullScreen() && ui.isPointerInScene()) {
+                dac.loadCursorPalette(iconMain);
+            }
+            fade.markRendered();
+        }
+    }
+
+    private static String appendSceneFadeKey(String base, DesktopUiState ui) {
+        SceneFadeTransitionState fade = ui.sceneFadeTransition();
+        if (!fade.isActive()) {
+            return base;
+        }
+        var state = fade.visualState();
+        return base + ":SCENE_FADE:" + state.phase().name() + ":" + state.firstSlot() + "-" + state.lastSlot() + ":"
+                + state.tick();
+    }
+
     private static void applyChromeOverlaysAndCursor(
             IndexedCanvas canvas,
             VgaDac dac,
@@ -803,12 +884,13 @@ final class DesktopScreenCompositor {
             DefinitionCatalogue catalogue,
             CharsetGlyphSheet charset,
             SessionProjection projection,
-            DesktopUiState ui) {
-        dac.restoreSceneFontRamps();
-        if (DesktopModalRenderer.hasBlockingModal(ui, projection)) {
+            DesktopUiState ui,
+            boolean suppressModals,
+            boolean skipAlertBorder) {
+        if (!suppressModals && DesktopModalRenderer.hasBlockingModal(ui, projection)) {
             DesktopModalRenderer.renderActiveModalBox(canvas, repo, mediaSet, catalogue, charset, projection, ui);
         }
-        if (ui.alertFlashStep() >= 0) {
+        if (!skipAlertBorder && ui.alertFlashStep() >= 0) {
             dac.setAlertFlashStep(ui.alertFlashStep());
             // Some scenes have no index-zero pixels. Leave edge artwork intact between pulses.
             if (dac.sixBitChannel(0, 0) > 0) {

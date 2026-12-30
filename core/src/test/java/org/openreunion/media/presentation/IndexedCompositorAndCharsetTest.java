@@ -159,6 +159,32 @@ class IndexedCompositorAndCharsetTest {
         dac.whitenSceneRange(0x80, 0x80, 8);
         assertThat(dac.sixBitChannel(0x80, 0)).isEqualTo(63 - (((63 - (preHalfWhiten[0] & 0x3F)) * 8) / 15));
 
+        // Slot-0 alert flash survives non-zero range scaling and clears when slot 0 is included.
+        byte[] fullBase = new byte[VgaDac.ENTRY_COUNT * 3];
+        dac.copySixBitTo(fullBase);
+        assertThat(fullBase).isEqualTo(dac.snapshotSixBit());
+        dac.setAlertFlashStep(31);
+        dac.scaleRangeBrightness(fullBase, 0x40, 0xFE, 0.4);
+        assertThat(dac.sixBitChannel(0, 0)).isEqualTo(60);
+        dac.scaleRangeBrightness(fullBase, 0, 0xFF, 0.4);
+        assertThat(dac.sixBitChannel(0, 0)).isZero();
+
+        // Zero-allocation canvas snapshot and row-band restore preserve adjacent bands and validate bounds.
+        var canvas = new IndexedCanvas();
+        canvas.fillRect(0, 0, IndexedCanvas.WIDTH, 49, 0x11);
+        canvas.fillRect(0, 49, IndexedCanvas.WIDTH, 151, 0x55);
+        byte[] snapshot = new byte[IndexedCanvas.PIXEL_COUNT];
+        canvas.copyPixelsTo(snapshot);
+        canvas.clear(0xAA);
+        canvas.restoreRows(snapshot, 49, 151);
+        assertThat(canvas.pixelAt(10, 48)).isEqualTo(0xAA);
+        assertThat(canvas.pixelAt(10, 49)).isEqualTo(0x55);
+        assertThat(canvas.pixelAt(319, 199)).isEqualTo(0x55);
+        assertThatThrownBy(() -> canvas.copyPixelsTo(new byte[10])).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> canvas.restoreRows(new byte[10], 0, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> canvas.restoreRows(snapshot, 190, 20)).isInstanceOf(IndexOutOfBoundsException.class);
+        assertThatThrownBy(() -> dac.copySixBitTo(new byte[10])).isInstanceOf(IllegalArgumentException.class);
+
         assertThatThrownBy(() -> dac.whitenSceneRange(0x3F, 0x7F, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dac.whitenSceneRange(0x80, 0xF1, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dac.whitenSceneRange(0x90, 0x80, 0)).isInstanceOf(IllegalArgumentException.class);
