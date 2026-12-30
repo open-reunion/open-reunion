@@ -14,7 +14,7 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.cutscene.OpeningCutscenePresentation;
 import org.openreunion.desktop.cutscene.SkipPromptKind;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
 import org.openreunion.media.admission.MediaAdmission;
@@ -148,7 +148,7 @@ class VictoryEndingPresentationTest {
             "DesktopApplication delegates activeIntroLogicalViewport and render, stops active intro on media rebind, contains dispose faults, and handles direct Victory missing-media recovery")
     void entryApplicationWiresSwappedVictoryAndCutsceneSeams(@TempDir Path tempDir) throws Exception {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
-        var prefStore = new PreferencesStore(tempDir.resolve("prefs.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("prefs.json"));
         ApplicationPreferences prefs = ApplicationPreferences.defaults();
         prefStore.save(prefs);
         var session = PlaySession.forSyntheticTesting(
@@ -232,7 +232,7 @@ class VictoryEndingPresentationTest {
                                 "music.mod", "VICTORY/ENDSEQ.MOD", modBytes.length, sha)))));
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
-        var prefStore = new PreferencesStore(tempDir.resolve("prefs.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("prefs.json"));
         ApplicationPreferences prefs = ApplicationPreferences.defaults().withMediaDirectory(mediaRoot);
         prefStore.save(prefs);
         var session = PlaySession.forMediaTesting(

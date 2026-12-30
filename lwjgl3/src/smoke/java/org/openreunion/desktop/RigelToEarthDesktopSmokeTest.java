@@ -12,7 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.DisciplineLevels;
@@ -99,7 +99,7 @@ class RigelToEarthDesktopSmokeTest {
         Path captureDir = SmokeTestHarness.captureSubdir("rigel-to-earth");
         var runner = new SmokeStepRunner(captureDir);
         Path savesDir = scratch.resolve("saves");
-        var prefStore = new PreferencesStore(scratch.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(scratch.resolve("config/preferences.json"));
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ImprovementSelections improvements = ImprovementSelections.allOff()

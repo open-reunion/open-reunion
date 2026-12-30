@@ -34,7 +34,6 @@ import org.openreunion.initialisation.InitialFacilities;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -624,7 +623,7 @@ class DesktopAudioControllerTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         Path savesDir = tempDir.resolve("saves");
         ApplicationPreferences initialPrefs = ApplicationPreferences.defaults().withMediaDirectory(mediaDir);
         store.save(initialPrefs);
@@ -869,7 +868,7 @@ class DesktopAudioControllerTest {
         // 2. DesktopApplication with failing AudioDevice leaves Disk Music buttons gated (press-only, tray IDLE_OPEN,
         // no persistence).
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences prefsWithTrack1 =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir);
         store.save(prefsWithTrack1);
@@ -909,7 +908,7 @@ class DesktopAudioControllerTest {
         String corruptJson = "{ \"schemaVersion\" : 99 }\n";
         Files.writeString(prefFile, corruptJson, StandardCharsets.UTF_8);
         var loadedCorrupt = DesktopLauncher.loadBasePreferences(store);
-        assertThat(loadedCorrupt.untrustedExistingFile()).isFalse();
+        assertThat(loadedCorrupt.writer().isWritable()).isTrue();
         assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
         try (var children = Files.list(prefFile.getParent())) {
             var backups = children.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
@@ -925,7 +924,7 @@ class DesktopAudioControllerTest {
                 MediaManifestLoader.loadDefault(),
                 19L,
                 SaveStorage.unavailable());
-        var launcherApp = DesktopApplication.launcherBuilder(corruptSession, loadedCorrupt, store)
+        var launcherApp = DesktopApplication.launcherBuilder(corruptSession, loadedCorrupt)
                 .build();
         try {
             launcherApp.persistPreferredMusicTrack(AudioPreferences.TRACK_TWO);
@@ -941,9 +940,9 @@ class DesktopAudioControllerTest {
         // 4. Unreadable/non-regular preferences path stays preserved and blocks writes.
         Path dirPrefFile = tempDir.resolve("dir-prefs.json");
         Files.createDirectories(dirPrefFile);
-        var dirStore = new PreferencesStore(dirPrefFile);
+        var dirStore = PreferencesPersistence.forFile(dirPrefFile);
         var loadedUntrusted = DesktopLauncher.loadBasePreferences(dirStore);
-        assertThat(loadedUntrusted.untrustedExistingFile()).isTrue();
+        assertThat(loadedUntrusted.writer().isWritable()).isFalse();
         var untrustedSession = PlaySession.forMediaTesting(
                 catalogue,
                 NewGameSeedLoader.loadStandard(catalogue),
@@ -951,7 +950,7 @@ class DesktopAudioControllerTest {
                 MediaManifestLoader.loadDefault(),
                 19L,
                 SaveStorage.unavailable());
-        var untrustedApp = DesktopApplication.launcherBuilder(untrustedSession, loadedUntrusted, dirStore)
+        var untrustedApp = DesktopApplication.launcherBuilder(untrustedSession, loadedUntrusted)
                 .build();
         try {
             untrustedApp.persistPreferredMusicTrack(AudioPreferences.TRACK_TWO);
@@ -1163,7 +1162,7 @@ class DesktopAudioControllerTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         Path savesDir = tempDir.resolve("saves");
         ApplicationPreferences initialPrefs = ApplicationPreferences.defaults().withMediaDirectory(mediaDir);
         assertThat(initialPrefs.audio().musicFormat()).isEqualTo(MusicFormat.MOD);
@@ -1306,7 +1305,7 @@ class DesktopAudioControllerTest {
         Path syntheticMediaDir = tempDir.resolve("synthetic-all-cues");
         MediaRecipe dualAllCuesRecipe = buildSyntheticAllCuesRecipe(syntheticMediaDir);
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         Path savesDir = tempDir.resolve("saves");
         ApplicationPreferences fmPrefs = ApplicationPreferences.defaults()
                 .withMediaDirectory(syntheticMediaDir)
@@ -1681,7 +1680,7 @@ class DesktopAudioControllerTest {
         // animation,
         // and no-media guard.
         Path prefFile = tempDir.resolve("dsp-prefs.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         Path savesDir = tempDir.resolve("dsp-saves");
         ApplicationPreferences initialPrefs = ApplicationPreferences.defaults().withMediaDirectory(syntheticMediaDir);
         store.save(initialPrefs);

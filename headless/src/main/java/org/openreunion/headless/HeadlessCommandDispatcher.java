@@ -5,15 +5,13 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import org.openreunion.diagnostics.OperationalFailure;
 import org.openreunion.i18n.LocalisedText;
 import org.openreunion.io.json.JsonBudget;
 import org.openreunion.io.json.NullPolicy;
 import org.openreunion.io.json.ParsedJsonObject;
 import org.openreunion.io.json.StrictJson;
 import org.openreunion.io.json.StrictJsonException;
-import org.openreunion.io.preferences.PreferencesException;
-import org.openreunion.io.preferences.PreferencesPersistence;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.model.FleetEquipmentCategory;
 import org.openreunion.model.GroundUnitType;
 import org.openreunion.model.HeroId;
@@ -41,7 +39,6 @@ import org.openreunion.time.OpportunityGate.ClockGesture;
 import org.openreunion.time.OpportunityGate.Phase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 
 /** Parses and dispatches bounded JSON Lines commands against {@link PlaySession}. */
 final class HeadlessCommandDispatcher {
@@ -69,10 +66,7 @@ final class HeadlessCommandDispatcher {
     }
 
     static LineResult processLine(
-            String line,
-            PlaySession session,
-            PreferencesPersistence preferencesPersistence,
-            ApplicationPreferences preferences) {
+            String line, PlaySession session, PreferencesWriter preferencesWriter, ApplicationPreferences preferences) {
         ParsedJsonObject obj;
         try {
             obj = StrictJson.parseObject(line, JsonBudget.COMMAND_LINE, NullPolicy.FORBID_ALL);
@@ -1411,12 +1405,9 @@ final class HeadlessCommandDispatcher {
         ApplicationPreferences updatedPrefs = null;
         if (outcome.status() == CommandStatus.APPLIED
                 && command instanceof GameCommand.SelectMediaDirectory(Path directory)) {
-            try {
-                updatedPrefs = preferences.withMediaDirectory(directory);
-                preferencesPersistence.save(updatedPrefs);
-            } catch (PreferencesException ex) {
-                OperationalFailure.report(LOG, Level.WARN, "Admitted media, but failed saving preferences", ex);
-                updatedPrefs = null;
+            ApplicationPreferences candidate = preferences.withMediaDirectory(directory);
+            if (preferencesWriter.saveIfWritable(candidate, "mediaDirectory", LOG)) {
+                updatedPrefs = candidate;
             }
         }
         return new LineResult(outcome, updatedPrefs);

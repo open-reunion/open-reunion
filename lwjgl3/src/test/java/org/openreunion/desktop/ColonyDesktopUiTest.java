@@ -37,7 +37,6 @@ import org.openreunion.initialisation.InitialFacilities;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -1423,7 +1422,7 @@ class ColonyDesktopUiTest {
         Path mediaDir = tempDir.resolve("media");
         MediaRecipe recipe = campaignDiskMedia(mediaDir);
         var prefs = ApplicationPreferences.defaults().withMediaDirectory(mediaDir);
-        var store = new PreferencesStore(tempDir.resolve("preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("preferences.json"));
         store.save(prefs);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var session = PlaySession.forMediaTesting(
@@ -1481,7 +1480,7 @@ class ColonyDesktopUiTest {
         var syntheticPrefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(ImprovementSelections.allOff().with(Improvement.KEYBOARD_INPUT, true))
                 .withMediaDirectory(syntheticMediaDir);
-        var store = new PreferencesStore(tempDir.resolve("synthetic-prefs.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("synthetic-prefs.json"));
         store.save(syntheticPrefs);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var syntheticSession = PlaySession.forMediaTesting(
@@ -1731,7 +1730,8 @@ class ColonyDesktopUiTest {
         }
     }
 
-    private static void assertDiskMusic(DesktopApplication app, PreferencesStore store, int track, String musicPath) {
+    private static void assertDiskMusic(
+            DesktopApplication app, PreferencesPersistence store, int track, String musicPath) {
         boolean playing = track != AudioPreferences.TRACK_STOPPED;
         var audio = app.audioController();
         assertThat(audio.activeTrackNumber()).isEqualTo(track);

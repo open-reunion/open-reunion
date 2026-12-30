@@ -13,7 +13,7 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.initialisation.NewGameSeed;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.FactionRelation;
@@ -69,7 +69,7 @@ class MeetingsAndDeviceDesktopSmokeTest {
         Path captureDir = SmokeTestHarness.captureSubdir("meetings-and-device");
         var runner = new SmokeStepRunner(captureDir);
         Path savesDir = scratch.resolve("saves");
-        var prefStore = new PreferencesStore(scratch.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(scratch.resolve("config/preferences.json"));
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         NewGameSeed seed = seedWithCredits(catalogue, 350_000);

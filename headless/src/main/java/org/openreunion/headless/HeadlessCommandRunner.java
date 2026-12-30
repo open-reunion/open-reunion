@@ -16,9 +16,9 @@ import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.json.JsonBudget;
 import org.openreunion.io.json.StrictJsonException;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesException;
+import org.openreunion.io.preferences.PreferencesLoadReport;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.persistence.SaveStorage;
@@ -126,19 +126,16 @@ public final class HeadlessCommandRunner {
         }
 
         PreferencesPersistence preferencesPersistence = PreferencesPersistence.ephemeral();
+        PreferencesWriter preferencesWriter = PreferencesWriter.direct(preferencesPersistence);
         ApplicationPreferences preferences = ApplicationPreferences.defaults();
         if (!ephemeralPreferences) {
-            if (configDir != null) {
-                preferencesPersistence = new PreferencesStore(configDir.resolve("preferences.json"));
-            } else {
-                preferencesPersistence = PreferencesStore.defaultStore();
-            }
-            try {
-                preferences = preferencesPersistence.load();
-            } catch (PreferencesException ex) {
-                OperationalFailure.report(LOG, Level.WARN, "Failed loading preferences; continuing with defaults", ex);
-                preferences = ApplicationPreferences.defaults();
-            }
+            preferencesPersistence = configDir != null
+                    ? PreferencesPersistence.forConfigDirectory(configDir)
+                    : PreferencesPersistence.defaultStore();
+            PreferencesLoadReport report = preferencesPersistence.open();
+            report.logTo(LOG);
+            preferences = report.preferences();
+            preferencesWriter = report.writer();
         }
         if (mediaDir != null) {
             preferences = preferences.withMediaDirectory(mediaDir);
@@ -156,11 +153,11 @@ public final class HeadlessCommandRunner {
         try (var out = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true)) {
             if (scriptFile != null) {
                 try (var reader = Files.newBufferedReader(scriptFile, StandardCharsets.UTF_8)) {
-                    return runInternal(reader, out, session, preferencesPersistence, preferences);
+                    return runInternal(reader, out, session, preferencesWriter, preferences);
                 }
             } else {
                 var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8.newDecoder()));
-                return runInternal(reader, out, session, preferencesPersistence, preferences);
+                return runInternal(reader, out, session, preferencesWriter, preferences);
             }
         } catch (IOException ex) {
             OperationalFailure.report(LOG, Level.ERROR, "Failed running headless script", ex);
@@ -171,7 +168,11 @@ public final class HeadlessCommandRunner {
     /** Executes JSON Lines commands against {@code session} without persisting preference files. */
     public static int run(BufferedReader input, PrintWriter output, PlaySession session) throws IOException {
         return runInternal(
-                input, output, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                input,
+                output,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
     }
 
     /**
@@ -185,26 +186,22 @@ public final class HeadlessCommandRunner {
             PreferencesPersistence preferencesPersistence)
             throws IOException {
         Objects.requireNonNull(preferencesPersistence, "preferencesPersistence");
-        var initialPrefs = ApplicationPreferences.defaults();
-        try {
-            initialPrefs = preferencesPersistence.load();
-        } catch (PreferencesException ex) {
-            OperationalFailure.report(LOG, Level.WARN, "Failed loading preferences; using defaults", ex);
-        }
-        return runInternal(input, output, session, preferencesPersistence, initialPrefs);
+        PreferencesLoadReport report = preferencesPersistence.open();
+        report.logTo(LOG);
+        return runInternal(input, output, session, report.writer(), report.preferences());
     }
 
     private static int runInternal(
             BufferedReader input,
             PrintWriter output,
             PlaySession session,
-            PreferencesPersistence preferencesPersistence,
+            PreferencesWriter preferencesWriter,
             ApplicationPreferences currentPreferences)
             throws IOException {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(output, "output");
         Objects.requireNonNull(session, "session");
-        Objects.requireNonNull(preferencesPersistence, "preferencesPersistence");
+        Objects.requireNonNull(preferencesWriter, "preferencesWriter");
         ApplicationPreferences preferences = currentPreferences;
         int maxLineChars = JsonBudget.COMMAND_LINE.maxBytes();
         while (true) {
@@ -225,7 +222,7 @@ public final class HeadlessCommandRunner {
                         continue;
                     }
                     HeadlessCommandDispatcher.LineResult response =
-                            HeadlessCommandDispatcher.processLine(line, session, preferencesPersistence, preferences);
+                            HeadlessCommandDispatcher.processLine(line, session, preferencesWriter, preferences);
                     if (response.updatedPreferences() != null) {
                         preferences = response.updatedPreferences();
                     }

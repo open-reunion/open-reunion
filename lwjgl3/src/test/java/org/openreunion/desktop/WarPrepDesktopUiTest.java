@@ -21,7 +21,7 @@ import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -93,7 +93,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 901L);
@@ -215,7 +215,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 902L);
@@ -432,7 +432,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 903L);
@@ -501,7 +501,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 904L);
@@ -910,7 +910,7 @@ class WarPrepDesktopUiTest {
     }
 
     private static DesktopApplication newEntryApp(
-            PlaySession session, ApplicationPreferences prefs, PreferencesStore prefStore) {
+            PlaySession session, ApplicationPreferences prefs, PreferencesPersistence prefStore) {
         var fakeAudio = new FakeAudioDevice();
         return DesktopApplication.builder(session, prefs, prefStore)
                 .directoryChooser(new NativeDirectoryChooser())
@@ -969,7 +969,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 902L);
@@ -1231,7 +1231,7 @@ class WarPrepDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createWarSession(catalogue, prefs, storage, 903L);

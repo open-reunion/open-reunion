@@ -24,7 +24,7 @@ import org.openreunion.io.json.JsonBudget;
 import org.openreunion.io.json.ParsedJsonObject;
 import org.openreunion.io.json.StrictJson;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.MediaAdmission;
@@ -103,7 +103,7 @@ class CrossPlatformSessionAndCliParityTest {
 
     @Test
     @DisplayName(
-            "Headless runner handles OS backslash path escaping, NUL-byte InvalidPathException, PreferencesStore persistence, and CRLF oversized-line recovery")
+            "Headless runner handles OS backslash path escaping, NUL-byte InvalidPathException, PreferencesPersistence persistence, and CRLF oversized-line recovery")
     void headlessRunnerHandlesOsPathEscapingNullPathsAndCrlfFraming() throws IOException {
         byte[] picBytes = "PIC".getBytes(StandardCharsets.UTF_8);
         byte[] initBytes = "INIT".getBytes(StandardCharsets.UTF_8);
@@ -130,7 +130,7 @@ class CrossPlatformSessionAndCliParityTest {
         Files.write(mediaRoot.resolve("SAVE/INIT"), initBytes);
 
         Path missingMedia = tempDir.resolve("missing").resolve("media");
-        var prefStore = new PreferencesStore(tempDir.resolve("prefs/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("prefs/preferences.json"));
         PlaySession session = PlaySession.create(
                 CATALOGUE,
                 NewGameSeedLoader.loadStandard(CATALOGUE),

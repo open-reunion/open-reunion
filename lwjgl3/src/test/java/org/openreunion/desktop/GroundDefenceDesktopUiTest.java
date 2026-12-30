@@ -16,7 +16,7 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -81,7 +81,7 @@ class GroundDefenceDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createGroundDefenceSession(catalogue, prefs, storage, 1_201L);
@@ -187,7 +187,7 @@ class GroundDefenceDesktopUiTest {
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
 
         // 1. Reference headless run captures deterministic ground battle result.
-        var refPrefStore = new PreferencesStore(tempDir.resolve("ref-config/preferences.json"));
+        var refPrefStore = PreferencesPersistence.forFile(tempDir.resolve("ref-config/preferences.json"));
         refPrefStore.save(prefs);
         var refStorage = new FileSaveStorage(tempDir.resolve("ref-saves"));
         PlaySession refSession = createGroundDefenceSession(catalogue, prefs, refStorage, 1_202L);
@@ -206,7 +206,7 @@ class GroundDefenceDesktopUiTest {
                 active(refSession).economy().groundCombat().result();
 
         // 2. Desktop DesktopApplication run on identical seed and initial save.
-        var uiPrefStore = new PreferencesStore(tempDir.resolve("ui-config/preferences.json"));
+        var uiPrefStore = PreferencesPersistence.forFile(tempDir.resolve("ui-config/preferences.json"));
         uiPrefStore.save(prefs);
         var uiStorage = new FileSaveStorage(tempDir.resolve("ui-saves"));
         PlaySession uiSession = createGroundDefenceSession(catalogue, prefs, uiStorage, 1_202L);
@@ -328,7 +328,7 @@ class GroundDefenceDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = createGroundDefenceSession(catalogue, prefs, storage, 1_203L);
@@ -623,7 +623,7 @@ class GroundDefenceDesktopUiTest {
     }
 
     private static DesktopApplication newEntryApp(
-            PlaySession session, ApplicationPreferences prefs, PreferencesStore prefStore) {
+            PlaySession session, ApplicationPreferences prefs, PreferencesPersistence prefStore) {
         var fakeAudio = new FakeAudioDevice();
         return DesktopApplication.builder(session, prefs, prefStore)
                 .directoryChooser(new NativeDirectoryChooser())

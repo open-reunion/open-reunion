@@ -39,6 +39,7 @@ import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
 import org.openreunion.media.presentation.MediaRoleRepository;
@@ -141,8 +142,7 @@ class DesktopApplicationLifecycleAndRoutingTest {
                 SaveStorage.unavailable());
         var prefs = new DesktopPreferencesCoordinator(
                 ApplicationPreferences.defaults(),
-                new CountingPersistence(ApplicationPreferences.defaults()),
-                false,
+                PreferencesWriter.direct(new CountingPersistence(ApplicationPreferences.defaults())),
                 new DesktopAudioController(new MediaRoleRepository(), (_, _) -> new NoOpAudioDevice()),
                 new OriginalCanvasPresenter(ScalingMode.PIXEL_ART));
         var started = new CountDownLatch(1);
@@ -204,8 +204,7 @@ class DesktopApplicationLifecycleAndRoutingTest {
         var text = TextCatalogueLoader.loadEnglish();
         var prefs = new DesktopPreferencesCoordinator(
                 ApplicationPreferences.defaults(),
-                new CountingPersistence(ApplicationPreferences.defaults()),
-                false,
+                PreferencesWriter.direct(new CountingPersistence(ApplicationPreferences.defaults())),
                 new DesktopAudioController(new MediaRoleRepository(), (_, _) -> new NoOpAudioDevice()),
                 new OriginalCanvasPresenter(ScalingMode.PIXEL_ART));
         var bootstrap = new DesktopBootstrapCoordinator(
@@ -235,11 +234,9 @@ class DesktopApplicationLifecycleAndRoutingTest {
     @Test
     @DisplayName("DesktopPreferencesCoordinator blocks disk writes when loaded preferences file is untrusted")
     void preferencesCoordinatorBlocksDiskWritesWhenUntrusted(@TempDir Path tempDir) {
-        var persistence = new CountingPersistence(ApplicationPreferences.defaults());
         var prefs = new DesktopPreferencesCoordinator(
                 ApplicationPreferences.defaults(),
-                persistence,
-                true,
+                PreferencesWriter.preservedReadOnly(),
                 new DesktopAudioController(new MediaRoleRepository(), (_, _) -> new NoOpAudioDevice()),
                 new OriginalCanvasPresenter(ScalingMode.PIXEL_ART));
 
@@ -251,7 +248,6 @@ class DesktopApplicationLifecycleAndRoutingTest {
         prefs.persistPreferredMusicFormat(MusicFormat.FM);
         prefs.persistPreferredMusicDspEnabled(false);
 
-        assertThat(persistence.saveCount.get()).isZero();
         assertThat(prefs.current().introSeen()).isTrue();
         assertThat(prefs.current().audio().musicTrack()).isEqualTo(2);
         assertThat(prefs.current().audio().musicFormat()).isEqualTo(MusicFormat.FM);
@@ -269,8 +265,7 @@ class DesktopApplicationLifecycleAndRoutingTest {
         audio.applyPreferences(ApplicationPreferences.defaults().audio());
         var prefs = new DesktopPreferencesCoordinator(
                 ApplicationPreferences.defaults(),
-                new CountingPersistence(ApplicationPreferences.defaults()),
-                false,
+                PreferencesWriter.direct(new CountingPersistence(ApplicationPreferences.defaults())),
                 audio,
                 new OriginalCanvasPresenter(ScalingMode.PIXEL_ART));
         var music = new DesktopScreenMusicCoordinator(session, new MediaRoleRepository(), audio, prefs);

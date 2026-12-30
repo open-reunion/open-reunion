@@ -25,7 +25,8 @@ import org.openreunion.desktop.platform.DirectoryChoice;
 import org.openreunion.desktop.settings.SettingsOverlayLayout;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.HeroId;
@@ -53,7 +54,7 @@ class SettingsOverlayIntegrationTest {
     void f12OverlayLocksOutGameInputKeepsAnimationsLiveAndPersistsSchemaV6(@TempDir Path tempDir) throws IOException {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences initial = ApplicationPreferences.defaults();
         store.save(initial);
 
@@ -130,7 +131,7 @@ class SettingsOverlayIntegrationTest {
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences diskPrefs = ApplicationPreferences.defaults()
                 .withMediaDirectory(floppyDir)
                 .withWindow(new WindowPreferences(1000, 700, false, ScalingMode.NEAREST));
@@ -144,10 +145,7 @@ class SettingsOverlayIntegrationTest {
                 0x1A2B3C4DL,
                 new FileSaveStorage(tempDir.resolve("saves")),
                 () -> 0x1A2B3C4DL);
-        var loaded = new DesktopLauncher.LoadedPreferences(store.load(), "", false);
-        var app = DesktopApplication.builder(session, loaded.preferences(), store)
-                .initialStatusBanner(loaded.startupBanner())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+        var app = DesktopApplication.builder(session, store.load(), store)
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(true)
@@ -197,7 +195,7 @@ class SettingsOverlayIntegrationTest {
         } catch (UnsupportedOperationException | IOException ex) {
             Assumptions.abort("Symbolic links unavailable on host filesystem: " + ex.getMessage());
         }
-        var store = new PreferencesStore(corruptLink);
+        var store = PreferencesPersistence.forFile(corruptLink);
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var session = PlaySession.forSyntheticTesting(
@@ -207,11 +205,10 @@ class SettingsOverlayIntegrationTest {
                 88L,
                 SaveStorage.unavailable());
         var loaded = DesktopLauncher.loadBasePreferences(store);
-        assertThat(loaded.untrustedExistingFile()).isTrue();
+        assertThat(loaded.writer().isWritable()).isFalse();
 
         var app = DesktopApplication.builder(session, loaded.preferences(), store)
-                .initialStatusBanner(loaded.startupBanner())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+                .preferencesWriter(loaded.writer())
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(false)
@@ -257,12 +254,7 @@ class SettingsOverlayIntegrationTest {
                 .withDefaultImprovements(ImprovementSelections.allOn())
                 .withIntroSeen(true);
         var app = DesktopApplication.builder(
-                        session,
-                        new DesktopLauncher.LoadedPreferences(prefs, "", false).preferences(),
-                        new PreferencesStore(tempDir.resolve("prefs.json")))
-                .initialStatusBanner(new DesktopLauncher.LoadedPreferences(prefs, "", false).startupBanner())
-                .untrustedPreferencesFile(
-                        new DesktopLauncher.LoadedPreferences(prefs, "", false).untrustedExistingFile())
+                        session, prefs, PreferencesPersistence.forFile(tempDir.resolve("prefs.json")))
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(false)
@@ -339,9 +331,9 @@ class SettingsOverlayIntegrationTest {
         Path corruptFile = tempDir.resolve("preferences.json");
         String sentinel = "{ \"schemaVersion\" : 99, \"future\" : true }";
         Files.writeString(corruptFile, sentinel, StandardCharsets.UTF_8);
-        var store = new PreferencesStore(corruptFile);
+        var store = PreferencesPersistence.forFile(corruptFile);
         var loaded = DesktopLauncher.loadBasePreferences(store);
-        assertThat(loaded.untrustedExistingFile()).isFalse();
+        assertThat(loaded.writer().isWritable()).isTrue();
         assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
         try (var children = Files.list(tempDir)) {
             var backups = children.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
@@ -359,8 +351,7 @@ class SettingsOverlayIntegrationTest {
                 89L,
                 SaveStorage.unavailable());
         var app = DesktopApplication.builder(session, loaded.preferences(), store)
-                .initialStatusBanner(loaded.startupBanner())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+                .preferencesWriter(loaded.writer())
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(false)
@@ -391,9 +382,9 @@ class SettingsOverlayIntegrationTest {
         } catch (UnsupportedOperationException | IOException ex) {
             Assumptions.abort("Symbolic links unavailable on host filesystem: " + ex.getMessage());
         }
-        var store = new PreferencesStore(corruptLink);
+        var store = PreferencesPersistence.forFile(corruptLink);
         var loaded = DesktopLauncher.loadBasePreferences(store);
-        assertThat(loaded.untrustedExistingFile()).isTrue();
+        assertThat(loaded.writer().isWritable()).isFalse();
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var session = PlaySession.create(
@@ -404,6 +395,7 @@ class SettingsOverlayIntegrationTest {
                 SaveStorage.unavailable());
         var chosenLatch = new CountDownLatch(1);
         var app = DesktopApplication.builder(session, loaded.preferences(), store)
+                .preferencesWriter(PreferencesWriter.preservedReadOnly(tempDir))
                 .directoryChooser((_, _) -> {
                     chosenLatch.countDown();
                     return new DirectoryChoice.Selected(floppyDir);
@@ -411,7 +403,6 @@ class SettingsOverlayIntegrationTest {
                 .pollSystemPointer(false)
                 .autoPlayIntroOnFirstLaunch(true)
                 .audioDeviceFactory((_, _) -> new NoOpAudioDevice())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
                 .build();
         Graphics prevGraphics = Gdx.graphics;
         Input prevInput = Gdx.input;
@@ -449,7 +440,7 @@ class SettingsOverlayIntegrationTest {
         Path floppyDir = OriginalMediaAssumptions.assumeFloppyDir();
 
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences initial = ApplicationPreferences.defaults()
                 .withMediaDirectory(floppyDir)
                 .withIntroSeen(true)
@@ -464,10 +455,7 @@ class SettingsOverlayIntegrationTest {
                 0x314159L,
                 new FileSaveStorage(tempDir.resolve("saves")),
                 () -> 0x314159L);
-        var loaded = new DesktopLauncher.LoadedPreferences(store.load(), "", false);
-        var app = DesktopApplication.builder(session, loaded.preferences(), store)
-                .initialStatusBanner(loaded.startupBanner())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+        var app = DesktopApplication.builder(session, store.load(), store)
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(false)

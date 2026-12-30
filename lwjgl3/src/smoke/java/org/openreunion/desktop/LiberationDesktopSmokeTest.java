@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -81,7 +81,7 @@ class LiberationDesktopSmokeTest {
         Path captureDir = SmokeTestHarness.captureSubdir("liberation");
         var runner = new SmokeStepRunner(captureDir);
         Path savesDir = scratch.resolve("saves");
-        var prefStore = new PreferencesStore(scratch.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(scratch.resolve("config/preferences.json"));
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ImprovementSelections improvements = ImprovementSelections.allOff()
@@ -554,7 +554,7 @@ class LiberationDesktopSmokeTest {
             DefinitionCatalogue catalogue, Path mediaDir, Path organicRoot, ImprovementSelections improvements)
             throws IOException {
         var organicRecipe = MediaManifestLoader.loadDefault().without(CutsceneMusicAsset.VICTORY_ENDSEQ);
-        var prefStore = new PreferencesStore(organicRoot.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(organicRoot.resolve("config/preferences.json"));
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);

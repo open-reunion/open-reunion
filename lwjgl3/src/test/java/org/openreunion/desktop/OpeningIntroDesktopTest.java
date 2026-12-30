@@ -42,7 +42,8 @@ import org.openreunion.desktop.cutscene.VideoMode;
 import org.openreunion.desktop.platform.DirectoryChoice;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -110,7 +111,7 @@ class OpeningIntroDesktopTest {
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         Path prefFile = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences initialPrefs = ApplicationPreferences.defaults()
                 .withMediaDirectory(floppyDir)
                 .withWindow(new WindowPreferences(1250, 875, false, WindowPreferences.DEFAULT_SCALING_MODE));
@@ -131,7 +132,6 @@ class OpeningIntroDesktopTest {
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(true)
                 .audioDeviceFactory(noOpDeviceFactory())
-                .untrustedPreferencesFile(false)
                 .build();
         try {
             assertThat(app1.isOpeningIntroActive()).isTrue();
@@ -161,7 +161,6 @@ class OpeningIntroDesktopTest {
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(true)
                 .audioDeviceFactory(noOpDeviceFactory())
-                .untrustedPreferencesFile(false)
                 .build();
         try {
             assertThat(app2.isOpeningIntroActive()).isFalse();
@@ -176,7 +175,7 @@ class OpeningIntroDesktopTest {
         Files.createDirectories(untrustedFile.getParent());
         String sentinel = "{ unreadable-corrupt-prefs }";
         Files.writeString(untrustedFile, sentinel, StandardCharsets.UTF_8);
-        var untrustedStore = new PreferencesStore(untrustedFile);
+        var untrustedStore = PreferencesPersistence.forFile(untrustedFile);
         PlaySession session3 = PlaySession.forMediaTesting(
                 catalogue,
                 NewGameSeedLoader.loadStandard(catalogue),
@@ -186,11 +185,11 @@ class OpeningIntroDesktopTest {
                 new FileSaveStorage(savesDir),
                 () -> TEST_SEED);
         var app3 = DesktopApplication.builder(session3, initialPrefs, untrustedStore)
+                .preferencesWriter(PreferencesWriter.preservedReadOnly(untrustedFile.getParent()))
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(true)
                 .audioDeviceFactory(noOpDeviceFactory())
-                .untrustedPreferencesFile(true)
                 .build();
         try {
             assertThat(app3.isOpeningIntroActive()).isTrue();
@@ -211,7 +210,7 @@ class OpeningIntroDesktopTest {
                 .withMediaDirectory(floppyDir)
                 .withDefaultImprovements(ImprovementSelections.allOff().with(Improvement.KEYBOARD_INPUT, true))
                 .withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -304,7 +303,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -520,7 +519,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(mediaDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -645,7 +644,7 @@ class OpeningIntroDesktopTest {
         var missingGamebyRecipe = MediaManifestLoader.loadDefault().without(CutsceneStillAsset.CREDITS_GAMEBY);
         ApplicationPreferences missingPrefs =
                 ApplicationPreferences.defaults().withMediaDirectory(copyRoot).withIntroSeen(true);
-        var missingStore = new PreferencesStore(tempDir.resolve("missing-config/preferences.json"));
+        var missingStore = PreferencesPersistence.forFile(tempDir.resolve("missing-config/preferences.json"));
         missingStore.save(missingPrefs);
         PlaySession missingSession = PlaySession.forMediaTesting(
                 catalogue,
@@ -681,7 +680,7 @@ class OpeningIntroDesktopTest {
         // RetryMedia resumes ENTRY_MENU cleanly.
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(copyRoot).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -758,7 +757,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -874,7 +873,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -1077,7 +1076,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,
@@ -1693,7 +1692,7 @@ class OpeningIntroDesktopTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 ApplicationPreferences.defaults().withMediaDirectory(floppyDir).withIntroSeen(true);
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         store.save(prefs);
         PlaySession session = PlaySession.forMediaTesting(
                 catalogue,

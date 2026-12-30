@@ -20,7 +20,6 @@ import org.openreunion.desktop.platform.DirectoryChooser;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.persistence.SaveStorage;
 import org.openreunion.preferences.ApplicationPreferences;
@@ -74,7 +73,7 @@ class EntryDesktopSmokeTest {
         Path tempMissing = Files.createTempDirectory("openreunion-missing-media");
         Path nonExistent = tempMissing.resolve("missing");
         Path prefFile = tempMissing.resolve("preferences.json");
-        var prefStore = new PreferencesStore(prefFile);
+        var prefStore = PreferencesPersistence.forFile(prefFile);
         try {
             var prefs = ApplicationPreferences.defaults().withMediaDirectory(nonExistent);
             var session = PlaySession.create(
@@ -135,7 +134,7 @@ class EntryDesktopSmokeTest {
                                         "Bootstrap expected 1 texture upload after interactive admission");
                                 SmokeStepRunner.require(
                                         prefStore.load().mediaDirectory().equals(mediaPreference),
-                                        "PreferencesStore did not persist chosen media directory");
+                                        "PreferencesPersistence did not persist chosen media directory");
                                 runner.verifyAndCaptureOriginalFrame(entryApp, fbw, fbh, false, null);
                             });
                     runner.addRelease("bootstrap:exit-arm", SmokeStepRunner.scenePoint(160, 118), false, null);

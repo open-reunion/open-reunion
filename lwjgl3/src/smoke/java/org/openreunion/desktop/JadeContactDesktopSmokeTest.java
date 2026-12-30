@@ -16,7 +16,7 @@ import org.openreunion.headless.CampaignLandmark;
 import org.openreunion.headless.CampaignPlaythroughPolicy;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -69,7 +69,7 @@ class JadeContactDesktopSmokeTest {
         Path captureDir = SmokeTestHarness.captureSubdir("jade-contact");
         var runner = new SmokeStepRunner(captureDir);
         Path savesDir = scratch.resolve("saves");
-        var prefStore = new PreferencesStore(scratch.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(scratch.resolve("config/preferences.json"));
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ImprovementSelections improvements = ImprovementSelections.allOff()

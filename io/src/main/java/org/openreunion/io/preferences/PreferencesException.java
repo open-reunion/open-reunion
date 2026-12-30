@@ -9,7 +9,7 @@ import org.openreunion.preferences.ApplicationPreferences;
  */
 public final class PreferencesException extends RuntimeException {
     /** Categorises preference load failures so recovery only quarantines content- or schema-invalid regular files. */
-    public enum FailureKind {
+    enum FailureKind {
         CONTENT_OR_SCHEMA,
         NON_REGULAR_FILE,
         IO_ERROR
@@ -37,8 +37,7 @@ public final class PreferencesException extends RuntimeException {
         this.failureKind = Objects.requireNonNull(failureKind, "failureKind");
     }
 
-    /** Returns the classification of this preferences failure. */
-    public FailureKind failureKind() {
+    FailureKind failureKind() {
         return failureKind;
     }
 }

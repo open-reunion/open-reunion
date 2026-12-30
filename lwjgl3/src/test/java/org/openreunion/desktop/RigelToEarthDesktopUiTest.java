@@ -24,7 +24,7 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -146,7 +146,7 @@ class RigelToEarthDesktopUiTest {
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("ui-config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("ui-config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("ui-saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -1609,7 +1609,7 @@ class RigelToEarthDesktopUiTest {
     }
 
     private static DesktopApplication newEntryApp(
-            PlaySession session, ApplicationPreferences prefs, PreferencesStore prefStore) {
+            PlaySession session, ApplicationPreferences prefs, PreferencesPersistence prefStore) {
         var fakeAudio = new FakeAudioDevice();
         return DesktopApplication.builder(session, prefs, prefStore)
                 .directoryChooser(new NativeDirectoryChooser())

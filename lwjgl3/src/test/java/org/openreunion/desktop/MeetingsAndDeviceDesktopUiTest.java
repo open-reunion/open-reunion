@@ -25,7 +25,7 @@ import org.openreunion.desktop.platform.DirectoryChoice;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -107,7 +107,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -529,7 +529,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -686,7 +686,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -823,7 +823,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -949,7 +949,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -1032,7 +1032,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -1129,7 +1129,7 @@ class MeetingsAndDeviceDesktopUiTest {
 
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = ApplicationPreferences.defaults().withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -1229,7 +1229,7 @@ class MeetingsAndDeviceDesktopUiTest {
         ApplicationPreferences prefs = ApplicationPreferences.defaults()
                 .withDefaultImprovements(improvements)
                 .withMediaDirectory(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(

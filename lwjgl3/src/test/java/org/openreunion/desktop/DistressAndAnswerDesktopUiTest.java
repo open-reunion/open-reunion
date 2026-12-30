@@ -19,7 +19,7 @@ import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.initialisation.NewGameSeed;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -72,7 +72,7 @@ class DistressAndAnswerDesktopUiTest {
         OriginalMediaAssumptions.assumeMediaDir(editionName, mediaDir);
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -277,7 +277,7 @@ class DistressAndAnswerDesktopUiTest {
     private static void verifyRefusalBranch(DefinitionCatalogue catalogue, Path mediaDir, Path workDir)
             throws IOException {
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(workDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(workDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(workDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -332,7 +332,7 @@ class DistressAndAnswerDesktopUiTest {
     private static void verifyMissingCommunicatorBranch(DefinitionCatalogue catalogue, Path mediaDir, Path workDir)
             throws IOException {
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
-        var prefStore = new PreferencesStore(workDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(workDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(workDir.resolve("saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -569,7 +569,7 @@ class DistressAndAnswerDesktopUiTest {
     }
 
     private static DesktopApplication newEntryApp(
-            PlaySession session, ApplicationPreferences prefs, PreferencesStore prefStore) {
+            PlaySession session, ApplicationPreferences prefs, PreferencesPersistence prefStore) {
         var fakeAudio = new FakeAudioDevice();
         return DesktopApplication.builder(session, prefs, prefStore)
                 .directoryChooser(new NativeDirectoryChooser())

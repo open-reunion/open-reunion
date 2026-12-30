@@ -16,8 +16,9 @@ import org.openreunion.desktop.settings.SettingsTab;
 import org.openreunion.i18n.LocalisedText;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.i18n.TextCatalogueLoader;
+import org.openreunion.io.preferences.PreferencesLoadReport;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.HeroId;
@@ -166,10 +167,9 @@ class LiveLanguageSwitchDesktopTest {
                 ImprovementSelections.allOff(),
                 43L,
                 new FileSaveStorage(tempDir));
-        var loaded = new DesktopLauncher.LoadedPreferences(ApplicationPreferences.defaults(), "untrusted", true);
-        var app = DesktopApplication.builder(session, loaded.preferences(), persistence)
-                .initialStatusBanner(loaded.startupBanner())
-                .untrustedPreferencesFile(loaded.untrustedExistingFile())
+        var app = DesktopApplication.builder(session, ApplicationPreferences.defaults(), persistence)
+                .preferencesWriter(PreferencesWriter.preservedReadOnly())
+                .initialStatusBanner("untrusted")
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(false)
@@ -188,7 +188,7 @@ class LiveLanguageSwitchDesktopTest {
     @Test
     @DisplayName("Live switch to English (Classic) persists through PreferencesStore and reloads cleanly on restart")
     void persistsClassicEnglishThroughPreferencesStoreAcrossRestart(@TempDir Path tempDir) {
-        var store = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var store = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var session = PlaySession.forSyntheticTesting(
                 catalogue,
@@ -197,11 +197,11 @@ class LiveLanguageSwitchDesktopTest {
                 44L,
                 new FileSaveStorage(tempDir));
 
-        DesktopLauncher.LoadedPreferences initial = DesktopLauncher.loadBasePreferences(store);
-        assertThat(initial.untrustedExistingFile()).isFalse();
+        PreferencesLoadReport initial = DesktopLauncher.loadBasePreferences(store);
+        assertThat(initial.writer().isWritable()).isTrue();
         assertThat(initial.preferences().language()).isEqualTo("en");
 
-        var app = DesktopApplication.launcherBuilder(session, initial, store)
+        var app = DesktopApplication.launcherBuilder(session, initial)
                 .textCatalogue(TextCatalogueLoader.loadForLocaleOrFallback(
                         initial.preferences().language()))
                 .build();
@@ -214,12 +214,12 @@ class LiveLanguageSwitchDesktopTest {
             app.dispose();
         }
 
-        DesktopLauncher.LoadedPreferences reloaded = DesktopLauncher.loadBasePreferences(store);
-        assertThat(reloaded.untrustedExistingFile()).isFalse();
-        assertThat(reloaded.startupBanner()).isEmpty();
+        PreferencesLoadReport reloaded = DesktopLauncher.loadBasePreferences(store);
+        assertThat(reloaded.writer().isWritable()).isTrue();
+        assertThat(reloaded.warningBannerKey()).isEmpty();
         assertThat(reloaded.preferences().language()).isEqualTo("en-classic");
 
-        var restartedApp = DesktopApplication.launcherBuilder(session, reloaded, store)
+        var restartedApp = DesktopApplication.launcherBuilder(session, reloaded)
                 .textCatalogue(TextCatalogueLoader.loadForLocaleOrFallback(
                         reloaded.preferences().language()))
                 .build();
@@ -238,8 +238,8 @@ class LiveLanguageSwitchDesktopTest {
             restartedApp.dispose();
         }
 
-        DesktopLauncher.LoadedPreferences switchedBack = DesktopLauncher.loadBasePreferences(store);
-        assertThat(switchedBack.untrustedExistingFile()).isFalse();
+        PreferencesLoadReport switchedBack = DesktopLauncher.loadBasePreferences(store);
+        assertThat(switchedBack.writer().isWritable()).isTrue();
         assertThat(switchedBack.preferences().language()).isEqualTo("en");
     }
 

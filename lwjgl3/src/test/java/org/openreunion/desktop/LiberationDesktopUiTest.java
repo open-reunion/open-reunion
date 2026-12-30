@@ -31,7 +31,7 @@ import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.json.ParsedJsonObject;
 import org.openreunion.io.json.StrictJson;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.AdmittedMediaSet;
@@ -103,7 +103,7 @@ class LiberationDesktopUiTest {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         ApplicationPreferences prefs =
                 desktopPrefs(mediaDir).withAudio(desktopPrefs(mediaDir).audio().withMusicFormat(MusicFormat.FM));
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("saves"));
 
@@ -368,7 +368,7 @@ class LiberationDesktopUiTest {
         Path completeCopy = copyPlayableComplete(floppyDir, tempDir.resolve("complete-copy"));
         Path mutableCopy = copyPlayableComplete(floppyDir, tempDir.resolve("mutable-copy"));
         ApplicationPreferences prefs = desktopPrefs(mutableCopy);
-        var prefStore = new PreferencesStore(tempDir.resolve("recovery-config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("recovery-config/preferences.json"));
         prefStore.save(prefs);
         var storage = new FileSaveStorage(tempDir.resolve("recovery-saves"));
         PlaySession session = PlaySession.forMediaTesting(
@@ -540,7 +540,7 @@ class LiberationDesktopUiTest {
     private void verifyMissingEndingAssetRecoveryBranch(
             DefinitionCatalogue catalogue, Path mediaDir, MediaRecipe recipe, String expectedMissingPath, Path root)
             throws IOException {
-        var prefStore = new PreferencesStore(root.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(root.resolve("config/preferences.json"));
         ApplicationPreferences prefs = desktopPrefs(mediaDir);
         prefStore.save(prefs);
         var storage = new FileSaveStorage(root.resolve("saves"));
@@ -875,7 +875,7 @@ class LiberationDesktopUiTest {
     }
 
     private static DesktopApplication newEntryApp(
-            PlaySession session, ApplicationPreferences prefs, PreferencesStore prefStore) {
+            PlaySession session, ApplicationPreferences prefs, PreferencesPersistence prefStore) {
         var fakeAudio = new FakeAudioDevice();
         return DesktopApplication.builder(session, prefs, prefStore)
                 .directoryChooser(new NativeDirectoryChooser())

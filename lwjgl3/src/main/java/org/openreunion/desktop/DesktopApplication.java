@@ -5,7 +5,6 @@ import com.badlogic.gdx.Graphics;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -21,9 +20,11 @@ import org.openreunion.desktop.settings.SettingsOverlayKey;
 import org.openreunion.desktop.settings.SettingsOverlayView;
 import org.openreunion.desktop.settings.render.GlSettingsOverlayRenderer;
 import org.openreunion.i18n.TextCatalogue;
+import org.openreunion.i18n.TextKey;
 import org.openreunion.io.i18n.TextCatalogueLoader;
+import org.openreunion.io.preferences.PreferencesLoadReport;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.media.admission.AdmittedMediaSet;
 import org.openreunion.media.admission.MediaVerificationException;
 import org.openreunion.media.presentation.IndexedCanvas;
@@ -150,18 +151,15 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         return new Builder(session, initialPreferences, preferencesPersistence);
     }
 
-    /** Creates a builder pre-configured for production desktop launch from loaded preferences. */
-    static Builder launcherBuilder(
-            PlaySession session,
-            DesktopLauncher.LoadedPreferences loadedPreferences,
-            PreferencesPersistence preferencesPersistence) {
+    /** Creates a builder pre-configured for production desktop launch from a {@link PreferencesLoadReport}. */
+    static Builder launcherBuilder(PlaySession session, PreferencesLoadReport loadedPreferences) {
         Objects.requireNonNull(loadedPreferences, "loadedPreferences");
-        return new Builder(session, loadedPreferences.preferences(), preferencesPersistence)
-                .initialStatusBanner(loadedPreferences.startupBanner())
-                .untrustedPreferencesFile(loadedPreferences.untrustedExistingFile())
+        Builder builder = new Builder(session, loadedPreferences.preferences(), loadedPreferences.writer())
                 .autoPlayIntroOnFirstLaunch(true)
                 .deferAutoPlayUntilCreate(true)
                 .pollSystemPointer(true);
+        loadedPreferences.warningBannerKey().ifPresent(builder::warningBannerKey);
+        return builder;
     }
 
     /** Concise test-harness factory using default chooser, banner, language catalogue, and observers. */
@@ -172,7 +170,11 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         return builder(session, initialPreferences, preferencesPersistence).build();
     }
 
-    private DesktopApplication(Builder builder, TextCatalogue effectiveCatalogue, DirectoryChooser effectiveChooser) {
+    private DesktopApplication(
+            Builder builder,
+            TextCatalogue effectiveCatalogue,
+            DirectoryChooser effectiveChooser,
+            String effectiveBanner) {
         this.session = builder.session;
         this.textCatalogue = effectiveCatalogue;
         this.uiState = new DesktopUiState(this.textCatalogue);
@@ -186,11 +188,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 ? new DesktopAudioController(mediaRoles, builder.audioDeviceFactory)
                 : new DesktopAudioController(mediaRoles);
         this.preferences = new DesktopPreferencesCoordinator(
-                builder.initialPreferences,
-                builder.preferencesPersistence,
-                builder.untrustedPreferencesFile,
-                this.audioController,
-                this.canvasPresenter);
+                builder.initialPreferences, builder.preferencesWriter, this.audioController, this.canvasPresenter);
         this.settingsOverlay = SettingsOverlayController.builder(
                         this.canvasPresenter.filterCatalogue(),
                         effectiveScaling,
@@ -206,7 +204,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 effectiveChooser,
                 this.inputRouter,
                 this.textCatalogue,
-                builder.initialStatusBanner);
+                effectiveBanner);
         this.music = new DesktopScreenMusicCoordinator(
                 this.session, this.mediaRoles, this.audioController, this.preferences);
         this.intro = new DesktopOpeningIntroCoordinator(
@@ -220,7 +218,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 builder.cutsceneArtworkOverrides,
                 builder.autoPlayIntroOnFirstLaunch,
                 !builder.deferAutoPlayUntilCreate);
-        this.slotLabelStore = createSlotLabelStore(builder.preferencesPersistence, this.textCatalogue);
+        this.slotLabelStore = createSlotLabelStore(builder.preferencesWriter, this.textCatalogue);
         this.campaign = new DesktopCampaignCoordinator(
                 this.session,
                 this.mediaRoles,
@@ -242,13 +240,13 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
     static final class Builder {
         private final PlaySession session;
         private final ApplicationPreferences initialPreferences;
-        private final PreferencesPersistence preferencesPersistence;
+        private PreferencesWriter preferencesWriter;
         private DirectoryChooser directoryChooser;
         private boolean pollSystemPointer = true;
         private String initialStatusBanner = "";
+        private TextKey warningBannerKey;
         private FrameObserver frameObserver = (_, _, _, _, _) -> {};
         private DesktopAudioController.AudioDeviceFactory audioDeviceFactory;
-        private boolean untrustedPreferencesFile;
         private boolean autoPlayIntroOnFirstLaunch;
         private boolean deferAutoPlayUntilCreate;
         private ScalingMode sessionScalingOverride;
@@ -259,9 +257,22 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 PlaySession session,
                 ApplicationPreferences initialPreferences,
                 PreferencesPersistence preferencesPersistence) {
+            this(
+                    session,
+                    initialPreferences,
+                    PreferencesWriter.direct(Objects.requireNonNull(preferencesPersistence, "preferencesPersistence")));
+        }
+
+        private Builder(
+                PlaySession session, ApplicationPreferences initialPreferences, PreferencesWriter preferencesWriter) {
             this.session = Objects.requireNonNull(session, "session");
             this.initialPreferences = Objects.requireNonNull(initialPreferences, "initialPreferences");
-            this.preferencesPersistence = Objects.requireNonNull(preferencesPersistence, "preferencesPersistence");
+            this.preferencesWriter = Objects.requireNonNull(preferencesWriter, "preferencesWriter");
+        }
+
+        Builder preferencesWriter(PreferencesWriter value) {
+            this.preferencesWriter = Objects.requireNonNull(value, "preferencesWriter");
+            return this;
         }
 
         Builder directoryChooser(DirectoryChooser value) {
@@ -279,6 +290,11 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             return this;
         }
 
+        Builder warningBannerKey(TextKey value) {
+            this.warningBannerKey = Objects.requireNonNull(value, "warningBannerKey");
+            return this;
+        }
+
         Builder frameObserver(FrameObserver value) {
             this.frameObserver = Objects.requireNonNull(value, "frameObserver");
             return this;
@@ -286,11 +302,6 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
 
         Builder audioDeviceFactory(DesktopAudioController.AudioDeviceFactory value) {
             this.audioDeviceFactory = Objects.requireNonNull(value, "audioDeviceFactory");
-            return this;
-        }
-
-        Builder untrustedPreferencesFile(boolean value) {
-            this.untrustedPreferencesFile = value;
             return this;
         }
 
@@ -326,7 +337,10 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                     : TextCatalogueLoader.loadForLocaleOrFallback(initialPreferences.language());
             DirectoryChooser effectiveChooser =
                     directoryChooser != null ? directoryChooser : new NativeDirectoryChooser(effectiveCatalogue);
-            return new DesktopApplication(this, effectiveCatalogue, effectiveChooser);
+            String effectiveBanner = !initialStatusBanner.isEmpty()
+                    ? initialStatusBanner
+                    : warningBannerKey != null ? effectiveCatalogue.get(warningBannerKey) : "";
+            return new DesktopApplication(this, effectiveCatalogue, effectiveChooser, effectiveBanner);
         }
     }
 
@@ -1541,15 +1555,10 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         return mask;
     }
 
-    private static SaveSlotLabelStore createSlotLabelStore(
-            PreferencesPersistence persistence, TextCatalogue textCatalogue) {
-        if (persistence instanceof PreferencesStore store) {
-            Path parent = store.preferencesFile().getParent();
-            if (parent != null) {
-                return SaveSlotLabelStore.forDirectory(parent, textCatalogue);
-            }
-        }
-        return SaveSlotLabelStore.inMemory(textCatalogue);
+    private static SaveSlotLabelStore createSlotLabelStore(PreferencesWriter writer, TextCatalogue textCatalogue) {
+        return writer.configDirectory()
+                .map(dir -> SaveSlotLabelStore.forDirectory(dir, textCatalogue))
+                .orElseGet(() -> SaveSlotLabelStore.inMemory(textCatalogue));
     }
 
     private static Throwable runCleanupStep(Throwable prior, Runnable step) {

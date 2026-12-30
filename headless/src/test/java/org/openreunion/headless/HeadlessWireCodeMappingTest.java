@@ -20,6 +20,7 @@ import org.openreunion.i18n.LocalisedText;
 import org.openreunion.initialisation.NewGameSeed;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
+import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.model.BattleSide;
 import org.openreunion.model.CardinalDirection;
 import org.openreunion.model.GroundCombatEffect;
@@ -173,7 +174,10 @@ class HeadlessWireCodeMappingTest {
                 {"command":"adjustGroupUnit","fleetId":"1","category":%d,"shipSlot":0,"delta":1}
                 """.formatted(category).strip();
         var result = HeadlessCommandDispatcher.processLine(
-                line, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                line,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
         assertThat(result.outcome().status()).isEqualTo(CommandStatus.REJECTED);
         assertThat(result.outcome().reason()).isEqualTo(RejectionReason.INVALID_TARGET);
         assertThat(result.outcome().detail()).isEqualTo("Unknown fleet equipment category: " + category);
@@ -190,14 +194,20 @@ class HeadlessWireCodeMappingTest {
                 {"command":"adjustGroupUnit","fleetId":"1","category":%d,"shipSlot":0,"delta":1}
                 """.formatted(category).strip();
         var unitResult = HeadlessCommandDispatcher.processLine(
-                unitLine, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                unitLine,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
         assertThat(unitResult.outcome().reason()).isEqualTo(RejectionReason.WRONG_PHASE);
 
         var attachLine = """
                 {"command":"adjustGroupAttachment","fleetId":"1","category":%d,"shipSlot":0,"weaponSlot":0,"delta":1}
                 """.formatted(category).strip();
         var attachResult = HeadlessCommandDispatcher.processLine(
-                attachLine, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                attachLine,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
         assertThat(attachResult.outcome().reason()).isEqualTo(RejectionReason.WRONG_PHASE);
     }
 
@@ -211,7 +221,10 @@ class HeadlessWireCodeMappingTest {
                 {"command":"assignGroundUnitSlot","unitType":%d}
                 """.formatted(unitType).strip();
         var result = HeadlessCommandDispatcher.processLine(
-                line, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                line,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
         assertThat(result.outcome().status()).isEqualTo(CommandStatus.REJECTED);
         assertThat(result.outcome().reason()).isEqualTo(RejectionReason.INVALID_TARGET);
         assertThat(result.outcome().detail()).isEqualTo("Unknown ground unit type index: " + unitType);
@@ -227,7 +240,10 @@ class HeadlessWireCodeMappingTest {
                 {"command":"assignGroundUnitSlot","unitType":%d}
                 """.formatted(unitType).strip();
         var result = HeadlessCommandDispatcher.processLine(
-                line, session, PreferencesPersistence.ephemeral(), ApplicationPreferences.defaults());
+                line,
+                session,
+                PreferencesWriter.direct(PreferencesPersistence.ephemeral()),
+                ApplicationPreferences.defaults());
         assertThat(result.outcome().reason()).isEqualTo(RejectionReason.WRONG_PHASE);
     }
 }

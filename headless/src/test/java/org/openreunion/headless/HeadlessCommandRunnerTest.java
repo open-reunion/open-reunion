@@ -37,7 +37,7 @@ import org.openreunion.io.json.ParsedJsonObject;
 import org.openreunion.io.json.StrictJson;
 import org.openreunion.io.json.StrictJsonException;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NativeSaveCodec;
 import org.openreunion.io.save.NewGameSeedLoader;
@@ -149,7 +149,7 @@ class HeadlessCommandRunnerTest {
         Files.write(mediaRoot.resolve("GRAFIKA/OPTIONS.PIC"), picBytes);
         Files.write(mediaRoot.resolve("SAVE/INIT"), initBytes);
 
-        var prefStore = new PreferencesStore(tempDir.resolve("config/preferences.json"));
+        var prefStore = PreferencesPersistence.forFile(tempDir.resolve("config/preferences.json"));
         var session = PlaySession.create(
                 CATALOGUE,
                 NewGameSeedLoader.loadStandard(CATALOGUE),
@@ -3296,6 +3296,74 @@ class HeadlessCommandRunnerTest {
                             idx, validWireTokens.get(idx).toCanonicalString())
                     .isEqualTo("WRONG_PHASE");
         }
+    }
+
+    @Test
+    @DisplayName(
+            "Headless runner quarantines invalid regular preferences and persists selectMediaDirectory, while preserving non-regular paths untouched")
+    void headlessRunnerQuarantinesInvalidPreferencesAndProtectsNonRegularPaths() throws IOException {
+        byte[] picBytes = "PIC".getBytes(StandardCharsets.UTF_8);
+        byte[] initBytes = "INIT".getBytes(StandardCharsets.UTF_8);
+        var recipe = customRecipe(picBytes, initBytes);
+        Path mediaRoot = tempDir.resolve("media-recovery");
+        Files.createDirectories(mediaRoot.resolve("GRAFIKA"));
+        Files.createDirectories(mediaRoot.resolve("SAVE"));
+        Files.write(mediaRoot.resolve("GRAFIKA/OPTIONS.PIC"), picBytes);
+        Files.write(mediaRoot.resolve("SAVE/INIT"), initBytes);
+
+        // 1. Regular invalid preferences file (retired keyBindings) is quarantined and saving succeeds.
+        Path configDir = tempDir.resolve("config-recovery");
+        Files.createDirectories(configDir);
+        Path prefFile = configDir.resolve("preferences.json");
+        var store = PreferencesPersistence.forFile(prefFile);
+        store.save(ApplicationPreferences.defaults());
+        String legacy = Files.readString(prefFile, StandardCharsets.UTF_8)
+                .replace("\"language\" : \"en\"", "\"keyBindings\" : { },\n  \"language\" : \"en\"");
+        Files.writeString(prefFile, legacy, StandardCharsets.UTF_8);
+
+        var session1 = PlaySession.create(
+                CATALOGUE,
+                NewGameSeedLoader.loadStandard(CATALOGUE),
+                ApplicationPreferences.defaults(),
+                recipe,
+                SaveStorage.unavailable());
+        String script = """
+                {"command":"selectMediaDirectory","directory":"%s"}
+                """.formatted(mediaRoot.toString().replace("\\", "\\\\"));
+        var out1 = new StringWriter();
+        assertThat(HeadlessCommandRunner.run(
+                        new BufferedReader(new StringReader(script)), new PrintWriter(out1), session1, store))
+                .isZero();
+        assertThat(parseLines(out1.toString()).getFirst().requireString("status"))
+                .isEqualTo("APPLIED");
+        assertThat(store.load().mediaDirectory()).isNotNull();
+        try (var children = Files.list(configDir)) {
+            var backups = children.filter(p -> p.getFileName().toString().startsWith("preferences.json.invalid-"))
+                    .toList();
+            assertThat(backups).hasSize(1);
+            assertThat(Files.readString(backups.getFirst(), StandardCharsets.UTF_8))
+                    .isEqualTo(legacy);
+        }
+
+        // 2. Non-regular path (directory) stays untouched and selectMediaDirectory does not overwrite it.
+        Path dirPrefs = tempDir.resolve("dir-preferences.json");
+        Files.createDirectories(dirPrefs);
+        var session2 = PlaySession.create(
+                CATALOGUE,
+                NewGameSeedLoader.loadStandard(CATALOGUE),
+                ApplicationPreferences.defaults(),
+                recipe,
+                SaveStorage.unavailable());
+        var out2 = new StringWriter();
+        assertThat(HeadlessCommandRunner.run(
+                        new BufferedReader(new StringReader(script)),
+                        new PrintWriter(out2),
+                        session2,
+                        PreferencesPersistence.forFile(dirPrefs)))
+                .isZero();
+        assertThat(parseLines(out2.toString()).getFirst().requireString("status"))
+                .isEqualTo("APPLIED");
+        assertThat(Files.isDirectory(dirPrefs)).isTrue();
     }
 
     private static void applyCommand(PlaySession session, GameCommand command) {

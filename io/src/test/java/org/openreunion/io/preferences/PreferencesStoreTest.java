@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openreunion.i18n.TextKey;
 import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.AudioPreferences;
@@ -35,7 +36,7 @@ class PreferencesStoreTest {
     @DisplayName("Preferences store persists external settings and rejects malformed updates without overwriting")
     void persistsAndValidatesExternalPreferences() throws IOException {
         Path file = tempDir.resolve("config/preferences.json");
-        var store = new PreferencesStore(file);
+        var store = PreferencesStore.create(file);
         assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
 
         var mediaDir = tempDir.resolve("media");
@@ -92,14 +93,14 @@ class PreferencesStoreTest {
                 corruptFile,
                 validSnapshot.replace("\"language\" : \"en\"", "\"language\" : \"fr\""),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(corruptFile).load())
+        assertThatThrownBy(() -> PreferencesStore.create(corruptFile).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("language");
 
         Path unknownFieldFile = tempDir.resolve("unknown-field.json");
         Files.writeString(
                 unknownFieldFile, validSnapshot.replace("\"language\"", "\"legacyMode\": true, \"language\""));
-        assertThatThrownBy(() -> new PreferencesStore(unknownFieldFile).load())
+        assertThatThrownBy(() -> PreferencesStore.create(unknownFieldFile).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("legacyMode");
     }
@@ -108,21 +109,21 @@ class PreferencesStoreTest {
     @DisplayName("Preferences store rejects symlinks, NUL media paths, invalid UTF-8, BOM, and oversized files")
     void rejectsInvalidPathsUtf8BomAndOversizedFiles() throws IOException {
         Path validFile = tempDir.resolve("valid/preferences.json");
-        var store = new PreferencesStore(validFile);
+        var store = PreferencesStore.create(validFile);
         store.save(ApplicationPreferences.defaults());
         byte[] validBytes = Files.readAllBytes(validFile);
         String validSnapshot = new String(validBytes, StandardCharsets.UTF_8);
 
         Path symlinkFile = tempDir.resolve("symlink-preferences.json");
         Files.createSymbolicLink(symlinkFile, validFile);
-        assertThatThrownBy(() -> new PreferencesStore(symlinkFile).load()).isInstanceOf(PreferencesException.class);
+        assertThatThrownBy(() -> PreferencesStore.create(symlinkFile).load()).isInstanceOf(PreferencesException.class);
 
         String nulMediaJson = validSnapshot.replace(
                 "\"language\" : \"en\"", "\"mediaDirectory\" : \"bad\\u0000path\", \"language\" : \"en\"");
         assertThat(nulMediaJson).isNotEqualTo(validSnapshot);
         Path nulMediaFile = tempDir.resolve("nul-media.json");
         Files.writeString(nulMediaFile, nulMediaJson, StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(nulMediaFile).load()).isInstanceOf(PreferencesException.class);
+        assertThatThrownBy(() -> PreferencesStore.create(nulMediaFile).load()).isInstanceOf(PreferencesException.class);
 
         Path bomFile = tempDir.resolve("bom-preferences.json");
         byte[] withBom = new byte[validBytes.length + 3];
@@ -131,15 +132,16 @@ class PreferencesStoreTest {
         withBom[2] = (byte) 0xBF;
         System.arraycopy(validBytes, 0, withBom, 3, validBytes.length);
         Files.write(bomFile, withBom);
-        assertThatThrownBy(() -> new PreferencesStore(bomFile).load()).isInstanceOf(PreferencesException.class);
+        assertThatThrownBy(() -> PreferencesStore.create(bomFile).load()).isInstanceOf(PreferencesException.class);
 
         Path invalidUtf8File = tempDir.resolve("bad-utf8-preferences.json");
         Files.write(invalidUtf8File, new byte[] {'{', '"', 'k', '"', ':', '"', (byte) 0xFF, '"', '}'});
-        assertThatThrownBy(() -> new PreferencesStore(invalidUtf8File).load()).isInstanceOf(PreferencesException.class);
+        assertThatThrownBy(() -> PreferencesStore.create(invalidUtf8File).load())
+                .isInstanceOf(PreferencesException.class);
 
         Path oversizedFile = tempDir.resolve("oversized.json");
         Files.write(oversizedFile, new byte[64 * 1024 + 1]);
-        assertThatThrownBy(() -> new PreferencesStore(oversizedFile).load())
+        assertThatThrownBy(() -> PreferencesStore.create(oversizedFile).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("exceeds maximum size");
     }
@@ -149,7 +151,7 @@ class PreferencesStoreTest {
             "Preferences store rejects -0, floating-point scalars, string coercions, duplicate keys, explicit nulls, and trailing tokens")
     void rejectsNonStrictJsonInPreferences() throws IOException {
         Path validFile = tempDir.resolve("strict/preferences.json");
-        var store = new PreferencesStore(validFile);
+        var store = PreferencesStore.create(validFile);
         store.save(ApplicationPreferences.defaults());
         String validSnapshot = Files.readString(validFile, StandardCharsets.UTF_8);
 
@@ -188,7 +190,7 @@ class PreferencesStoreTest {
             assertThat(mutated).isNotEqualTo(validSnapshot);
             Path badFile = tempDir.resolve("strict-bad-" + i + ".json");
             Files.writeString(badFile, mutated, StandardCharsets.UTF_8);
-            assertThatThrownBy(() -> new PreferencesStore(badFile).load())
+            assertThatThrownBy(() -> PreferencesStore.create(badFile).load())
                     .withFailMessage("Expected PreferencesException for case %d", i)
                     .isInstanceOf(PreferencesException.class);
         }
@@ -215,7 +217,7 @@ class PreferencesStoreTest {
             "Preferences store enforces closed schemaVersion 1 and rejects other versions, missing fields, and unknown keys")
     void enforcesClosedSchemaVersionOneAndRejectsInvalidSchemas() throws IOException {
         Path validFile = tempDir.resolve("v1/preferences.json");
-        var store = new PreferencesStore(validFile);
+        var store = PreferencesStore.create(validFile);
         store.save(ApplicationPreferences.defaults());
         String validJson = Files.readString(validFile, StandardCharsets.UTF_8).replace("\r\n", "\n");
         assertThat(validJson).contains("\"schemaVersion\" : 1");
@@ -226,7 +228,7 @@ class PreferencesStoreTest {
                     badFile,
                     validJson.replace("\"schemaVersion\" : 1", "\"schemaVersion\" : " + badVersion),
                     StandardCharsets.UTF_8);
-            assertThatThrownBy(() -> new PreferencesStore(badFile).load())
+            assertThatThrownBy(() -> PreferencesStore.create(badFile).load())
                     .as("Reject unsupported schemaVersion %d", badVersion)
                     .isInstanceOf(PreferencesException.class)
                     .hasMessageContaining("schemaVersion");
@@ -236,7 +238,7 @@ class PreferencesStoreTest {
         String missingVersionJson = validJson.replace("  \"schemaVersion\" : 1,\n", "");
         assertThat(missingVersionJson).isNotEqualTo(validJson);
         Files.writeString(missingVersion, missingVersionJson, StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(missingVersion).load())
+        assertThatThrownBy(() -> PreferencesStore.create(missingVersion).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("schemaVersion");
 
@@ -245,7 +247,7 @@ class PreferencesStoreTest {
                 legacyEmptyKeyBindings,
                 validJson.replace("\"language\" : \"en\"", "\"keyBindings\" : { },\n  \"language\" : \"en\""),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(legacyEmptyKeyBindings).load())
+        assertThatThrownBy(() -> PreferencesStore.create(legacyEmptyKeyBindings).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("keyBindings");
 
@@ -256,7 +258,7 @@ class PreferencesStoreTest {
                         "\"language\" : \"en\"",
                         "\"keyBindings\" : { \"confirm\" : \"Enter\" },\n  \"language\" : \"en\""),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(legacyKeyBindings).load())
+        assertThatThrownBy(() -> PreferencesStore.create(legacyKeyBindings).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("keyBindings");
 
@@ -265,7 +267,7 @@ class PreferencesStoreTest {
                 unknownTopLevel,
                 validJson.replace("\"language\" : \"en\"", "\"extraKey\" : true,\n  \"language\" : \"en\""),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(unknownTopLevel).load())
+        assertThatThrownBy(() -> PreferencesStore.create(unknownTopLevel).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("extraKey");
 
@@ -274,7 +276,7 @@ class PreferencesStoreTest {
                 unknownWindow,
                 validJson.replace("\"maximized\" : false", "\"maximized\" : false,\n    \"fullscreen\" : true"),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(unknownWindow).load())
+        assertThatThrownBy(() -> PreferencesStore.create(unknownWindow).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("fullscreen");
 
@@ -283,7 +285,7 @@ class PreferencesStoreTest {
                 unknownAudio,
                 validJson.replace("\"muted\" : false", "\"muted\" : false,\n    \"surround\" : true"),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(unknownAudio).load())
+        assertThatThrownBy(() -> PreferencesStore.create(unknownAudio).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("surround");
 
@@ -312,7 +314,7 @@ class PreferencesStoreTest {
             String finalMutated = mutated.replace(",\n  }", "\n  }").replace(",\n    }", "\n    }");
             Path missingField = tempDir.resolve("missing-field-" + i + ".json");
             Files.writeString(missingField, finalMutated, StandardCharsets.UTF_8);
-            assertThatThrownBy(() -> new PreferencesStore(missingField).load())
+            assertThatThrownBy(() -> PreferencesStore.create(missingField).load())
                     .as("Reject missing required v1 field snippet: %s", snippet.trim())
                     .isInstanceOf(PreferencesException.class);
         }
@@ -338,7 +340,7 @@ class PreferencesStoreTest {
                 """;
         Path oldV1File = tempDir.resolve("old-v1-shape.json");
         Files.writeString(oldV1File, oldV1Shape, StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(oldV1File).load()).isInstanceOf(PreferencesException.class);
+        assertThatThrownBy(() -> PreferencesStore.create(oldV1File).load()).isInstanceOf(PreferencesException.class);
     }
 
     @Test
@@ -348,7 +350,7 @@ class PreferencesStoreTest {
         assertThat(TextCatalogueLoader.bundledLocales()).contains("en", "en-classic");
 
         Path file = tempDir.resolve("locales/preferences.json");
-        var store = new PreferencesStore(file);
+        var store = PreferencesStore.create(file);
         for (String locale : TextCatalogueLoader.bundledLocales()) {
             var prefs = ApplicationPreferences.defaults().withLanguage(locale);
             store.save(prefs);
@@ -374,7 +376,7 @@ class PreferencesStoreTest {
                 Files.readString(file, StandardCharsets.UTF_8)
                         .replace("\"language\" : \"en-classic\"", "\"language\" : \"EN-CLASSIC\""),
                 StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> new PreferencesStore(wrongCaseFile).load())
+        assertThatThrownBy(() -> PreferencesStore.create(wrongCaseFile).load())
                 .isInstanceOf(PreferencesException.class)
                 .hasMessageContaining("language");
     }
@@ -386,15 +388,18 @@ class PreferencesStoreTest {
         Path configDir = tempDir.resolve("recovery");
         Files.createDirectories(configDir);
         Path file = configDir.resolve("preferences.json");
-        var store = new PreferencesStore(file);
         Clock t1 = Clock.fixed(Instant.parse("2026-12-30T05:30:00Z"), ZoneOffset.UTC);
+        var store = PreferencesStore.create(file, t1);
 
         // Clean missing file returns Loaded(defaults) without creating a file.
-        assertThat(store.loadWithRecovery(t1))
-                .isEqualTo(new PreferencesLoadOutcome.Loaded(ApplicationPreferences.defaults()));
+        assertThat(store.open()).isInstanceOfSatisfying(PreferencesLoadReport.Loaded.class, loaded -> {
+            assertThat(loaded.preferences()).isEqualTo(ApplicationPreferences.defaults());
+            assertThat(loaded.writer().isWritable()).isTrue();
+            assertThat(loaded.warningBannerKey()).isEmpty();
+        });
         assertThat(file).doesNotExist();
 
-        // Legacy keyBindings regular file is rejected by read-only load() and quarantined by loadWithRecovery().
+        // Legacy keyBindings regular file is rejected by read-only load() and quarantined by open().
         store.save(ApplicationPreferences.defaults());
         String legacyKeyBindings = Files.readString(file, StandardCharsets.UTF_8)
                 .replace("\"language\" : \"en\"", "\"keyBindings\" : { },\n  \"language\" : \"en\"");
@@ -408,10 +413,13 @@ class PreferencesStoreTest {
         assertThat(Files.readString(file, StandardCharsets.UTF_8)).isEqualTo(legacyKeyBindings);
         assertThat(listInvalidBackups(configDir)).isEmpty();
 
-        PreferencesLoadOutcome legacyOutcome = store.loadWithRecovery(t1);
-        assertThat(legacyOutcome).isInstanceOfSatisfying(PreferencesLoadOutcome.QuarantinedAndReset.class, q -> {
+        PreferencesLoadReport legacyOutcome = store.open();
+        assertThat(legacyOutcome).isInstanceOfSatisfying(PreferencesLoadReport.QuarantinedAndReset.class, q -> {
             assertThat(q.preferences()).isEqualTo(ApplicationPreferences.defaults());
+            assertThat(q.writer().isWritable()).isTrue();
             assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053000Z");
+            assertThat(q.summaryReason()).contains("keyBindings").doesNotContain("(class ");
+            assertThat(q.warningBannerKey()).contains(TextKey.PLATFORM_PREFS_QUARANTINED_WARNING);
             assertThat(q.cause().failureKind()).isEqualTo(PreferencesException.FailureKind.CONTENT_OR_SCHEMA);
         });
         assertThat(Files.readString(
@@ -423,20 +431,20 @@ class PreferencesStoreTest {
         Clock t2 = Clock.fixed(Instant.parse("2026-12-30T05:31:00Z"), ZoneOffset.UTC);
         String malformed = "{ broken json";
         Files.writeString(file, malformed, StandardCharsets.UTF_8);
-        assertThat(store.loadWithRecovery(t2))
+        assertThat(PreferencesStore.create(file, t2).open())
                 .isInstanceOfSatisfying(
-                        PreferencesLoadOutcome.QuarantinedAndReset.class,
+                        PreferencesLoadReport.QuarantinedAndReset.class,
                         q -> assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053100Z"));
         assertThat(Files.readString(
                         configDir.resolve("preferences.json.invalid-20261230T053100Z"), StandardCharsets.UTF_8))
                 .isEqualTo(malformed);
 
         Clock t3 = Clock.fixed(Instant.parse("2026-12-30T05:32:00Z"), ZoneOffset.UTC);
-        String oversized = "x".repeat(PreferencesStore.MAX_PREFERENCES_BYTES + 16);
+        String oversized = "x".repeat(AtomicPreferencesFile.MAX_PREFERENCES_BYTES + 16);
         Files.writeString(file, oversized, StandardCharsets.UTF_8);
-        assertThat(store.loadWithRecovery(t3))
+        assertThat(PreferencesStore.create(file, t3).open())
                 .isInstanceOfSatisfying(
-                        PreferencesLoadOutcome.QuarantinedAndReset.class,
+                        PreferencesLoadReport.QuarantinedAndReset.class,
                         q -> assertThat(q.backupFileName()).isEqualTo("preferences.json.invalid-20261230T053200Z"));
         assertThat(Files.size(configDir.resolve("preferences.json.invalid-20261230T053200Z")))
                 .isEqualTo(oversized.length());
@@ -445,12 +453,11 @@ class PreferencesStoreTest {
 
     @Test
     @DisplayName(
-            "loadWithRecovery resolves same-second collisions without clobbering, caps backups at 3, pins new backup on clock skew, and ignores unrelated files or symlinks")
+            "open resolves same-second collisions without clobbering, caps backups at 3, pins new backup on clock skew, and ignores unrelated files or symlinks")
     void loadWithRecoveryHandlesCollisionsRetentionAndClockSkew() throws IOException {
         Path configDir = tempDir.resolve("retention");
         Files.createDirectories(configDir);
         Path file = configDir.resolve("preferences.json");
-        var store = new PreferencesStore(file);
 
         Path unrelated = configDir.resolve("preferences.json.invalid-notes.txt");
         Files.writeString(unrelated, "keep me", StandardCharsets.UTF_8);
@@ -467,10 +474,11 @@ class PreferencesStoreTest {
 
         // Three collisions within the exact same second produce base, -1, -2 without overwriting.
         Clock sameSecond = Clock.fixed(Instant.parse("2026-12-30T06:00:00Z"), ZoneOffset.UTC);
+        var sameSecondStore = PreferencesStore.create(file, sameSecond);
         for (int i = 0; i < 3; i++) {
             Files.writeString(file, "{ bad-" + i, StandardCharsets.UTF_8);
-            var outcome = store.loadWithRecovery(sameSecond);
-            assertThat(outcome).isInstanceOf(PreferencesLoadOutcome.QuarantinedAndReset.class);
+            var outcome = sameSecondStore.open();
+            assertThat(outcome).isInstanceOf(PreferencesLoadReport.QuarantinedAndReset.class);
         }
         assertThat(Files.readString(
                         configDir.resolve("preferences.json.invalid-20261230T060000Z"), StandardCharsets.UTF_8))
@@ -484,9 +492,11 @@ class PreferencesStoreTest {
 
         // Fourth and fifth invalid files at later timestamps prune oldest regular backups down to 3.
         Files.writeString(file, "{ bad-3", StandardCharsets.UTF_8);
-        store.loadWithRecovery(Clock.fixed(Instant.parse("2026-12-30T06:01:00Z"), ZoneOffset.UTC));
+        PreferencesStore.create(file, Clock.fixed(Instant.parse("2026-12-30T06:01:00Z"), ZoneOffset.UTC))
+                .open();
         Files.writeString(file, "{ bad-4", StandardCharsets.UTF_8);
-        store.loadWithRecovery(Clock.fixed(Instant.parse("2026-12-30T06:02:00Z"), ZoneOffset.UTC));
+        PreferencesStore.create(file, Clock.fixed(Instant.parse("2026-12-30T06:02:00Z"), ZoneOffset.UTC))
+                .open();
 
         List<String> kept = listInvalidBackups(configDir).stream()
                 .filter(p -> !Files.isSymbolicLink(p))
@@ -494,7 +504,7 @@ class PreferencesStoreTest {
                 .sorted()
                 .toList();
         assertThat(kept)
-                .hasSize(PreferencesStore.MAX_INVALID_BACKUPS)
+                .hasSize(InvalidFileQuarantine.MAX_INVALID_BACKUPS)
                 .containsExactly(
                         "preferences.json.invalid-20261230T060000Z-2",
                         "preferences.json.invalid-20261230T060100Z",
@@ -502,15 +512,17 @@ class PreferencesStoreTest {
 
         // Backward clock jump pins the newly created backup rather than immediately deleting it.
         Files.writeString(file, "{ bad-skew", StandardCharsets.UTF_8);
-        var skewOutcome = store.loadWithRecovery(Clock.fixed(Instant.parse("2025-01-01T00:00:00Z"), ZoneOffset.UTC));
-        assertThat(skewOutcome).isInstanceOf(PreferencesLoadOutcome.QuarantinedAndReset.class);
+        var skewOutcome = PreferencesStore.create(
+                        file, Clock.fixed(Instant.parse("2025-01-01T00:00:00Z"), ZoneOffset.UTC))
+                .open();
+        assertThat(skewOutcome).isInstanceOf(PreferencesLoadReport.QuarantinedAndReset.class);
         List<String> keptAfterSkew = listInvalidBackups(configDir).stream()
                 .filter(p -> !Files.isSymbolicLink(p))
                 .map(p -> p.getFileName().toString())
                 .sorted()
                 .toList();
         assertThat(keptAfterSkew)
-                .hasSize(PreferencesStore.MAX_INVALID_BACKUPS)
+                .hasSize(InvalidFileQuarantine.MAX_INVALID_BACKUPS)
                 .containsExactly(
                         "preferences.json.invalid-20250101T000000Z",
                         "preferences.json.invalid-20261230T060100Z",
@@ -525,19 +537,19 @@ class PreferencesStoreTest {
     }
 
     @Test
-    @DisplayName(
-            "loadWithRecovery preserves symlinks, directories, and files in unwritable directories without modifying them")
+    @DisplayName("open preserves symlinks, directories, and files in unwritable directories without modifying them")
     void loadWithRecoveryPreservesNonRegularAndUnwritablePaths() throws IOException {
         Clock clock = Clock.fixed(Instant.parse("2026-12-30T07:00:00Z"), ZoneOffset.UTC);
 
         // Directory at preferences path.
         Path dirPath = tempDir.resolve("dir-prefs.json");
         Files.createDirectories(dirPath);
-        assertThat(new PreferencesStore(dirPath).loadWithRecovery(clock))
-                .isInstanceOfSatisfying(
-                        PreferencesLoadOutcome.UnreadablePreserved.class,
-                        u -> assertThat(u.cause().failureKind())
-                                .isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE));
+        assertThat(PreferencesStore.create(dirPath, clock).open())
+                .isInstanceOfSatisfying(PreferencesLoadReport.UnreadablePreserved.class, u -> {
+                    assertThat(u.writer().isWritable()).isFalse();
+                    assertThat(u.warningBannerKey()).contains(TextKey.PLATFORM_PREFS_LOAD_WARNING);
+                    assertThat(u.cause().failureKind()).isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE);
+                });
         assertThat(Files.isDirectory(dirPath)).isTrue();
 
         // Symlink at preferences path pointing to invalid JSON must stay untouched.
@@ -552,11 +564,12 @@ class PreferencesStoreTest {
             // Symlinks unavailable on host filesystem.
         }
         if (linkCreated) {
-            assertThat(new PreferencesStore(linkPath).loadWithRecovery(clock))
-                    .isInstanceOfSatisfying(
-                            PreferencesLoadOutcome.UnreadablePreserved.class,
-                            u -> assertThat(u.cause().failureKind())
-                                    .isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE));
+            assertThat(PreferencesStore.create(linkPath, clock).open())
+                    .isInstanceOfSatisfying(PreferencesLoadReport.UnreadablePreserved.class, u -> {
+                        assertThat(u.writer().isWritable()).isFalse();
+                        assertThat(u.cause().failureKind())
+                                .isEqualTo(PreferencesException.FailureKind.NON_REGULAR_FILE);
+                    });
             assertThat(Files.isSymbolicLink(linkPath)).isTrue();
             assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("{ broken }");
         }
@@ -569,8 +582,10 @@ class PreferencesStoreTest {
         boolean madeReadOnly = roDir.toFile().setWritable(false);
         Assumptions.assumeTrue(madeReadOnly && !Files.isWritable(roDir), "Host allows writing despite chmod -w");
         try {
-            assertThat(new PreferencesStore(roFile).loadWithRecovery(clock))
-                    .isInstanceOf(PreferencesLoadOutcome.UnreadablePreserved.class);
+            assertThat(PreferencesStore.create(roFile, clock).open())
+                    .isInstanceOfSatisfying(
+                            PreferencesLoadReport.UnreadablePreserved.class,
+                            u -> assertThat(u.writer().isWritable()).isFalse());
             assertThat(Files.readString(roFile, StandardCharsets.UTF_8)).isEqualTo("{ broken }");
             assertThat(listInvalidBackups(roDir)).isEmpty();
         } finally {
@@ -579,16 +594,32 @@ class PreferencesStoreTest {
     }
 
     @Test
-    @DisplayName("QuarantinedAndReset rejects blank or path-separator backupFileName values")
+    @DisplayName("PreferencesLoadReport validates invariants on QuarantinedAndReset and UnreadablePreserved")
     void quarantinedOutcomeRejectsUnsafeBackupFileNames() {
         var cause = new PreferencesException("invalid");
         var prefs = ApplicationPreferences.defaults();
-        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, " ", cause))
+        var readOnly = PreferencesWriter.preservedReadOnly();
+        var writable = PreferencesWriter.direct(PreferencesPersistence.ephemeral());
+        assertThatThrownBy(() -> new PreferencesLoadReport.QuarantinedAndReset(prefs, writable, " ", "reason", cause))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, "sub/backup.json", cause))
+        assertThatThrownBy(() -> new PreferencesLoadReport.QuarantinedAndReset(
+                        prefs, writable, "sub/backup.json", "reason", cause))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PreferencesLoadOutcome.QuarantinedAndReset(prefs, "sub\\backup.json", cause))
+        assertThatThrownBy(() -> new PreferencesLoadReport.QuarantinedAndReset(
+                        prefs, writable, "sub\\backup.json", "reason", cause))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PreferencesLoadReport.QuarantinedAndReset(
+                        prefs, writable, "preferences.json.invalid-20261230T053000Z", " ", cause))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PreferencesLoadReport.QuarantinedAndReset(
+                        prefs, readOnly, "preferences.json.invalid-20261230T053000Z", "reason", cause))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PreferencesLoadReport.UnreadablePreserved(prefs, writable, cause))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new PreferencesLoadReport.UnreadablePreserved(prefs, readOnly, cause)
+                        .writer()
+                        .isWritable())
+                .isFalse();
     }
 
     private static List<Path> listInvalidBackups(Path directory) throws IOException {

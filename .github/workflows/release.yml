@@ -475,7 +475,7 @@ jobs:
           import org.lwjgl.system.MemoryUtil;
           import org.openreunion.definitions.DefinitionCatalogue;
           import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
-          import org.openreunion.io.preferences.PreferencesStore;
+          import org.openreunion.io.preferences.PreferencesPersistence;
           import org.openreunion.preferences.ApplicationPreferences;
 
           public final class ReleaseSmokeProbe {
@@ -489,7 +489,7 @@ jobs:
                       if (catalogue.systems().isEmpty()) {
                           throw new AssertionError("Empty system catalogue");
                       }
-                      var store = new PreferencesStore(prefsFile);
+                      var store = PreferencesPersistence.forFile(prefsFile);
                       ApplicationPreferences defaults = ApplicationPreferences.defaults();
                       store.save(defaults);
                       ApplicationPreferences loaded = store.load();
@@ -655,7 +655,7 @@ jobs:
           import org.lwjgl.system.MemoryUtil;
           import org.openreunion.definitions.DefinitionCatalogue;
           import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
-          import org.openreunion.io.preferences.PreferencesStore;
+          import org.openreunion.io.preferences.PreferencesPersistence;
           import org.openreunion.preferences.ApplicationPreferences;
 
           public final class ReleaseSmokeProbe {
@@ -669,7 +669,7 @@ jobs:
                       if (catalogue.systems().isEmpty()) {
                           throw new AssertionError("Empty system catalogue");
                       }
-                      var store = new PreferencesStore(prefsFile);
+                      var store = PreferencesPersistence.forFile(prefsFile);
                       ApplicationPreferences defaults = ApplicationPreferences.defaults();
                       store.save(defaults);
                       ApplicationPreferences loaded = store.load();
@@ -1011,7 +1011,7 @@ jobs:
           import org.lwjgl.system.MemoryUtil;
           import org.openreunion.definitions.DefinitionCatalogue;
           import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
-          import org.openreunion.io.preferences.PreferencesStore;
+          import org.openreunion.io.preferences.PreferencesPersistence;
           import org.openreunion.preferences.ApplicationPreferences;
 
           public final class ReleaseSmokeProbe {
@@ -1025,7 +1025,7 @@ jobs:
                       if (catalogue.systems().isEmpty()) {
                           throw new AssertionError("Empty system catalogue");
                       }
-                      var store = new PreferencesStore(prefsFile);
+                      var store = PreferencesPersistence.forFile(prefsFile);
                       ApplicationPreferences defaults = ApplicationPreferences.defaults();
                       store.save(defaults);
                       ApplicationPreferences loaded = store.load();

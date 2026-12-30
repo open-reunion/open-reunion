@@ -28,11 +28,11 @@ import org.openreunion.desktop.platform.InitialDirectory;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
 import org.openreunion.headless.HeadlessCommandRunner;
 import org.openreunion.i18n.TextCatalogue;
+import org.openreunion.i18n.TextKey;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.HeroId;
@@ -384,7 +384,7 @@ class DesktopUiLayoutTest {
             "DesktopLauncher quarantines invalid regular prefs, preserves non-regular paths, and chooser respects cancel")
     void desktopLauncherFallsBackOnInvalidPrefsAndChooserRespectsCancel(@TempDir Path tempDir) throws IOException {
         Path prefFile = tempDir.resolve("preferences.json");
-        var store = new PreferencesStore(prefFile);
+        var store = PreferencesPersistence.forFile(prefFile);
         store.save(ApplicationPreferences.defaults());
         String original = Files.readString(prefFile, StandardCharsets.UTF_8);
         String corruptJson = original.replaceFirst(
@@ -394,9 +394,8 @@ class DesktopUiLayoutTest {
 
         var loaded = DesktopLauncher.loadBasePreferences(store);
         assertThat(loaded.preferences()).isEqualTo(ApplicationPreferences.defaults());
-        assertThat(loaded.untrustedExistingFile()).isFalse();
-        assertThat(loaded.startupBanner()).isNotBlank();
-        assertThat(loaded.startupBanner()).doesNotContain(tempDir.toString());
+        assertThat(loaded.writer().isWritable()).isTrue();
+        assertThat(loaded.warningBannerKey()).contains(TextKey.PLATFORM_PREFS_QUARANTINED_WARNING);
         assertThat(store.load()).isEqualTo(ApplicationPreferences.defaults());
         try (var children = Files.list(tempDir)) {
             List<Path> backups = children.filter(
@@ -410,11 +409,10 @@ class DesktopUiLayoutTest {
         // Non-regular path (directory) must stay untouched and block saves.
         Path dirPrefs = tempDir.resolve("dir-preferences.json");
         Files.createDirectories(dirPrefs);
-        var preserved = DesktopLauncher.loadBasePreferences(new PreferencesStore(dirPrefs));
+        var preserved = DesktopLauncher.loadBasePreferences(PreferencesPersistence.forFile(dirPrefs));
         assertThat(preserved.preferences()).isEqualTo(ApplicationPreferences.defaults());
-        assertThat(preserved.untrustedExistingFile()).isTrue();
-        assertThat(preserved.startupBanner()).isNotBlank().isNotEqualTo(loaded.startupBanner());
-        assertThat(preserved.startupBanner()).doesNotContain(tempDir.toString());
+        assertThat(preserved.writer().isWritable()).isFalse();
+        assertThat(preserved.warningBannerKey()).contains(TextKey.PLATFORM_PREFS_LOAD_WARNING);
         assertThat(Files.isDirectory(dirPrefs)).isTrue();
 
         var chooser = new NativeDirectoryChooser();

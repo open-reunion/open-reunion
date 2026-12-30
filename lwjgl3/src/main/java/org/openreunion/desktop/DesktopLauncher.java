@@ -19,7 +19,6 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWImage;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.cutscene.CutsceneArtworkOverrideSource;
-import org.openreunion.diagnostics.OperationalFailure;
 import org.openreunion.i18n.TextCatalogue;
 import org.openreunion.i18n.TextKey;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
@@ -27,10 +26,8 @@ import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.platform.UserDirectories;
 import org.openreunion.io.platform.UserDirectories.DirectoryKind;
-import org.openreunion.io.preferences.PreferencesException;
-import org.openreunion.io.preferences.PreferencesLoadOutcome;
+import org.openreunion.io.preferences.PreferencesLoadReport;
 import org.openreunion.io.preferences.PreferencesPersistence;
-import org.openreunion.io.preferences.PreferencesStore;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.admission.MediaRecipe;
@@ -41,7 +38,6 @@ import org.openreunion.preferences.WindowPreferences;
 import org.openreunion.session.PlaySession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 
 /** Opens the desktop window and closes logging when the backend stops. */
 public final class DesktopLauncher {
@@ -108,7 +104,7 @@ public final class DesktopLauncher {
         try {
             DesktopLogging.initialise();
             PreferencesPersistence preferencesPersistence = resolvePreferencesPersistence(options);
-            LoadedPreferences loaded = loadBasePreferences(preferencesPersistence);
+            PreferencesLoadReport loaded = loadBasePreferences(preferencesPersistence);
             ApplicationPreferences basePreferences = loaded.preferences();
             ApplicationPreferences sessionPreferences = options.mediaDirectory()
                     .map(basePreferences::withMediaDirectory)
@@ -123,7 +119,7 @@ public final class DesktopLauncher {
                     sessionPreferences,
                     loadProductionRecipe(),
                     saveStorage);
-            var appBuilder = DesktopApplication.launcherBuilder(session, loaded, preferencesPersistence)
+            var appBuilder = DesktopApplication.launcherBuilder(session, loaded)
                     .textCatalogue(textCatalogue)
                     .cutsceneArtworkOverrides(resolveCutsceneArtworkOverrides(options));
             options.scalingMode().ifPresent(appBuilder::sessionScalingOverride);
@@ -151,90 +147,11 @@ public final class DesktopLauncher {
         runWindowAfterLoggingInit(window, windowPreferences);
     }
 
-    record LoadedPreferences(ApplicationPreferences preferences, String startupBanner, boolean untrustedExistingFile) {}
-
-    private static final int MAX_FAILURE_SUMMARY_CHARS = 200;
-
-    static LoadedPreferences loadBasePreferences(PreferencesPersistence preferencesPersistence) {
+    static PreferencesLoadReport loadBasePreferences(PreferencesPersistence preferencesPersistence) {
         Objects.requireNonNull(preferencesPersistence, "preferencesPersistence");
-        return switch (preferencesPersistence.loadWithRecovery()) {
-            case PreferencesLoadOutcome.Loaded(ApplicationPreferences prefs) -> new LoadedPreferences(prefs, "", false);
-            case PreferencesLoadOutcome.QuarantinedAndReset(
-                    ApplicationPreferences prefs,
-                    String backupFileName,
-                    PreferencesException cause) -> {
-                LOG.warn(
-                        "Preferences file could not be loaded ({}); backed up to {} and reset to defaults",
-                        summarisePreferencesFailure(cause),
-                        backupFileName);
-                LOG.info("Preferences load failure details", cause);
-                yield new LoadedPreferences(
-                        prefs,
-                        TextCatalogueLoader.loadEnglish().get(TextKey.PLATFORM_PREFS_QUARANTINED_WARNING),
-                        false);
-            }
-            case PreferencesLoadOutcome.UnreadablePreserved(
-                    ApplicationPreferences prefs,
-                    PreferencesException cause) -> {
-                OperationalFailure.report(LOG, Level.WARN, "Failed to load preferences; starting with defaults", cause);
-                yield new LoadedPreferences(
-                        prefs, TextCatalogueLoader.loadEnglish().get(TextKey.PLATFORM_PREFS_LOAD_WARNING), true);
-            }
-        };
-    }
-
-    private static String summarisePreferencesFailure(PreferencesException cause) {
-        String message = cause.getMessage();
-        if (message == null || message.isBlank()) {
-            return cause.getClass().getSimpleName();
-        }
-        String firstLine = "";
-        int start = 0;
-        int len = message.length();
-        while (start < len) {
-            int end = start;
-            while (end < len && message.charAt(end) != '\n' && message.charAt(end) != '\r') {
-                end++;
-            }
-            String candidate = message.substring(start, end).trim();
-            if (!candidate.isEmpty()) {
-                firstLine = candidate;
-                break;
-            }
-            start = end + 1;
-        }
-        if (firstLine.isEmpty()) {
-            return cause.getClass().getSimpleName();
-        }
-        int jacksonClassIdx = firstLine.indexOf(" (class ");
-        if (jacksonClassIdx > 0) {
-            firstLine = firstLine.substring(0, jacksonClassIdx).trim();
-        }
-        int jacksonLocIdx = firstLine.indexOf(" at [");
-        if (jacksonLocIdx > 0) {
-            firstLine = firstLine.substring(0, jacksonLocIdx).trim();
-        }
-        String sanitised = sanitiseLogLine(firstLine);
-        if (sanitised.length() > MAX_FAILURE_SUMMARY_CHARS) {
-            return sanitised.substring(0, MAX_FAILURE_SUMMARY_CHARS - 3) + "...";
-        }
-        return sanitised;
-    }
-
-    private static String sanitiseLogLine(String text) {
-        StringBuilder out = null;
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            if (Character.isISOControl(ch)) {
-                if (out == null) {
-                    out = new StringBuilder(text.length()).append(text, 0, i);
-                }
-                out.append(' ');
-            } else if (out != null) {
-                out.append(ch);
-            }
-        }
-        return out != null ? out.toString() : text;
+        PreferencesLoadReport report = preferencesPersistence.open();
+        report.logTo(LOG);
+        return report;
     }
 
     private static void runWindowAfterLoggingInit(Window window, WindowPreferences windowPreferences) {
@@ -456,8 +373,8 @@ public final class DesktopLauncher {
             return PreferencesPersistence.ephemeral();
         }
         return options.configDirectory()
-                .<PreferencesPersistence>map(dir -> new PreferencesStore(dir.resolve("preferences.json")))
-                .orElseGet(PreferencesStore::defaultStore);
+                .map(PreferencesPersistence::forConfigDirectory)
+                .orElseGet(PreferencesPersistence::defaultStore);
     }
 
     private static SaveStorage resolveSaveStorage(LaunchOptions options) {

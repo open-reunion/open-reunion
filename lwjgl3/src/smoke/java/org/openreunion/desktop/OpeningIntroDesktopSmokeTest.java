@@ -14,7 +14,7 @@ import org.openreunion.desktop.cutscene.SkipPromptKind;
 import org.openreunion.desktop.platform.DirectoryChoice;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
-import org.openreunion.io.preferences.PreferencesStore;
+import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.save.FileSaveStorage;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.media.presentation.IndexedCanvas;
@@ -60,7 +60,7 @@ class OpeningIntroDesktopSmokeTest {
         Path editionCapture = captureRoot != null ? captureRoot.resolve(edition) : null;
         var runner = new SmokeStepRunner(editionCapture);
         Path prefFile = scratch.resolve("config/preferences.json");
-        var prefStore = new PreferencesStore(prefFile);
+        var prefStore = PreferencesPersistence.forFile(prefFile);
         ApplicationPreferences initialPrefs = ApplicationPreferences.defaults()
                 .withMediaDirectory(mediaDir)
                 .withWindow(new WindowPreferences(1250, 875, false, WindowPreferences.DEFAULT_SCALING_MODE));
@@ -79,7 +79,6 @@ class OpeningIntroDesktopSmokeTest {
                 .directoryChooser((_, _) -> new DirectoryChoice.Cancelled())
                 .pollSystemPointer(true)
                 .autoPlayIntroOnFirstLaunch(true)
-                .untrustedPreferencesFile(false)
                 .build();
         var completed = new AtomicBoolean(false);
 

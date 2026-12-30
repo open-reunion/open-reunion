@@ -238,7 +238,10 @@ public final class StrictJson {
         } catch (StrictJsonException ex) {
             throw ex;
         } catch (JacksonException | IllegalArgumentException ex) {
-            throw new StrictJsonException("Strict JSON tree conversion failed: " + ex.getMessage(), ex);
+            throw new StrictJsonException(
+                    "Strict JSON tree conversion failed: " + ex.getMessage(),
+                    conciseJacksonMessage("Strict JSON tree conversion failed", ex),
+                    ex);
         }
     }
 
@@ -251,7 +254,8 @@ public final class StrictJson {
         } catch (StrictJsonException ex) {
             throw ex;
         } catch (JacksonException | IllegalArgumentException ex) {
-            throw new StrictJsonException("Malformed JSON: " + ex.getMessage(), ex);
+            throw new StrictJsonException(
+                    "Malformed JSON: " + ex.getMessage(), conciseJacksonMessage("Malformed JSON", ex), ex);
         }
         if (!(tree instanceof ObjectNode objectNode)) {
             throw new StrictJsonException("Top-level JSON value must be an object");
@@ -265,8 +269,38 @@ public final class StrictJson {
         } catch (StrictJsonException ex) {
             throw ex;
         } catch (JacksonException | IllegalArgumentException ex) {
-            throw new StrictJsonException("Strict JSON decode failed: " + ex.getMessage(), ex);
+            throw new StrictJsonException(
+                    "Strict JSON decode failed: " + ex.getMessage(),
+                    conciseJacksonMessage("Strict JSON decode failed", ex),
+                    ex);
         }
+    }
+
+    private static String conciseJacksonMessage(String prefix, RuntimeException ex) {
+        String detail = ex instanceof JacksonException je ? je.getOriginalMessage() : ex.getMessage();
+        if (detail == null || detail.isBlank()) {
+            return prefix;
+        }
+        String singleLine = detail.trim();
+        int newlineIdx = singleLine.indexOf('\n');
+        int crIdx = singleLine.indexOf('\r');
+        int lineEnd = singleLine.length();
+        if (newlineIdx >= 0) {
+            lineEnd = Math.min(lineEnd, newlineIdx);
+        }
+        if (crIdx >= 0) {
+            lineEnd = Math.min(lineEnd, crIdx);
+        }
+        singleLine = singleLine.substring(0, lineEnd).trim();
+        int classIdx = singleLine.indexOf(" (class ");
+        if (classIdx > 0) {
+            singleLine = singleLine.substring(0, classIdx).trim();
+        }
+        int locIdx = singleLine.indexOf(" at [");
+        if (locIdx > 0) {
+            singleLine = singleLine.substring(0, locIdx).trim();
+        }
+        return singleLine.isEmpty() ? prefix : prefix + ": " + singleLine;
     }
 
     static int countBoundedUtf8Bytes(String text, int maxBytes) {
