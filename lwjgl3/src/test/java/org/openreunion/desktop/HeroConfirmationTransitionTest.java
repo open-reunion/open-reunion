@@ -160,8 +160,8 @@ class HeroConfirmationTransitionTest {
             assertThat(firstApp.settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst())
-                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
+                            .get(1))
+                    .isEqualTo(new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
         } finally {
             firstApp.dispose();
         }
@@ -176,19 +176,25 @@ class HeroConfirmationTransitionTest {
             startNewGameAndSelectHero(secondApp, 240, 100);
             assertThat(secondApp.uiState().heroConfirmation().phase()).isEqualTo(Phase.STATIC_SPLASH);
 
-            // Re-enable Classic Hero Transition via F12 -> Gameplay tab -> Enter.
+            // Re-enable Classic Hero Transition via F12 (opens on Gameplay tab) -> Down -> Enter.
             secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
-            secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.NEXT_TAB);
             assertThat(secondApp.settingsOverlayForTesting().snapshot().activeTab())
                     .isEqualTo(SettingsTab.GAMEPLAY);
+            assertThat(secondApp
+                            .settingsOverlayForTesting()
+                            .snapshot()
+                            .gameplayOptions()
+                            .getFirst())
+                    .isEqualTo(new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false));
+            secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.DOWN);
             secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.CONFIRM);
             assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(false, true, true));
             assertThat(secondApp
                             .settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst())
-                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+                            .get(1))
+                    .isEqualTo(new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
         } finally {
             secondApp.dispose();
         }
@@ -207,8 +213,8 @@ class HeroConfirmationTransitionTest {
                             .settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .getFirst())
-                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+                            .get(1))
+                    .isEqualTo(new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
         } finally {
             stickyApp.dispose();
         }
@@ -353,8 +359,7 @@ class HeroConfirmationTransitionTest {
         try {
             assertThat(app1.isOpeningIntroActive()).isFalse();
             app1.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
-            app1.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-            app1.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.DOWN);
+            assertThat(app1.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
             app1.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.CONFIRM);
             assertThat(store.load().gameplay().playIntroOnLaunch()).isTrue();
             assertThat(store.load().introSeen()).isTrue();
@@ -383,8 +388,8 @@ class HeroConfirmationTransitionTest {
             assertThat(app2.settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
-                            .get(1))
-                    .isEqualTo(new GameplayOption.Toggle(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
+                            .getFirst())
+                    .isEqualTo(new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
         } finally {
             app2.dispose();
         }

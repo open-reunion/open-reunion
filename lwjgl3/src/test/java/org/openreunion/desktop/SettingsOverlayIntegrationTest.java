@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.platform.DirectoryChoice;
 import org.openreunion.desktop.settings.SettingsOverlayLayout;
+import org.openreunion.desktop.settings.SettingsTab;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
@@ -85,6 +86,8 @@ class SettingsOverlayIntegrationTest {
             assertThat(app.isSettingsOverlayOpen()).isTrue();
             assertThat(app.cursorController().isOsCursorHidden()).isFalse();
             assertThat(cursorBridge.hidden).isFalse();
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
 
             // Typed characters and navigation clicks must NOT reach the inline editor or underlying Disk screen.
             app.processKeyTyped('Z');
@@ -172,7 +175,9 @@ class SettingsOverlayIntegrationTest {
             assertThat(app.openingIntroForTesting().currentStepIndexForTesting())
                     .isGreaterThanOrEqualTo(stepBefore);
 
-            // Explicit filter change inside F12 updates and persists the user's new scaling choice.
+            // Explicit filter change inside F12 -> Graphics updates and persists the user's new scaling choice.
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
             app.processKeyDown(Input.Keys.RIGHT, false);
             app.processKeyDown(Input.Keys.DOWN, false);
             assertThat(app.presenter().scalingMode()).isEqualTo(ScalingMode.JINC);
@@ -217,6 +222,8 @@ class SettingsOverlayIntegrationTest {
         try {
             app.setBackBufferSizeForTesting(1250, 875);
             app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
             // Step Regular list: NEAREST -> PIXEL_ART -> INTEGER
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.DOWN, false);
@@ -359,6 +366,8 @@ class SettingsOverlayIntegrationTest {
                 .build();
         try {
             app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
             app.processKeyDown(Input.Keys.DOWN, false);
             assertThat(store.load().window().scalingMode()).isEqualTo(ScalingMode.PIXEL_ART);
         } finally {
@@ -472,8 +481,11 @@ class SettingsOverlayIntegrationTest {
             assertThat(store.load().audio().musicFormat()).isEqualTo(MusicFormat.FM);
             assertThat(store.load().window().scalingMode()).isEqualTo(ScalingMode.NEAREST);
 
-            // Open F12 and press Enter (CONFIRM) on the already-active --scaling mode JINC -> now persists jinc!
+            // Open F12 -> Graphics and press Enter (CONFIRM) on the already-active --scaling mode JINC -> now persists
+            // jinc!
             app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
             app.processKeyDown(Input.Keys.ENTER, false);
             assertThat(app.presenter().scalingMode()).isEqualTo(ScalingMode.JINC);
             assertThat(store.load().window().scalingMode()).isEqualTo(ScalingMode.JINC);

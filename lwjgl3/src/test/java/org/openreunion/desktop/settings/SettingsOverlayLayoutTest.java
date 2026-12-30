@@ -28,17 +28,14 @@ class SettingsOverlayLayoutTest {
 
         assertThat(layout.topTabs()).hasSize(SettingsTab.values().length);
         assertThat(SettingsTab.values())
-                .containsExactly(SettingsTab.GRAPHICS, SettingsTab.GAMEPLAY, SettingsTab.LANGUAGE);
-        assertThat(layout.topTabs()
-                        .get(0)
-                        .bounds()
-                        .intersects(layout.topTabs().get(1).bounds()))
-                .isFalse();
-        assertThat(layout.topTabs()
-                        .get(1)
-                        .bounds()
-                        .intersects(layout.topTabs().get(2).bounds()))
-                .isFalse();
+                .containsExactly(SettingsTab.GAMEPLAY, SettingsTab.GRAPHICS, SettingsTab.AUDIO, SettingsTab.LANGUAGE);
+        for (int i = 1; i < layout.topTabs().size(); i++) {
+            assertThat(layout.topTabs()
+                            .get(i - 1)
+                            .bounds()
+                            .intersects(layout.topTabs().get(i).bounds()))
+                    .isFalse();
+        }
         assertThat(layout.subTabs()).hasSize(ScalingCategory.values().length);
         assertThat(layout.rows()).hasSize(8);
 
@@ -90,6 +87,14 @@ class SettingsOverlayLayoutTest {
             assertContained(new OverlayRect(0.0f, 0.0f, width, height), panel);
         }
         assertContained(panel, layout.closeButton());
+        for (int i = 0; i < layout.topTabs().size(); i++) {
+            var tab = layout.topTabs().get(i);
+            assertContained(panel, tab.bounds());
+            if (i > 0) {
+                assertThat(tab.bounds().intersects(layout.topTabs().get(i - 1).bounds()))
+                        .isFalse();
+            }
+        }
         assertThat(layout.rows()).hasSize(rowCount);
         for (var row : layout.rows()) {
             assertContained(panel, row.rowBounds());
@@ -125,12 +130,15 @@ class SettingsOverlayLayoutTest {
 
     @Test
     @DisplayName(
-            "Gameplay 7-row layout keeps stepper and format pill controls non-overlapping and contained across viewports")
-    void gameplaySevenRowControlsStayContainedAndDisjoint() {
-        for (int[] size : new int[][] {{1920, 1080}, {1000, 700}, {640, 400}, {320, 200}, {1, 1}}) {
-            var layout = SettingsOverlayLayout.compute(size[0], size[1], 7, false);
+            "Audio 5-row layout keeps stepper and format pill controls non-overlapping and contained across viewports")
+    void audioFiveRowControlsStayContainedAndDisjoint() {
+        for (int[] size : new int[][] {{1920, 1080}, {1000, 700}, {640, 400}, {320, 200}, {160, 120}, {1, 1}}) {
+            var layout = SettingsOverlayLayout.compute(size[0], size[1], 5, false);
             assertThat(layout.subTabs()).isEmpty();
-            assertThat(layout.rows()).hasSize(7);
+            assertThat(layout.rows()).hasSize(5);
+            for (var tab : layout.topTabs()) {
+                assertContained(layout.panel(), tab.bounds());
+            }
             for (var row : layout.rows()) {
                 OverlayRect bounds = row.rowBounds();
                 assertContained(layout.panel(), bounds);
@@ -154,6 +162,27 @@ class SettingsOverlayLayoutTest {
                         .isLessThanOrEqualTo(format.modButton().x());
             }
         }
+    }
+
+    @Test
+    @DisplayName("Gameplay 2-row layout omits sub-tabs and places toggle rows cleanly below the header divider")
+    void gameplayTwoRowLayoutOmitsSubTabsAndFitsRowsCleanly() {
+        var layout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+        assertThat(layout.topTabs()).hasSize(4);
+        assertThat(layout.subTabs()).isEmpty();
+        assertThat(layout.rows()).hasSize(2);
+        assertContained(layout.panel(), layout.closeButton());
+        for (var row : layout.rows()) {
+            assertContained(layout.panel(), row.rowBounds());
+            assertContained(row.rowBounds(), row.radioBounds());
+            assertThat(row.rowBounds().y()).isGreaterThan(layout.dividerY());
+            assertThat(row.rowBounds().intersects(layout.closeButton())).isFalse();
+        }
+        assertThat(layout.rows()
+                        .get(0)
+                        .rowBounds()
+                        .intersects(layout.rows().get(1).rowBounds()))
+                .isFalse();
     }
 
     private static void assertContained(OverlayRect outer, OverlayRect inner) {

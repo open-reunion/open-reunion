@@ -101,6 +101,7 @@ class LiveLanguageSwitchDesktopTest {
             assertThat(app.settingsOverlayForTesting().isOpen()).isTrue();
             app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.TAB, false);
+            app.processKeyDown(Input.Keys.TAB, false);
             assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
 
             app.processKeyDown(Input.Keys.DOWN, false);
@@ -179,6 +180,7 @@ class LiveLanguageSwitchDesktopTest {
             app.processKeyDown(Input.Keys.F12, false);
             app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.TAB, false);
+            app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.DOWN, false);
             assertThat(app.uiState().textCatalogue().locale()).isEqualTo("en-classic");
             assertThat(saved).isEmpty();
@@ -211,6 +213,7 @@ class LiveLanguageSwitchDesktopTest {
             app.processKeyDown(Input.Keys.F12, false);
             app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.TAB, false);
+            app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.DOWN, false);
             assertThat(app.uiState().textCatalogue().locale()).isEqualTo("en-classic");
         } finally {
@@ -234,6 +237,7 @@ class LiveLanguageSwitchDesktopTest {
                     .isEqualTo("English (Classic)");
 
             restartedApp.processKeyDown(Input.Keys.F12, false);
+            restartedApp.processKeyDown(Input.Keys.TAB, false);
             restartedApp.processKeyDown(Input.Keys.TAB, false);
             restartedApp.processKeyDown(Input.Keys.TAB, false);
             restartedApp.processKeyDown(Input.Keys.UP, false);
@@ -268,6 +272,7 @@ class LiveLanguageSwitchDesktopTest {
             long versionBefore = app.slotLabelStore().version();
 
             app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.TAB, false);
             app.processKeyDown(Input.Keys.DOWN, false);

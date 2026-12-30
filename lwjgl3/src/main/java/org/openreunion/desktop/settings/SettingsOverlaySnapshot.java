@@ -15,6 +15,8 @@ public record SettingsOverlaySnapshot(
         List<GraphicsFilterOption> visibleOptions,
         List<GameplayOption> gameplayOptions,
         int focusedGameplayRowIndex,
+        List<AudioOption> audioOptions,
+        int focusedAudioRowIndex,
         String activeLanguage,
         String activeLanguageDisplayName,
         List<LanguageOption> languageOptions,
@@ -30,6 +32,7 @@ public record SettingsOverlaySnapshot(
         Objects.requireNonNull(activeDisplayName, "activeDisplayName");
         visibleOptions = List.copyOf(Objects.requireNonNull(visibleOptions, "visibleOptions"));
         gameplayOptions = List.copyOf(Objects.requireNonNull(gameplayOptions, "gameplayOptions"));
+        audioOptions = List.copyOf(Objects.requireNonNull(audioOptions, "audioOptions"));
         Objects.requireNonNull(activeLanguage, "activeLanguage");
         Objects.requireNonNull(activeLanguageDisplayName, "activeLanguageDisplayName");
         languageOptions = List.copyOf(Objects.requireNonNull(languageOptions, "languageOptions"));

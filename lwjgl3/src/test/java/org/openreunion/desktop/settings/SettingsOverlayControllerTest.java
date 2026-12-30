@@ -1,6 +1,7 @@
 package org.openreunion.desktop.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.ArrayList;
@@ -20,7 +21,8 @@ import org.openreunion.ui.input.PointerButtons;
 class SettingsOverlayControllerTest {
 
     @Test
-    @DisplayName("F12 toggles overlay on Graphics tab synced to active sub-tab, and Esc or Close dismisses cleanly")
+    @DisplayName(
+            "F12 toggles overlay on leftmost Gameplay tab while syncing Graphics sub-tab, and Esc or Close dismisses cleanly")
     void togglesOpenSyncedToActiveSubTabAndClosesOnEscOrCloseButton() {
         var selected = new ArrayList<ScalingMode>();
         var controller = SettingsOverlayController.builder(
@@ -32,10 +34,16 @@ class SettingsOverlayControllerTest {
         assertThat(controller.isOpen()).isTrue();
 
         SettingsOverlaySnapshot snap = controller.snapshot();
-        assertThat(snap.activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        assertThat(snap.activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(snap.focusedGameplayRowIndex()).isZero();
         assertThat(snap.activeSubTab()).isEqualTo(ScalingCategory.HIGH_END);
         assertThat(snap.activeMode()).isEqualTo(ScalingMode.CRT_GRILLE);
-        assertThat(snap.visibleOptions()).hasSize(6);
+
+        assertThat(controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB)).isTrue();
+        SettingsOverlaySnapshot graphicsSnap = controller.snapshot();
+        assertThat(graphicsSnap.activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        assertThat(graphicsSnap.activeSubTab()).isEqualTo(ScalingCategory.HIGH_END);
+        assertThat(graphicsSnap.visibleOptions()).hasSize(6);
 
         assertThat(controller.handleKeyDown(SettingsOverlayKey.CLOSE)).isTrue();
         assertThat(controller.isOpen()).isFalse();
@@ -43,8 +51,9 @@ class SettingsOverlayControllerTest {
         // Re-open, then dismiss via Close button click (press-release gated).
         assertThat(controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY)).isTrue();
         assertThat(controller.isOpen()).isTrue();
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         var layout = SettingsOverlayLayout.compute(
-                1000, 700, controller.snapshot().visibleOptions().size());
+                1000, 700, controller.snapshot().gameplayOptions().size(), false);
         OverlayRect closeBtn = layout.closeButton();
         assertThat(controller.observePointer(0, true, closeBtn.centreX(), closeBtn.centreY(), 1000, 700))
                 .isTrue();
@@ -64,6 +73,7 @@ class SettingsOverlayControllerTest {
                         new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, selected::add)
                 .build();
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
 
         // Right -> HIGH_END (no selection fired yet; active stays NEAREST).
         assertThat(controller.handleKeyDown(SettingsOverlayKey.RIGHT)).isTrue();
@@ -125,6 +135,7 @@ class SettingsOverlayControllerTest {
                         new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, selected::add)
                 .build();
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
 
         var regularLayout = SettingsOverlayLayout.compute(1000, 700, 5);
         OverlayRect pixelArtRow = regularLayout.rows().get(1).rowBounds();
@@ -177,6 +188,7 @@ class SettingsOverlayControllerTest {
                         new DefaultScalingFilterCatalogue(), ScalingMode.JINC, selected::add)
                 .build();
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
 
         assertThat(controller.handleKeyDown(SettingsOverlayKey.CONFIRM)).isTrue();
         assertThat(selected).containsExactly(ScalingMode.JINC);
@@ -211,13 +223,13 @@ class SettingsOverlayControllerTest {
                 initialCatalogue);
 
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         assertThat(controller.snapshot().activeLanguage()).isEqualTo("en");
         assertThat(controller.snapshot().languageOptions()).hasSize(2);
 
-        // Press-release gated click on top-level LANGUAGE tab switches cleanly without firing language handler.
-        var graphicsLayout = SettingsOverlayLayout.compute(1000, 700, 5, true);
-        OverlayRect languageTab = graphicsLayout.topTabs().get(2).bounds();
+        // Press-release gated click on top-level LANGUAGE tab (index 3) switches cleanly without firing handler.
+        var gameplayLayout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+        OverlayRect languageTab = gameplayLayout.topTabs().get(3).bounds();
         controller.observePointer(0, true, languageTab.centreX(), languageTab.centreY(), 1000, 700);
         controller.observePointer(
                 PointerButtons.LEFT_BUTTON_BIT, true, languageTab.centreX(), languageTab.centreY(), 1000, 700);
@@ -247,28 +259,30 @@ class SettingsOverlayControllerTest {
         assertThat(selectedLanguages).containsExactly("en-classic", "en", "en", "en-classic");
         assertThat(controller.isOpen()).isTrue();
 
-        // Left on Language tab moves to Gameplay; Tab cycles Gameplay -> Language -> Graphics.
+        // Left on Language tab moves to Audio; Right wraps to Gameplay; Tab cycles full 4-tab ring.
         controller.handleKeyDown(SettingsOverlayKey.LEFT);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.AUDIO);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
+        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.AUDIO);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         assertThat(selectedModes).isEmpty();
     }
 
     @Test
     @DisplayName(
-            "Gameplay tab handles all 7 rows: Up/Down focus, Left/Right adjustment, Confirm toggle/step, pointer steppers/pills, and silent sync")
-    void gameplayTabHandlesTogglesVolumesFormatAndSync() {
+            "Gameplay tab places Play Intro on Launch first, toggles both checkboxes, switches tabs on Left/Right, and syncs silently")
+    void gameplayTabOrderingTogglesAndTabSwitching() {
         var events = new ArrayList<GameplayChange>();
-        var initial = new GameplaySettingsState(true, false, false, 80, 63, MusicFormat.MOD, true);
+        var initial = new GameplaySettingsState(false, true);
         var controller = SettingsOverlayController.builder(
                         new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, _ -> {})
                 .initialGameplayState(initial)
@@ -276,81 +290,151 @@ class SettingsOverlayControllerTest {
                 .build();
 
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
-        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
-        assertThat(controller.snapshot().gameplayOptions()).hasSize(7);
-        assertThat(controller.snapshot().gameplayOptions().get(0))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
-        assertThat(controller.snapshot().gameplayOptions().get(1))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false));
-        assertThat(controller.snapshot().gameplayOptions().get(2))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUTE_AUDIO, false));
-        assertThat(controller.snapshot().gameplayOptions().get(3))
-                .isEqualTo(new GameplayOption.Volume(GameplaySetting.MUSIC_VOLUME, 80, false));
-        assertThat(controller.snapshot().gameplayOptions().get(4))
-                .isEqualTo(new GameplayOption.Volume(GameplaySetting.EFFECTS_VOLUME, 63, false));
-        assertThat(controller.snapshot().gameplayOptions().get(5))
-                .isEqualTo(new GameplayOption.Format(GameplaySetting.MUSIC_FORMAT, MusicFormat.MOD));
-        assertThat(controller.snapshot().gameplayOptions().get(6))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUSIC_DSP, true));
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
 
-        // Up/Down moves focus across all 7 rows without emitting changes.
+        // Up/Down wraps between the 2 rows without emitting changes.
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
-        controller.handleKeyDown(SettingsOverlayKey.UP);
-        controller.handleKeyDown(SettingsOverlayKey.UP);
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(6);
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
         assertThat(events).isEmpty();
 
-        // Confirm toggles checkbox row 0; Left/Right sets checkbox explicitly without redundant events.
+        // Confirm toggles focused row (CLASSIC_HERO_TRANSITION: true -> false).
         controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
-        assertThat(events).containsExactly(new GameplayChange.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
-        controller.handleKeyDown(SettingsOverlayKey.LEFT);
-        assertThat(events).hasSize(1);
-        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
-        assertThat(events).hasSize(2);
-        assertThat(events.getLast())
-                .isEqualTo(new GameplayChange.Toggle(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+        assertThat(events).containsExactly(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
 
-        // Move to EFFECTS_VOLUME (row 4, starts at 63%): Left -> 58%, Right -> 63%.
-        for (int i = 0; i < 4; i++) {
-            controller.handleKeyDown(SettingsOverlayKey.DOWN);
-        }
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(4);
-        controller.handleKeyDown(SettingsOverlayKey.LEFT);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.EFFECTS_VOLUME, 58));
-        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.EFFECTS_VOLUME, 63));
+        // Pointer click on row 0 toggles PLAY_INTRO_ON_LAUNCH (false -> true).
+        var layout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+        click(
+                controller,
+                layout.rows().getFirst().rowBounds().centreX(),
+                layout.rows().getFirst().rowBounds().centreY());
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
 
-        // Confirm on MUSIC_VOLUME at 100% wraps to 0%.
+        // Left wraps to Language; Right moves to Graphics.
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+
+        // Stale pointer hover on row 0 is cleared by keyboard Down so Confirm toggles focused row 1 instead.
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        controller.observePointer(
+                0,
+                true,
+                layout.rows().getFirst().rowBounds().centreX(),
+                layout.rows().getFirst().rowBounds().centreY(),
+                1000,
+                700);
+        assertThat(controller.snapshot().hoveredRowIndex()).isZero();
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+
+        // Silent sync updates both flags without firing callback.
+        int count = events.size();
+        controller.syncGameplaySettings(new GameplaySettingsState(false, true));
+        assertThat(events).hasSize(count);
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+    }
+
+    @Test
+    @DisplayName(
+            "Audio tab handles all 5 rows: Up/Down focus, Left/Right adjustment, Confirm toggle/step, pointer steppers/pills, silent sync, and invalid variant guards")
+    void audioTabHandlesTogglesVolumesFormatAndSync() {
+        var events = new ArrayList<AudioChange>();
+        var initial = new AudioSettingsState(false, 80, 63, MusicFormat.MOD, true);
+        var controller = SettingsOverlayController.builder(
+                        new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, _ -> {})
+                .initialAudioState(initial)
+                .audioChangeHandler(events::add)
+                .build();
+
+        controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.AUDIO);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isZero();
+        assertThat(controller.snapshot().audioOptions())
+                .containsExactly(
+                        new AudioOption.Toggle(AudioSetting.MUTE_AUDIO, false),
+                        new AudioOption.Volume(AudioSetting.MUSIC_VOLUME, 80, false),
+                        new AudioOption.Volume(AudioSetting.EFFECTS_VOLUME, 63, false),
+                        new AudioOption.Format(AudioSetting.MUSIC_FORMAT, MusicFormat.MOD),
+                        new AudioOption.Toggle(AudioSetting.MUSIC_DSP, true));
+
+        // Up/Down moves focus across all 5 rows without emitting changes.
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isEqualTo(1);
         controller.handleKeyDown(SettingsOverlayKey.UP);
-        var layout = SettingsOverlayLayout.compute(1000, 700, 7, false);
-        OverlayRect musicRow = layout.rows().get(3).rowBounds();
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isEqualTo(4);
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isZero();
+        assertThat(events).isEmpty();
+
+        // Confirm toggles checkbox row 0 (MUTE_AUDIO); Left/Right sets checkbox explicitly without redundant events.
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(events).containsExactly(new AudioChange.Toggle(AudioSetting.MUTE_AUDIO, true));
+        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
+        assertThat(events).hasSize(1);
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(events).hasSize(2);
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Toggle(AudioSetting.MUTE_AUDIO, false));
+
+        // Move to EFFECTS_VOLUME (row 2, starts at 63%): Left -> 58%, Right -> 63%.
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isEqualTo(2);
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.EFFECTS_VOLUME, 58));
+        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.EFFECTS_VOLUME, 63));
+
+        // Confirm on MUSIC_VOLUME (row 1) at 100% wraps to 0%.
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        var layout = SettingsOverlayLayout.compute(1000, 700, 5, false);
+        OverlayRect musicRow = layout.rows().get(1).rowBounds();
         var stepper = SettingsOverlayLayout.stepperControls(musicRow);
         click(
                 controller,
                 stepper.barTrack().x() + stepper.barTrack().width() - 1.0,
                 stepper.barTrack().centreY());
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.MUSIC_VOLUME, 100));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.MUSIC_VOLUME, 100));
         controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.MUSIC_VOLUME, 0));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.MUSIC_VOLUME, 0));
 
         // Pointer minus/plus buttons clamp at 0 and 100.
         int sizeBeforeClamp = events.size();
         click(controller, stepper.minusButton().centreX(), stepper.minusButton().centreY());
         assertThat(events).hasSize(sizeBeforeClamp);
         click(controller, stepper.plusButton().centreX(), stepper.plusButton().centreY());
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.MUSIC_VOLUME, 5));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.MUSIC_VOLUME, 5));
 
         // Bar track click near 50% snaps to nearest 5% (50).
         click(controller, stepper.barTrack().centreX(), stepper.barTrack().centreY());
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.Volume(GameplaySetting.MUSIC_VOLUME, 50));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.MUSIC_VOLUME, 50));
 
-        // Music format pill buttons switch MOD -> FM and ignore redundant clicks.
-        OverlayRect formatRow = layout.rows().get(5).rowBounds();
+        // Music format pill buttons (row 3) switch MOD -> FM and ignore redundant clicks.
+        OverlayRect formatRow = layout.rows().get(3).rowBounds();
         var formatCtrl = SettingsOverlayLayout.formatControls(formatRow);
         int sizeBeforeFormat = events.size();
         click(
@@ -359,29 +443,56 @@ class SettingsOverlayControllerTest {
                 formatCtrl.modButton().centreY());
         assertThat(events).hasSize(sizeBeforeFormat);
         click(controller, formatCtrl.fmButton().centreX(), formatCtrl.fmButton().centreY());
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.MusicFormatSelected(MusicFormat.FM));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.MusicFormatSelected(MusicFormat.FM));
 
         // Left/Right on MUSIC_FORMAT selects MOD/FM explicitly.
         controller.handleKeyDown(SettingsOverlayKey.LEFT);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.MusicFormatSelected(MusicFormat.MOD));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.MusicFormatSelected(MusicFormat.MOD));
         controller.handleKeyDown(SettingsOverlayKey.RIGHT);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange.MusicFormatSelected(MusicFormat.FM));
+        assertThat(events.getLast()).isEqualTo(new AudioChange.MusicFormatSelected(MusicFormat.FM));
 
-        // Sync updates all 7 rows without firing callback.
+        // Switching from hovered Audio row 4 to Gameplay (2 rows) clears hover so Confirm toggles row 0 safely.
+        OverlayRect dspRow = layout.rows().get(4).rowBounds();
+        controller.observePointer(0, true, dspRow.centreX(), dspRow.centreY(), 1000, 700);
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(4);
+        // Keyboard Up on Audio clears stale hover so Confirm adjusts focused row 2 (EFFECTS_VOLUME) instead of DSP.
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
+        assertThat(controller.snapshot().focusedAudioRowIndex()).isEqualTo(2);
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(events.getLast()).isEqualTo(new AudioChange.Volume(AudioSetting.EFFECTS_VOLUME, 68));
+        // Re-hover Audio row 4 and switch to Gameplay (2 rows) -> hover clears cleanly before Confirm.
+        controller.observePointer(0, true, dspRow.centreX(), dspRow.centreY(), 1000, 700);
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(4);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(controller.snapshot().gameplayOptions().getFirst().enabled()).isTrue();
+
+        // Sync updates all 5 audio rows without firing callback.
         int eventCount = events.size();
-        var synced = new GameplaySettingsState(false, true, true, 25, 90, MusicFormat.MOD, false);
-        controller.syncGameplaySettings(synced);
+        var synced = new AudioSettingsState(true, 25, 90, MusicFormat.MOD, false);
+        controller.syncAudioSettings(synced);
         assertThat(events).hasSize(eventCount);
-        assertThat(controller.snapshot().gameplayOptions().get(2))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUTE_AUDIO, true));
-        assertThat(controller.snapshot().gameplayOptions().get(3))
-                .isEqualTo(new GameplayOption.Volume(GameplaySetting.MUSIC_VOLUME, 25, true));
-        assertThat(controller.snapshot().gameplayOptions().get(4))
-                .isEqualTo(new GameplayOption.Volume(GameplaySetting.EFFECTS_VOLUME, 90, true));
-        assertThat(controller.snapshot().gameplayOptions().get(5))
-                .isEqualTo(new GameplayOption.Format(GameplaySetting.MUSIC_FORMAT, MusicFormat.MOD));
-        assertThat(controller.snapshot().gameplayOptions().get(6))
-                .isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUSIC_DSP, false));
+        assertThat(controller.snapshot().audioOptions())
+                .containsExactly(
+                        new AudioOption.Toggle(AudioSetting.MUTE_AUDIO, true),
+                        new AudioOption.Volume(AudioSetting.MUSIC_VOLUME, 25, true),
+                        new AudioOption.Volume(AudioSetting.EFFECTS_VOLUME, 90, true),
+                        new AudioOption.Format(AudioSetting.MUSIC_FORMAT, MusicFormat.MOD),
+                        new AudioOption.Toggle(AudioSetting.MUSIC_DSP, false));
+
+        // Mismatched AudioOption / AudioChange variants are rejected at construction time.
+        assertThatIllegalArgumentException().isThrownBy(() -> new AudioOption.Toggle(AudioSetting.MUSIC_VOLUME, true));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new AudioOption.Volume(AudioSetting.MUTE_AUDIO, 50, false));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new AudioOption.Format(AudioSetting.MUSIC_DSP, MusicFormat.MOD));
+        assertThatIllegalArgumentException().isThrownBy(() -> new AudioChange.Toggle(AudioSetting.MUSIC_FORMAT, true));
+        assertThatIllegalArgumentException().isThrownBy(() -> new AudioChange.Volume(AudioSetting.MUSIC_DSP, 50));
     }
 
     private static void click(SettingsOverlayController controller, double x, double y) {

@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.platform.DirectoryChoice;
-import org.openreunion.desktop.settings.GameplayOption;
-import org.openreunion.desktop.settings.GameplaySetting;
+import org.openreunion.desktop.settings.AudioOption;
+import org.openreunion.desktop.settings.AudioSetting;
 import org.openreunion.desktop.settings.SettingsOverlayKey;
 import org.openreunion.desktop.settings.SettingsTab;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
@@ -37,13 +37,13 @@ import org.openreunion.preferences.WindowPreferences;
 import org.openreunion.session.PlaySession;
 import org.openreunion.testing.OriginalMediaAssumptions;
 
-class GameplayAudioSettingsOverlayTest {
+class AudioSettingsOverlayTest {
     private static final long TEST_SEED = 12345L;
 
     @Test
     @DisplayName(
-            "F12 Gameplay audio controls persist mixer changes, sync bi-directionally with Disk, and never overwrite untrusted preferences")
-    void gameplayAudioControlsPersistAndSyncWithDisk(@TempDir Path tempDir) throws IOException {
+            "F12 Audio tab controls persist mixer changes, sync bi-directionally with Disk, and never overwrite untrusted preferences")
+    void audioTabControlsPersistAndSyncWithDisk(@TempDir Path tempDir) throws IOException {
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
         var improvements = ImprovementSelections.allOff().with(Improvement.KEYBOARD_INPUT, true);
         Path prefFile = tempDir.resolve("config/preferences.json");
@@ -56,34 +56,33 @@ class GameplayAudioSettingsOverlayTest {
         try {
             app.processKeyDown(Input.Keys.F12, false);
             app.processKeyDown(Input.Keys.TAB, false);
-            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+            app.processKeyDown(Input.Keys.TAB, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().activeTab()).isEqualTo(SettingsTab.AUDIO);
 
-            // Row 2: Mute Audio
-            app.processKeyDown(Input.Keys.DOWN, false);
-            app.processKeyDown(Input.Keys.DOWN, false);
+            // Row 0: Mute Audio
             app.processKeyDown(Input.Keys.ENTER, false);
             assertThat(store.load().audio().muted()).isTrue();
             assertThat(app.audioController().preferences().muted()).isTrue();
 
-            // Row 3: Music Volume (80 -> 75)
+            // Row 1: Music Volume (80 -> 75)
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.LEFT, false);
             assertThat(store.load().audio().musicVolume()).isEqualTo(75);
             assertThat(app.audioController().preferences().musicVolume()).isEqualTo(75);
 
-            // Row 4: Effects Volume (80 -> 85)
+            // Row 2: Effects Volume (80 -> 85)
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.RIGHT, false);
             assertThat(store.load().audio().effectsVolume()).isEqualTo(85);
             assertThat(app.audioController().preferences().effectsVolume()).isEqualTo(85);
 
-            // Row 5: Music Format (no-media switches in memory cleanly and updates Disk state)
+            // Row 3: Music Format (no-media switches in memory cleanly and updates Disk state)
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.RIGHT, false);
             assertThat(app.uiState().diskMusicFormat()).isEqualTo(MusicFormat.FM);
             assertThat(app.preferredMusicFormat()).isEqualTo(MusicFormat.FM);
 
-            // Row 6: Music DSP (no-media toggles in memory cleanly and updates Disk state)
+            // Row 4: Music DSP (no-media toggles in memory cleanly and updates Disk state)
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.ENTER, false);
             assertThat(app.uiState().isDiskMusicDspEnabled()).isFalse();
@@ -92,10 +91,9 @@ class GameplayAudioSettingsOverlayTest {
             // Bi-directional Disk -> F12 sync via DesktopScreenHost methods.
             app.setInMemoryMusicFormatForNoMedia(MusicFormat.MOD);
             app.setInMemoryMusicDspForNoMedia(true);
-            var options = app.settingsOverlayForTesting().snapshot().gameplayOptions();
-            assertThat(options.get(5))
-                    .isEqualTo(new GameplayOption.Format(GameplaySetting.MUSIC_FORMAT, MusicFormat.MOD));
-            assertThat(options.get(6)).isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUSIC_DSP, true));
+            var options = app.settingsOverlayForTesting().snapshot().audioOptions();
+            assertThat(options.get(3)).isEqualTo(new AudioOption.Format(AudioSetting.MUSIC_FORMAT, MusicFormat.MOD));
+            assertThat(options.get(4)).isEqualTo(new AudioOption.Toggle(AudioSetting.MUSIC_DSP, true));
         } finally {
             app.dispose();
         }
@@ -116,8 +114,7 @@ class GameplayAudioSettingsOverlayTest {
         try {
             untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
             untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-            untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.DOWN);
-            untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.DOWN);
+            untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.NEXT_TAB);
             untrustedApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.CONFIRM);
             assertThat(untrustedApp.audioController().preferences().muted()).isTrue();
             assertThat(Files.readString(untrustedFile, StandardCharsets.UTF_8)).isEqualTo(sentinel);
@@ -128,7 +125,7 @@ class GameplayAudioSettingsOverlayTest {
 
     @Test
     @DisplayName(
-            "Admitted-media F12 Gameplay format/DSP toggles switch live playback, persist cleanly, and sync with Disk state")
+            "Admitted-media F12 Audio format/DSP toggles switch live playback, persist cleanly, and sync with Disk state")
     void admittedMediaFormatAndDspSwitchLiveAndPersist(@TempDir Path tempDir) {
         Path floppyDir = OriginalMediaAssumptions.assumeFloppyDir();
         DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
@@ -160,7 +157,8 @@ class GameplayAudioSettingsOverlayTest {
             assertThat(app.audioController().activeMusicPath()).isEqualTo("ANIM/CHOISE.SPD");
             app.processKeyDown(Input.Keys.F12, false);
             app.processKeyDown(Input.Keys.TAB, false);
-            for (int i = 0; i < 5; i++) {
+            app.processKeyDown(Input.Keys.TAB, false);
+            for (int i = 0; i < 3; i++) {
                 app.processKeyDown(Input.Keys.DOWN, false);
             }
             app.processKeyDown(Input.Keys.RIGHT, false);
@@ -257,14 +255,13 @@ class GameplayAudioSettingsOverlayTest {
                 assertThat(app.audioController().isBackendEnabled()).isFalse();
                 app.processKeyDown(Input.Keys.F12, false);
                 app.processKeyDown(Input.Keys.TAB, false);
+                app.processKeyDown(Input.Keys.TAB, false);
 
-                // Row 2: Mute Audio persists even without hardware backend.
-                app.processKeyDown(Input.Keys.DOWN, false);
-                app.processKeyDown(Input.Keys.DOWN, false);
+                // Row 0: Mute Audio persists even without hardware backend.
                 app.processKeyDown(Input.Keys.ENTER, false);
                 assertThat(store.load().audio().muted()).isTrue();
 
-                // Row 5: Music Format change is refused and snapped back to MOD.
+                // Row 3: Music Format change is refused and snapped back to MOD.
                 for (int i = 0; i < 3; i++) {
                     app.processKeyDown(Input.Keys.DOWN, false);
                 }
@@ -272,19 +269,19 @@ class GameplayAudioSettingsOverlayTest {
                 assertThat(store.load().audio().musicFormat()).isEqualTo(MusicFormat.MOD);
                 assertThat(app.settingsOverlayForTesting()
                                 .snapshot()
-                                .gameplayOptions()
-                                .get(5))
-                        .isEqualTo(new GameplayOption.Format(GameplaySetting.MUSIC_FORMAT, MusicFormat.MOD));
+                                .audioOptions()
+                                .get(3))
+                        .isEqualTo(new AudioOption.Format(AudioSetting.MUSIC_FORMAT, MusicFormat.MOD));
 
-                // Row 6: Music DSP change is refused and snapped back to true.
+                // Row 4: Music DSP change is refused and snapped back to true.
                 app.processKeyDown(Input.Keys.DOWN, false);
                 app.processKeyDown(Input.Keys.ENTER, false);
                 assertThat(store.load().audio().musicDspEnabled()).isTrue();
                 assertThat(app.settingsOverlayForTesting()
                                 .snapshot()
-                                .gameplayOptions()
-                                .get(6))
-                        .isEqualTo(new GameplayOption.Toggle(GameplaySetting.MUSIC_DSP, true));
+                                .audioOptions()
+                                .get(4))
+                        .isEqualTo(new AudioOption.Toggle(AudioSetting.MUSIC_DSP, true));
             } finally {
                 app.dispose();
             }

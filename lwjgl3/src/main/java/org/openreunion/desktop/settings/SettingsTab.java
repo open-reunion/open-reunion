@@ -6,8 +6,9 @@ import org.openreunion.i18n.TextKey;
 
 /** Top-level horizontal tabs available inside the desktop Settings overlay. */
 public enum SettingsTab {
-    GRAPHICS(TextKey.SETTINGS_TAB_GRAPHICS),
     GAMEPLAY(TextKey.SETTINGS_TAB_GAMEPLAY),
+    GRAPHICS(TextKey.SETTINGS_TAB_GRAPHICS),
+    AUDIO(TextKey.SETTINGS_TAB_AUDIO),
     LANGUAGE(TextKey.SETTINGS_TAB_LANGUAGE);
 
     private final TextKey labelKey;

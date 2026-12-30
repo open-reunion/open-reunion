@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.openreunion.desktop.DesktopUiFont;
 import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
+import org.openreunion.desktop.settings.AudioOption;
 import org.openreunion.desktop.settings.GameplayOption;
 import org.openreunion.desktop.settings.GraphicsFilterOption;
 import org.openreunion.desktop.settings.LanguageOption;
@@ -133,10 +134,12 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> options = snapshot.visibleOptions();
         List<GameplayOption> gameplayOptions = snapshot.gameplayOptions();
+        List<AudioOption> audioOptions = snapshot.audioOptions();
         List<LanguageOption> languages = snapshot.languageOptions();
         int rowCount = switch (activeTab) {
-            case GRAPHICS -> options.size();
             case GAMEPLAY -> gameplayOptions.size();
+            case GRAPHICS -> options.size();
+            case AUDIO -> audioOptions.size();
             case LANGUAGE -> languages.size();
         };
         SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(safeLw, safeLh, rowCount, graphicsTab);
@@ -186,15 +189,24 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
                         boolean hovered = i == snapshot.hoveredRowIndex();
+                        Color rowFill =
+                                focused || hovered ? ROW_HOVER_FILL : (option.enabled() ? ROW_SELECTED_FILL : ROW_FILL);
+                        drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                        drawFilledCheckbox(row.radioBounds(), option.enabled(), safeLh);
+                    }
+                    case AUDIO -> {
+                        AudioOption option = audioOptions.get(i);
+                        boolean focused = i == snapshot.focusedAudioRowIndex();
+                        boolean hovered = i == snapshot.hoveredRowIndex();
                         switch (option) {
-                            case GameplayOption.Toggle toggle -> {
+                            case AudioOption.Toggle toggle -> {
                                 Color rowFill = focused || hovered
                                         ? ROW_HOVER_FILL
                                         : (toggle.enabled() ? ROW_SELECTED_FILL : ROW_FILL);
                                 drawFilledRect(row.rowBounds(), rowFill, safeLh);
                                 drawFilledCheckbox(row.radioBounds(), toggle.enabled(), safeLh);
                             }
-                            case GameplayOption.Volume volume -> {
+                            case AudioOption.Volume volume -> {
                                 Color rowFill = focused || hovered ? ROW_HOVER_FILL : ROW_FILL;
                                 drawFilledRect(row.rowBounds(), rowFill, safeLh);
                                 var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
@@ -213,7 +225,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                                             barFill, volume.muted() ? VOLUME_BAR_MUTED_FILL : VOLUME_BAR_FILL, safeLh);
                                 }
                             }
-                            case GameplayOption.Format format -> {
+                            case AudioOption.Format format -> {
                                 Color rowFill = focused || hovered ? ROW_HOVER_FILL : ROW_FILL;
                                 drawFilledRect(row.rowBounds(), rowFill, safeLh);
                                 var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
@@ -276,8 +288,16 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                     case GAMEPLAY -> {
                         GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
+                        drawRectBorder(
+                                row.rowBounds(), focused || option.enabled() ? BUTTON_BORDER : PANEL_BORDER, safeLh);
+                        drawRectBorder(
+                                row.radioBounds(), option.enabled() || focused ? TEXT_ACCENT : BUTTON_BORDER, safeLh);
+                    }
+                    case AUDIO -> {
+                        AudioOption option = audioOptions.get(i);
+                        boolean focused = i == snapshot.focusedAudioRowIndex();
                         switch (option) {
-                            case GameplayOption.Toggle toggle -> {
+                            case AudioOption.Toggle toggle -> {
                                 drawRectBorder(
                                         row.rowBounds(),
                                         focused || toggle.enabled() ? BUTTON_BORDER : PANEL_BORDER,
@@ -287,7 +307,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                                         toggle.enabled() || focused ? TEXT_ACCENT : BUTTON_BORDER,
                                         safeLh);
                             }
-                            case GameplayOption.Volume volume -> {
+                            case AudioOption.Volume volume -> {
                                 drawRectBorder(row.rowBounds(), focused ? BUTTON_BORDER : PANEL_BORDER, safeLh);
                                 var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
                                 Color controlBorder = volume.muted() ? DISABLED_BORDER : BUTTON_BORDER;
@@ -295,7 +315,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                                 drawRectBorder(controls.barTrack(), controlBorder, safeLh);
                                 drawRectBorder(controls.plusButton(), controlBorder, safeLh);
                             }
-                            case GameplayOption.Format format -> {
+                            case AudioOption.Format format -> {
                                 drawRectBorder(row.rowBounds(), focused ? BUTTON_BORDER : PANEL_BORDER, safeLh);
                                 var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
                                 drawRectBorder(
@@ -371,15 +391,25 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         GameplayOption option = gameplayOptions.get(i);
                         boolean focused = i == snapshot.focusedGameplayRowIndex();
                         String name = option.displayName(textCatalogue);
+                        Color textColour = option.enabled() || focused ? TEXT_ACCENT : TEXT_PRIMARY;
+                        String line = row.rowBounds().height() >= 18.0f
+                                ? name + " \u2014 " + option.description(textCatalogue)
+                                : name;
+                        drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                    }
+                    case AUDIO -> {
+                        AudioOption option = audioOptions.get(i);
+                        boolean focused = i == snapshot.focusedAudioRowIndex();
+                        String name = option.displayName(textCatalogue);
                         switch (option) {
-                            case GameplayOption.Toggle toggle -> {
+                            case AudioOption.Toggle toggle -> {
                                 Color textColour = toggle.enabled() || focused ? TEXT_ACCENT : TEXT_PRIMARY;
                                 String line = row.rowBounds().height() >= 18.0f
                                         ? name + " \u2014 " + option.description(textCatalogue)
                                         : name;
                                 drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
                             }
-                            case GameplayOption.Volume volume -> {
+                            case AudioOption.Volume volume -> {
                                 var controls = SettingsOverlayLayout.stepperControls(row.rowBounds());
                                 float labelX = row.rowBounds().x() + 10.0f;
                                 float labelW = Math.max(16.0f, controls.labelMaxX() - labelX - 4.0f);
@@ -394,7 +424,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                                 drawControlLabel(
                                         detailFont, volume.percent() + "%", controls.barTrack(), TEXT_PRIMARY, safeLh);
                             }
-                            case GameplayOption.Format format -> {
+                            case AudioOption.Format format -> {
                                 var controls = SettingsOverlayLayout.formatControls(row.rowBounds());
                                 float labelX = row.rowBounds().x() + 10.0f;
                                 float labelW = Math.max(16.0f, controls.labelMaxX() - labelX - 4.0f);
@@ -405,13 +435,13 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                                 drawTruncatedLine(detailFont, line, labelX, textY, labelW, textColour, safeLh);
                                 drawControlLabel(
                                         detailFont,
-                                        textCatalogue.get(TextKey.GAMEPLAY_MUSIC_FORMAT_MOD),
+                                        textCatalogue.get(TextKey.AUDIO_MUSIC_FORMAT_MOD),
                                         controls.modButton(),
                                         format.activeFormat() == MusicFormat.MOD ? TEXT_ACCENT : TEXT_MUTED,
                                         safeLh);
                                 drawControlLabel(
                                         detailFont,
-                                        textCatalogue.get(TextKey.GAMEPLAY_MUSIC_FORMAT_FM),
+                                        textCatalogue.get(TextKey.AUDIO_MUSIC_FORMAT_FM),
                                         controls.fmButton(),
                                         format.activeFormat() == MusicFormat.FM ? TEXT_ACCENT : TEXT_MUTED,
                                         safeLh);
@@ -435,9 +465,10 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             float footerTextW = Math.max(20.0f, layout.closeButton().x() - innerX - 10.0f);
             FooterTextLayout footerText = footerTextLayout(layout.footerLineY(), footerH, detailFont.getLineHeight());
             String primaryFooter = switch (activeTab) {
+                case GAMEPLAY -> textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_STATUS);
                 case GRAPHICS ->
                     textCatalogue.format(TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", snapshot.activeDisplayName()));
-                case GAMEPLAY -> textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_STATUS);
+                case AUDIO -> textCatalogue.get(TextKey.SETTINGS_AUDIO_STATUS);
                 case LANGUAGE ->
                     textCatalogue.format(
                             TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", snapshot.activeLanguageDisplayName()));
@@ -446,8 +477,9 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                     detailFont, primaryFooter, innerX, footerText.primaryY(), footerTextW, TEXT_ACCENT, safeLh);
             if (footerText.showSecondary()) {
                 TextKey hintKey = switch (activeTab) {
-                    case GRAPHICS -> TextKey.SETTINGS_FOOTER_HINT;
                     case GAMEPLAY -> TextKey.SETTINGS_FOOTER_HINT_GAMEPLAY;
+                    case GRAPHICS -> TextKey.SETTINGS_FOOTER_HINT;
+                    case AUDIO -> TextKey.SETTINGS_FOOTER_HINT_AUDIO;
                     case LANGUAGE -> TextKey.SETTINGS_FOOTER_HINT_LANGUAGE;
                 };
                 drawTruncatedLine(

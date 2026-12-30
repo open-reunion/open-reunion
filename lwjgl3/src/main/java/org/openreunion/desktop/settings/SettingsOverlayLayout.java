@@ -32,7 +32,7 @@ public final class SettingsOverlayLayout {
     /** Row hitbox and radio indicator geometry for one entry in the visible filter list. */
     public record FilterRowRect(OverlayRect rowBounds, OverlayRect radioBounds) {}
 
-    /** Right-aligned stepper/bar geometry for volume rows in the {@code Gameplay} tab. */
+    /** Right-aligned stepper/bar geometry for volume rows in the {@code Audio} tab. */
     public record StepperControlRects(
             OverlayRect minusButton, OverlayRect barTrack, OverlayRect plusButton, float labelMaxX) {}
 
@@ -95,11 +95,11 @@ public final class SettingsOverlayLayout {
         float footerLineY = (y + h) - footerH;
 
         var topTabs = new ArrayList<TopTabRect>(SETTINGS_TABS.length);
-        float topTabGap = 8.0f;
-        float topTabW =
-                Math.min(116.0f, (innerW - (topTabGap * (SETTINGS_TABS.length - 1))) / (float) SETTINGS_TABS.length);
-        topTabW = Math.max(36.0f, topTabW);
-        for (int i = 0; i < SETTINGS_TABS.length; i++) {
+        float topTabGap = Math.min(8.0f, innerW * 0.02f);
+        int topCount = SETTINGS_TABS.length;
+        float topTabW = Math.min(116.0f, (innerW - (topTabGap * (topCount - 1))) / (float) topCount);
+        topTabW = Math.max(12.0f, topTabW);
+        for (int i = 0; i < topCount; i++) {
             float tx = innerX + (i * (topTabW + topTabGap));
             topTabs.add(new TopTabRect(SETTINGS_TABS[i], new OverlayRect(tx, topTabY, topTabW, topTabH)));
         }

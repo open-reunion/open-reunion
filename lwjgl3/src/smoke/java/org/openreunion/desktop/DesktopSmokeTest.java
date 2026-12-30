@@ -617,6 +617,7 @@ class DesktopSmokeTest {
                             presenter.filterCatalogue(), ScalingMode.NEAREST, _ -> {})
                     .build();
             controller.open();
+            controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
             SettingsOverlaySnapshot snapshot = controller.snapshot();
             SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(
                     1000.0f, 700.0f, snapshot.visibleOptions().size());
