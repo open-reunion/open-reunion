@@ -180,6 +180,16 @@ public final class IndexedCanvas {
         }
     }
 
+    /** Copies one full {@code 320}-pixel row from {@code srcRows} at {@code srcRow} into canvas row {@code dstRow}. */
+    public void restoreRow(byte[] srcRows, int srcRow, int dstRow) {
+        Objects.requireNonNull(srcRows, "srcRows");
+        int srcOffset = srcRow * WIDTH;
+        if (srcRow < 0 || srcOffset + WIDTH > srcRows.length || dstRow < 0 || dstRow >= HEIGHT) {
+            throw new IndexOutOfBoundsException("Invalid row copy: srcRow=" + srcRow + " dstRow=" + dstRow);
+        }
+        System.arraycopy(srcRows, srcOffset, pixels, dstRow * WIDTH, WIDTH);
+    }
+
     /** Returns a defensive copy of all {@code 64,000} indexed framebuffer bytes. */
     public byte[] pixelsCopy() {
         return pixels.clone();

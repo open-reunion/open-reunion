@@ -179,6 +179,8 @@ final class KeyboardFocusController {
             return false;
         }
 
+        ui.finishScreenTransitions();
+
         return dispatchKeyboardShortcut(host, projection, ui, input, keyCode, shiftHeld);
     }
 

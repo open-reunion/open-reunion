@@ -255,7 +255,9 @@ public final class SettingsOverlayController {
         String activeLangName = findLanguageOption(activeLanguage).displayName(textCatalogue);
         List<GameplayOption> gameplayOptions = List.of(
                 new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, gameplayState.playIntroOnLaunch()),
-                new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, gameplayState.classicHeroTransition()));
+                new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, gameplayState.classicHeroTransition()),
+                new GameplayOption(
+                        GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, gameplayState.classicScreenTransitions()));
         List<AudioOption> audioOptions = List.of(
                 new AudioOption.Toggle(AudioSetting.MUTE_AUDIO, audioState.muted()),
                 new AudioOption.Volume(AudioSetting.MUSIC_VOLUME, audioState.musicVolume(), audioState.muted()),
@@ -539,6 +541,7 @@ public final class SettingsOverlayController {
         boolean next = switch (setting) {
             case PLAY_INTRO_ON_LAUNCH -> !gameplayState.playIntroOnLaunch();
             case CLASSIC_HERO_TRANSITION -> !gameplayState.classicHeroTransition();
+            case CLASSIC_SCREEN_TRANSITIONS -> !gameplayState.classicScreenTransitions();
         };
         setGameplayToggle(setting, next);
     }
@@ -553,6 +556,11 @@ public final class SettingsOverlayController {
             case CLASSIC_HERO_TRANSITION -> {
                 boolean diff = gameplayState.classicHeroTransition() != next;
                 gameplayState = gameplayState.withClassicHeroTransition(next);
+                yield diff;
+            }
+            case CLASSIC_SCREEN_TRANSITIONS -> {
+                boolean diff = gameplayState.classicScreenTransitions() != next;
+                gameplayState = gameplayState.withClassicScreenTransitions(next);
                 yield diff;
             }
         };

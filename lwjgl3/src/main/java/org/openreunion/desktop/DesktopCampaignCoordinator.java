@@ -661,7 +661,38 @@ final class DesktopCampaignCoordinator {
         if (replaced) {
             presentationClock.reset();
         }
+        syncToolbarTransition(projection, replaced, prevScreen);
         return projection;
+    }
+
+    private void syncToolbarTransition(SessionProjection projection, boolean replaced, NavigationScreen prevScreen) {
+        NavigationScreen screen = projection.activeScreen();
+        if (!usesSharedChrome(screen)
+                || uiState.heroConfirmationSplash() != null
+                || (screen == NavigationScreen.ALIEN_TALK && uiState.isPrisonerIntroActive())) {
+            uiState.toolbarTransition().reset();
+            return;
+        }
+        boolean tradeRoutes = projection.improvementSelections().isEnabled(Improvement.TRADE_ROUTES);
+        var slots = DesktopToolbarResolver.activeToolbar(session.catalogue(), projection, uiState);
+        int effectivePage = slots.hasPageTwo() ? uiState.toolbarPage() : 0;
+        var current = new ToolbarTransitionState.ToolbarSpec(slots, effectivePage, tradeRoutes);
+        boolean screenChanged = !replaced && prevScreen != null && prevScreen != screen;
+        uiState.toolbarTransition().observeToolbar(current, screenChanged, uiState.isScreenTransitionsEnabled());
+    }
+
+    private static boolean usesSharedChrome(NavigationScreen screen) {
+        return switch (screen) {
+            case MEDIA_BOOTSTRAP,
+                    NEW_GAME_SETUP,
+                    ENTRY_MENU,
+                    HERO_SELECTION,
+                    ALIEN_SCENE,
+                    DEFEAT_ENDING,
+                    VICTORY_ENDING,
+                    EXITED -> false;
+            default -> true;
+        };
     }
 
     private int[] resolveSurfaceDimensionsOrRecover(DesktopScreenHost host, SessionProjection projection) {

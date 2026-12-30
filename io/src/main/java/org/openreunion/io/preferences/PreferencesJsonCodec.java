@@ -131,7 +131,8 @@ final class PreferencesJsonCodec {
                 new GameplayDto(
                         preferences.gameplay().playIntroOnLaunch(),
                         preferences.gameplay().classicHeroTransition(),
-                        preferences.gameplay().classicHeroTransitionSeen()));
+                        preferences.gameplay().classicHeroTransitionSeen(),
+                        preferences.gameplay().classicScreenTransitions()));
         try {
             String json = StrictJson.writePrettyJson(dto) + "\n";
             return json.getBytes(StandardCharsets.UTF_8);
@@ -215,10 +216,16 @@ final class PreferencesJsonCodec {
             // Optional-on-read in schemaVersion 1 so existing files load cleanly without quarantining.
             return GameplayPreferences.DEFAULTS;
         }
+        // StrictJson forbids explicit JSON null, so a missing classicScreenTransitions field indicates an older
+        // schemaVersion 1 file and defaults safely to true without quarantining user preferences.
+        boolean classicScreenTransitions = dto.classicScreenTransitions() != null
+                ? dto.classicScreenTransitions()
+                : GameplayPreferences.DEFAULT_CLASSIC_SCREEN_TRANSITIONS;
         return new GameplayPreferences(
                 requireField(dto.playIntroOnLaunch(), "preferences.gameplay.playIntroOnLaunch"),
                 requireField(dto.classicHeroTransition(), "preferences.gameplay.classicHeroTransition"),
-                requireField(dto.classicHeroTransitionSeen(), "preferences.gameplay.classicHeroTransitionSeen"));
+                requireField(dto.classicHeroTransitionSeen(), "preferences.gameplay.classicHeroTransitionSeen"),
+                classicScreenTransitions);
     }
 
     record PreferencesDto(
@@ -231,7 +238,11 @@ final class PreferencesJsonCodec {
             Boolean introSeen,
             GameplayDto gameplay) {}
 
-    record GameplayDto(Boolean playIntroOnLaunch, Boolean classicHeroTransition, Boolean classicHeroTransitionSeen) {}
+    record GameplayDto(
+            Boolean playIntroOnLaunch,
+            Boolean classicHeroTransition,
+            Boolean classicHeroTransitionSeen,
+            Boolean classicScreenTransitions) {}
 
     record WindowDto(Integer width, Integer height, Boolean maximized, String scalingMode) {}
 

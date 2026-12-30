@@ -70,6 +70,14 @@ final class DesktopPreferencesCoordinator {
         saveIfTrusted("classicHeroTransitionSeen");
     }
 
+    void persistClassicScreenTransitions(boolean enabled) {
+        if (rememberedPreferences.isClassicScreenTransitionsEnabled() == enabled) {
+            return;
+        }
+        rememberedPreferences = rememberedPreferences.withClassicScreenTransitions(enabled);
+        saveIfTrusted("classicScreenTransitions");
+    }
+
     void persistMediaDirectory(Path directory) {
         Objects.requireNonNull(directory, "directory");
         rememberedPreferences = rememberedPreferences.withMediaDirectory(directory);

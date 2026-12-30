@@ -854,6 +854,8 @@
     "gameplay.play_intro_on_launch.description": "Automatically play the credits and opening intro when launching the game",
     "gameplay.classic_hero_transition.name": "Classic Hero Transition",
     "gameplay.classic_hero_transition.description": "Play the original white-flash hero reveal and FM sound sequence on New Game",
+    "gameplay.classic_screen_transitions.name": "Classic Screen Transitions",
+    "gameplay.classic_screen_transitions.description": "Play classic interlaced toolbar reveals, page scrolls, and brief screen fades (off for snappy instant switches)",
 
     "audio.mute_audio.name": "Mute Audio",
     "audio.mute_audio.description": "Silence music and sound effects without changing saved volume levels",

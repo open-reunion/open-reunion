@@ -749,6 +749,8 @@ public enum TextKey {
     GAMEPLAY_PLAY_INTRO_ON_LAUNCH_DESC(single("gameplay.play_intro_on_launch.description", ui())),
     GAMEPLAY_CLASSIC_HERO_TRANSITION_NAME(single("gameplay.classic_hero_transition.name", ui())),
     GAMEPLAY_CLASSIC_HERO_TRANSITION_DESC(single("gameplay.classic_hero_transition.description", ui())),
+    GAMEPLAY_CLASSIC_SCREEN_TRANSITIONS_NAME(single("gameplay.classic_screen_transitions.name", ui())),
+    GAMEPLAY_CLASSIC_SCREEN_TRANSITIONS_DESC(single("gameplay.classic_screen_transitions.description", ui())),
 
     AUDIO_MUTE_AUDIO_NAME(single("audio.mute_audio.name", ui())),
     AUDIO_MUTE_AUDIO_DESC(single("audio.mute_audio.description", ui())),

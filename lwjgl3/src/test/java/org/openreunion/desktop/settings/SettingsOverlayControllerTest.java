@@ -279,10 +279,10 @@ class SettingsOverlayControllerTest {
 
     @Test
     @DisplayName(
-            "Gameplay tab places Play Intro on Launch first, toggles both checkboxes, switches tabs on Left/Right, and syncs silently")
+            "Gameplay tab orders all 3 checkboxes, toggles them, wraps Up/Down focus, switches tabs on Left/Right, and syncs silently")
     void gameplayTabOrderingTogglesAndTabSwitching() {
         var events = new ArrayList<GameplayChange>();
-        var initial = new GameplaySettingsState(false, true);
+        var initial = new GameplaySettingsState(false, true, true);
         var controller = SettingsOverlayController.builder(
                         new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, _ -> {})
                 .initialGameplayState(initial)
@@ -295,13 +295,18 @@ class SettingsOverlayControllerTest {
         assertThat(controller.snapshot().gameplayOptions())
                 .containsExactly(
                         new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
-                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
+                        new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, true));
 
-        // Up/Down wraps between the 2 rows without emitting changes.
+        // Up/Down wraps across all 3 rows without emitting changes.
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
         controller.handleKeyDown(SettingsOverlayKey.UP);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
         assertThat(events).isEmpty();
@@ -310,8 +315,16 @@ class SettingsOverlayControllerTest {
         controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
         assertThat(events).containsExactly(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
 
+        // Pointer click on row 2 toggles CLASSIC_SCREEN_TRANSITIONS (true -> false).
+        var layout = SettingsOverlayLayout.compute(1000, 700, 3, false);
+        click(
+                controller,
+                layout.rows().get(2).rowBounds().centreX(),
+                layout.rows().get(2).rowBounds().centreY());
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false));
+
         // Pointer click on row 0 toggles PLAY_INTRO_ON_LAUNCH (false -> true).
-        var layout = SettingsOverlayLayout.compute(1000, 700, 2, false);
         click(
                 controller,
                 layout.rows().getFirst().rowBounds().centreX(),
@@ -346,14 +359,15 @@ class SettingsOverlayControllerTest {
         controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
         assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
 
-        // Silent sync updates both flags without firing callback.
+        // Silent sync updates all flags without firing callback.
         int count = events.size();
-        controller.syncGameplaySettings(new GameplaySettingsState(false, true));
+        controller.syncGameplaySettings(new GameplaySettingsState(false, true, false));
         assertThat(events).hasSize(count);
         assertThat(controller.snapshot().gameplayOptions())
                 .containsExactly(
                         new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
-                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
+                        new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false));
     }
 
     @Test

@@ -1000,6 +1000,7 @@ final class DesktopInputRouter {
             boolean shiftHeld,
             int sx,
             int sy) {
+        ui.finishScreenTransitions();
         return switch (hit) {
             case ScreenHotspotTable.HotspotResult.Toolbar(ScreenToolbar.ToolbarHit tbHit) -> {
                 switch (tbHit) {

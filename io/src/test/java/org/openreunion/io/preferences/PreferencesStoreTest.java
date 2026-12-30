@@ -65,6 +65,7 @@ class PreferencesStoreTest {
         assertThat(savedV1).contains("\"playIntroOnLaunch\" : false");
         assertThat(savedV1).contains("\"classicHeroTransition\" : false");
         assertThat(savedV1).contains("\"classicHeroTransitionSeen\" : false");
+        assertThat(savedV1).contains("\"classicScreenTransitions\" : true");
         assertThat(savedV1).doesNotContain("keyBindings");
 
         for (ScalingMode mode : ScalingMode.values()) {
@@ -79,10 +80,24 @@ class PreferencesStoreTest {
         assertThat(store.load()).isEqualTo(seen);
         assertThat(Files.readString(file, StandardCharsets.UTF_8)).contains("\"introSeen\" : true");
 
-        var gameplayUpdated = updated.withPlayIntroOnLaunch(true).withClassicHeroTransition(true);
+        var gameplayUpdated = updated.withPlayIntroOnLaunch(true)
+                .withClassicHeroTransition(true)
+                .withClassicScreenTransitions(false);
         store.save(gameplayUpdated);
         assertThat(store.load()).isEqualTo(gameplayUpdated);
-        assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(true, true, true));
+        assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(true, true, true, false));
+
+        // Optional-on-read in schemaVersion 1: existing v1 file omitting classicScreenTransitions defaults to true.
+        String legacyWithoutTransitions = Files.readString(file, StandardCharsets.UTF_8)
+                .replaceAll(",\\s*\"classicScreenTransitions\"\\s*:\\s*(?:true|false)", "");
+        assertThat(legacyWithoutTransitions).doesNotContain("\"classicScreenTransitions\"");
+        Path legacyTransitionsFile = tempDir.resolve("legacy-no-transitions.json");
+        Files.writeString(legacyTransitionsFile, legacyWithoutTransitions, StandardCharsets.UTF_8);
+        var legacyTransitionsReport =
+                PreferencesStore.create(legacyTransitionsFile).open();
+        assertThat(legacyTransitionsReport).isInstanceOf(PreferencesLoadReport.Loaded.class);
+        assertThat(legacyTransitionsReport.preferences().gameplay())
+                .isEqualTo(new GameplayPreferences(true, true, true, true));
 
         // Optional-on-read in schemaVersion 1: existing v1 file omitting "gameplay" loads defaults cleanly.
         String legacyWithoutGameplay =
@@ -197,6 +212,9 @@ class PreferencesStoreTest {
                 validSnapshot.replace("\"playIntroOnLaunch\" : false", "\"playIntroOnLaunch\" : \"false\""),
                 validSnapshot.replace("\"classicHeroTransition\" : false", "\"classicHeroTransition\" : 1"),
                 validSnapshot.replace("\"classicHeroTransitionSeen\" : false", "\"classicHeroTransitionSeen\" : null"),
+                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : null"),
+                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : 1"),
+                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : \"true\""),
                 validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : null"),
                 validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : { }"),
                 validSnapshot.replace("\"scalingMode\" : \"nearest\"", "\"scalingMode\" : \"unknown\""),

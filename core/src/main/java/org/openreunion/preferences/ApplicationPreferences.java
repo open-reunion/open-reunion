@@ -192,4 +192,21 @@ public record ApplicationPreferences(
                 introSeen,
                 gameplay.withClassicHeroTransition(enabled).withClassicHeroTransitionSeen(true));
     }
+
+    /** Returns {@code true} when classic interlaced toolbar and brief screen-fade transitions are enabled. */
+    public boolean isClassicScreenTransitionsEnabled() {
+        return gameplay.classicScreenTransitions();
+    }
+
+    /** Records an explicit Classic Screen Transitions toggle. */
+    public ApplicationPreferences withClassicScreenTransitions(boolean enabled) {
+        return new ApplicationPreferences(
+                mediaDirectory,
+                window,
+                audio,
+                language,
+                defaultImprovements,
+                introSeen,
+                gameplay.withClassicScreenTransitions(enabled));
+    }
 }

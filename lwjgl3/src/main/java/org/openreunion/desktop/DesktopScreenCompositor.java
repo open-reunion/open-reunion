@@ -593,11 +593,68 @@ final class DesktopScreenCompositor {
             Header header,
             SessionProjection projection) {
         boolean tradeRoutes = projection.improvementSelections().isEnabled(Improvement.TRADE_ROUTES);
-        if (tradeRoutes) {
-            dac.loadGreenAccentRamp();
+        ToolbarTransitionState toolbarTransition = ui.toolbarTransition();
+        if (toolbarTransition.isInterlaceActive()) {
+            var fromSpec = toolbarTransition.fromSpec();
+            var toSpec = toolbarTransition.toSpec();
+            if (tradeRoutes || fromSpec.tradeRoutesEnabled() || toSpec.tradeRoutesEnabled()) {
+                dac.loadGreenAccentRamp();
+            }
+            renderToolbarSpec(canvas, iconMain, icons, charset, fromSpec, ui.textCatalogue());
+            byte[] fromRows =
+                    canvas.snapshotRegion(0, 0, ToolbarTransitionState.BAR_WIDTH, ToolbarTransitionState.BAR_HEIGHT);
+            renderToolbarSpec(canvas, iconMain, icons, charset, toSpec, ui.textCatalogue());
+            byte[] toRows =
+                    canvas.snapshotRegion(0, 0, ToolbarTransitionState.BAR_WIDTH, ToolbarTransitionState.BAR_HEIGHT);
+            for (int row = 0; row < ToolbarTransitionState.BAR_HEIGHT; row++) {
+                switch (toolbarTransition.rowSourceFor(row)) {
+                    case FROM -> canvas.restoreRow(fromRows, row, row);
+                    case TO -> canvas.restoreRow(toRows, row, row);
+                    case FILL_0X40 ->
+                        canvas.drawHorizontalLine(
+                                0,
+                                ToolbarTransitionState.BAR_WIDTH - 1,
+                                row,
+                                ToolbarTransitionState.INTERLACE_FILL_COLOUR);
+                }
+            }
+            toolbarTransition.markRendered();
+        } else {
+            if (tradeRoutes) {
+                dac.loadGreenAccentRamp();
+            }
+            int effectivePage = toolbarCommands.hasPageTwo() ? ui.toolbarPage() : 0;
+            renderToolbarSpec(
+                    canvas,
+                    iconMain,
+                    icons,
+                    charset,
+                    new ToolbarTransitionState.ToolbarSpec(toolbarCommands, effectivePage, tradeRoutes),
+                    ui.textCatalogue());
         }
+        canvas.blitOpaque(textPic, 0, 0, 320, 17, 0, 32, 0x24);
+
+        String hoverText = resolveHeaderLeftText(ui, projection);
+        if (!hoverText.isEmpty()) {
+            int charsToDraw = Math.min(18, hoverText.length());
+            CharsetBlitter.drawText6x8(canvas, charset, 16, 37, charsToDraw, hoverText, 0x34);
+        }
+
+        CharsetBlitter.drawText6x8(canvas, charset, 144, 37, 10, header.credits(), header.creditsColour());
+        CharsetBlitter.drawText6x8(canvas, charset, 224, 37, 13, header.date(), header.dateColour());
+    }
+
+    private static void renderToolbarSpec(
+            IndexedCanvas canvas,
+            IndexedPicture iconMain,
+            List<IndexedIcon> icons,
+            CharsetGlyphSheet charset,
+            ToolbarTransitionState.ToolbarSpec spec,
+            TextCatalogue textCatalogue) {
+        ToolbarSlots toolbarCommands = spec.slots();
+        boolean tradeRoutes = spec.tradeRoutesEnabled();
         boolean hasPageTwo = toolbarCommands.hasPageTwo();
-        int effectivePage = hasPageTwo ? ui.toolbarPage() : 0;
+        int effectivePage = hasPageTwo ? spec.effectivePage() : 0;
         int pageOffset = effectivePage * ToolbarSlots.SLOTS_PER_PAGE;
         for (int c = 0; c < ToolbarSlots.SLOTS_PER_PAGE; c++) {
             canvas.blitOpaque(iconMain, 0, 0, 48, 32, c * 48, 0, 2);
@@ -612,7 +669,7 @@ final class DesktopScreenCompositor {
                             canvas.blitToolbarIcon(icons.get(iconIdx), c);
                         }
                     } else {
-                        drawSynthesisedToolbarBadge(canvas, charset, c, command, ui.textCatalogue());
+                        drawSynthesisedToolbarBadge(canvas, charset, c, command, textCatalogue);
                     }
                 }
             }
@@ -626,16 +683,6 @@ final class DesktopScreenCompositor {
             arrowSrcX = 48;
         }
         canvas.blitOpaque(iconMain, arrowSrcX, 0, 32, 32, 288, 0, 2);
-        canvas.blitOpaque(textPic, 0, 0, 320, 17, 0, 32, 0x24);
-
-        String hoverText = resolveHeaderLeftText(ui, projection);
-        if (!hoverText.isEmpty()) {
-            int charsToDraw = Math.min(18, hoverText.length());
-            CharsetBlitter.drawText6x8(canvas, charset, 16, 37, charsToDraw, hoverText, 0x34);
-        }
-
-        CharsetBlitter.drawText6x8(canvas, charset, 144, 37, 10, header.credits(), header.creditsColour());
-        CharsetBlitter.drawText6x8(canvas, charset, 224, 37, 13, header.date(), header.dateColour());
     }
 
     private static void drawSynthesisedToolbarBadge(

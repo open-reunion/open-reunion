@@ -168,6 +168,8 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     }
 
     // Top chrome & hover
+    private final ToolbarTransitionState toolbarTransition = new ToolbarTransitionState();
+    private boolean screenTransitionsEnabled;
     private int toolbarPage;
     private int savedCommandRoomToolbarPage;
     private String hoverCaption = "";
@@ -448,6 +450,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
             inlineEditSlot = SaveSlot.ManualSlot.MIN_SLOT;
             inlineBuffer.setLength(0);
             resetAllAnimationTracks();
+            toolbarTransition.reset();
             savedCommandRoomToolbarPage = 0;
             toolbarPage = 0;
             enterCommandersFromRoom();
@@ -674,6 +677,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         surfaceBlinkCounter = (surfaceBlinkCounter + 1) % 20;
         modalBlinkCounter = (modalBlinkCounter + 1) % 50;
         inlineBlinkFrame = (inlineBlinkFrame % 20) + 1;
+        toolbarTransition.advanceOneTick();
         HeroConfirmationSequence.AudioCue cue = heroConfirmation.advanceOneTick();
         if (cue != HeroConfirmationSequence.AudioCue.NONE) {
             pendingHeroAudioCue = cue;
@@ -1076,6 +1080,25 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
             case DISCOVERY_PLANET_NAME -> 9;
             case NONE -> 0;
         };
+    }
+
+    ToolbarTransitionState toolbarTransition() {
+        return toolbarTransition;
+    }
+
+    boolean isScreenTransitionsEnabled() {
+        return screenTransitionsEnabled;
+    }
+
+    void setScreenTransitionsEnabled(boolean enabled) {
+        this.screenTransitionsEnabled = enabled;
+        if (!enabled) {
+            toolbarTransition.finish();
+        }
+    }
+
+    void finishScreenTransitions() {
+        toolbarTransition.finish();
     }
 
     int toolbarPage() {
@@ -2321,6 +2344,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         var chrome = new ChromeVisualSnapshot(
                 lastScreen,
                 toolbarPage,
+                toolbarTransition.visualState(),
                 hoverCaption,
                 statusFlashMessage(),
                 isCreditsFlashActive(),
@@ -2413,6 +2437,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     private record ChromeVisualSnapshot(
             NavigationScreen screen,
             int toolbarPage,
+            ToolbarTransitionState.VisualState toolbarTransition,
             String hoverCaption,
             String statusFlashMessage,
             boolean creditsFlashActive,

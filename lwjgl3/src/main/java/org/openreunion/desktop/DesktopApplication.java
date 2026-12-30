@@ -119,6 +119,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
     private final PlaySession session;
     private final boolean pollSystemPointer;
     private final boolean allowClassicHeroTransitionOnFirstPlay;
+    private final boolean allowScreenTransitions;
     private final FrameObserver frameObserver;
     private final MediaRoleRepository mediaRoles = new MediaRoleRepository();
     private final DesktopAudioController audioController;
@@ -164,6 +165,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         Builder builder = new Builder(session, loadedPreferences.preferences(), loadedPreferences.writer())
                 .autoPlayIntroOnFirstLaunch(true)
                 .allowClassicHeroTransitionOnFirstPlay(true)
+                .allowScreenTransitions(true)
                 .deferAutoPlayUntilCreate(true)
                 .pollSystemPointer(true);
         loadedPreferences.warningBannerKey().ifPresent(builder::warningBannerKey);
@@ -188,6 +190,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         this.uiState = new DesktopUiState(this.textCatalogue);
         this.pollSystemPointer = builder.pollSystemPointer;
         this.allowClassicHeroTransitionOnFirstPlay = builder.allowClassicHeroTransitionOnFirstPlay;
+        this.allowScreenTransitions = builder.allowScreenTransitions;
         this.frameObserver = builder.frameObserver;
         ScalingMode effectiveScaling = builder.sessionScalingOverride != null
                 ? builder.sessionScalingOverride
@@ -247,6 +250,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 this.bootstrap);
         this.audioController.applyPreferences(builder.initialPreferences.audio());
         this.uiState.setDiskAudioBackendEnabled(this.audioController.isBackendEnabled());
+        this.uiState.setScreenTransitionsEnabled(isScreenTransitionsActive());
         this.campaign.syncUiWithProjection(this, this.session.gateway().readProjection());
     }
 
@@ -263,6 +267,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         private DesktopAudioController.AudioDeviceFactory audioDeviceFactory;
         private boolean autoPlayIntroOnFirstLaunch;
         private boolean allowClassicHeroTransitionOnFirstPlay;
+        private boolean allowScreenTransitions;
         private boolean deferAutoPlayUntilCreate;
         private ScalingMode sessionScalingOverride;
         private TextCatalogue textCatalogue;
@@ -327,6 +332,11 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
 
         Builder allowClassicHeroTransitionOnFirstPlay(boolean value) {
             this.allowClassicHeroTransitionOnFirstPlay = value;
+            return this;
+        }
+
+        Builder allowScreenTransitions(boolean value) {
+            this.allowScreenTransitions = value;
             return this;
         }
 
@@ -1385,10 +1395,19 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             switch (change.setting()) {
                 case PLAY_INTRO_ON_LAUNCH -> preferences.persistPlayIntroOnLaunch(change.enabled());
                 case CLASSIC_HERO_TRANSITION -> preferences.persistClassicHeroTransition(change.enabled());
+                case CLASSIC_SCREEN_TRANSITIONS -> {
+                    preferences.persistClassicScreenTransitions(change.enabled());
+                    uiState.setScreenTransitionsEnabled(isScreenTransitionsActive());
+                    campaign.clearPresentedFrameKey();
+                }
             }
         } finally {
             syncOverlaySettings();
         }
+    }
+
+    private boolean isScreenTransitionsActive() {
+        return allowScreenTransitions && preferences.current().isClassicScreenTransitionsEnabled();
     }
 
     private void applyLiveAudioChange(AudioChange change) {
