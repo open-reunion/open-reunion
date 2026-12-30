@@ -27,11 +27,17 @@ class SettingsOverlayLayoutTest {
         assertThat(700.0f - (panel.y() + panel.height())).isGreaterThanOrEqualTo(90.0f);
 
         assertThat(layout.topTabs()).hasSize(SettingsTab.values().length);
-        assertThat(SettingsTab.values()).containsExactly(SettingsTab.GRAPHICS, SettingsTab.LANGUAGE);
+        assertThat(SettingsTab.values())
+                .containsExactly(SettingsTab.GRAPHICS, SettingsTab.GAMEPLAY, SettingsTab.LANGUAGE);
         assertThat(layout.topTabs()
                         .get(0)
                         .bounds()
                         .intersects(layout.topTabs().get(1).bounds()))
+                .isFalse();
+        assertThat(layout.topTabs()
+                        .get(1)
+                        .bounds()
+                        .intersects(layout.topTabs().get(2).bounds()))
                 .isFalse();
         assertThat(layout.subTabs()).hasSize(ScalingCategory.values().length);
         assertThat(layout.rows()).hasSize(8);
@@ -100,7 +106,7 @@ class SettingsOverlayLayoutTest {
     @DisplayName("Language tab layout omits sub-tabs and places language rows below the header divider without overlap")
     void languageTabLayoutOmitsSubTabsAndFitsRowsCleanly() {
         var layout = SettingsOverlayLayout.compute(1000, 700, 2, false);
-        assertThat(layout.topTabs()).hasSize(2);
+        assertThat(layout.topTabs()).hasSize(SettingsTab.values().length);
         assertThat(layout.subTabs()).isEmpty();
         assertThat(layout.rows()).hasSize(2);
         assertContained(layout.panel(), layout.closeButton());

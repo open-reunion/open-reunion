@@ -58,7 +58,8 @@ final class DesktopAudioController implements AutoCloseable {
     enum VoiceKind {
         REGULAR,
         TYPEWRITER,
-        AMBIENT
+        AMBIENT,
+        HERO_SELECT
     }
 
     private static final class ActiveSfxVoice {
@@ -876,6 +877,22 @@ final class DesktopAudioController implements AutoCloseable {
         playSfxAssetWithKind(mediaSet, asset, asset.cueName(), VoiceKind.REGULAR, 0);
     }
 
+    /** Plays a hero-selection cue ({@code SELECT1..3.SMP}) on a dedicated single voice replacing any prior cue. */
+    void playHeroSelectSfx(AdmittedMediaSet mediaSet, UiSfxAsset asset) {
+        Objects.requireNonNull(asset, "asset");
+        playSfxAssetWithKind(mediaSet, asset, asset.cueName(), VoiceKind.HERO_SELECT, 0);
+    }
+
+    /** Stops any active hero-selection sound effect cue without disturbing other audio voices. */
+    void stopHeroSelectSfx() {
+        stateLock.lock();
+        try {
+            activeVoices.removeIf(v -> v.kind == VoiceKind.HERO_SELECT);
+        } finally {
+            stateLock.unlock();
+        }
+    }
+
     /** Plays a numbered war cinema sound effect ({@code SOUND2/WARSND<n>.SMP}) for {@code n} in {@code 1..45}. */
     void playWarSfx(AdmittedMediaSet mediaSet, int warSoundId) {
         SpaceWarSfxAsset.tryOf(warSoundId)
@@ -1055,6 +1072,8 @@ final class DesktopAudioController implements AutoCloseable {
             }
             if (kind == VoiceKind.TYPEWRITER) {
                 activeVoices.removeIf(v -> v.kind == VoiceKind.TYPEWRITER);
+            } else if (kind == VoiceKind.HERO_SELECT) {
+                activeVoices.removeIf(v -> v.kind == VoiceKind.HERO_SELECT);
             }
             if (kind == VoiceKind.AMBIENT && ambientIndex >= 1) {
                 lastPubAmbientIndex = ambientIndex;

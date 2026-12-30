@@ -204,8 +204,8 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     private ActiveHold activeHold = ActiveHold.NONE;
     private GameCommand.AdjustGroupUnit heldShipChange;
     private int shipHoldTicks;
-    private HeroId heroConfirmationSplash;
-    private int heroSplashFramesRemaining;
+    private final HeroConfirmationSequence heroConfirmation = new HeroConfirmationSequence();
+    private HeroConfirmationSequence.AudioCue pendingHeroAudioCue = HeroConfirmationSequence.AudioCue.NONE;
     private CommandRoomDoor commandRoomDoor = CommandRoomDoor.NONE;
     private CommandRoomDoor completedCommandRoomDoor = CommandRoomDoor.NONE;
 
@@ -674,11 +674,9 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         surfaceBlinkCounter = (surfaceBlinkCounter + 1) % 20;
         modalBlinkCounter = (modalBlinkCounter + 1) % 50;
         inlineBlinkFrame = (inlineBlinkFrame % 20) + 1;
-        if (heroSplashFramesRemaining > 0) {
-            heroSplashFramesRemaining--;
-            if (heroSplashFramesRemaining == 0) {
-                heroConfirmationSplash = null;
-            }
+        HeroConfirmationSequence.AudioCue cue = heroConfirmation.advanceOneTick();
+        if (cue != HeroConfirmationSequence.AudioCue.NONE) {
+            pendingHeroAudioCue = cue;
         }
         if (commandRoomDoor == CommandRoomDoor.SHIP_INFO) {
             if (!shipInfoDoorPhase2) {
@@ -1105,7 +1103,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
                 || lastScreen == NavigationScreen.DEFEAT_ENDING
                 || lastScreen == NavigationScreen.VICTORY_ENDING
                 || (lastScreen == NavigationScreen.ALIEN_TALK && isPrisonerIntroActive())
-                || heroConfirmationSplash != null) {
+                || heroConfirmation.activeSplashHero() != null) {
             return -1;
         }
         return alertFlashStep();
@@ -1193,21 +1191,40 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     }
 
     HeroId heroConfirmationSplash() {
-        return heroConfirmationSplash;
+        return heroConfirmation.activeSplashHero();
+    }
+
+    HeroConfirmationSequence heroConfirmation() {
+        return heroConfirmation;
+    }
+
+    boolean isClassicHeroTransitionBlockingMusic() {
+        return heroConfirmation.isBlockingCampaignMusic();
+    }
+
+    HeroConfirmationSequence.AudioCue consumePendingHeroAudioCue() {
+        HeroConfirmationSequence.AudioCue cue = pendingHeroAudioCue;
+        pendingHeroAudioCue = HeroConfirmationSequence.AudioCue.NONE;
+        return cue;
     }
 
     int heroSplashFramesRemaining() {
-        return heroSplashFramesRemaining;
+        return heroConfirmation.staticFramesRemaining();
     }
 
     void showHeroConfirmationSplash(HeroId hero, int frames) {
-        this.heroConfirmationSplash = Objects.requireNonNull(hero, "hero");
-        this.heroSplashFramesRemaining = Math.max(1, frames);
+        pendingHeroAudioCue = HeroConfirmationSequence.AudioCue.NONE;
+        heroConfirmation.startStatic(hero, frames);
+    }
+
+    void showClassicHeroConfirmationSplash(HeroId hero, boolean fmAudioMode) {
+        pendingHeroAudioCue = HeroConfirmationSequence.AudioCue.NONE;
+        heroConfirmation.startClassic(hero, fmAudioMode);
     }
 
     void clearHeroConfirmationSplash() {
-        this.heroConfirmationSplash = null;
-        this.heroSplashFramesRemaining = 0;
+        pendingHeroAudioCue = HeroConfirmationSequence.AudioCue.NONE;
+        heroConfirmation.clear();
     }
 
     boolean isCommandRoomAmbientActive() {
@@ -2274,7 +2291,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     private SceneFrames sceneFrames() {
         if (lastScreen == NavigationScreen.COMMAND_ROOM
                 && isCommandRoomAmbientActive()
-                && heroConfirmationSplash == null) {
+                && heroConfirmation.activeSplashHero() == null) {
             return new CommandRoomFrames(
                     commandRoomLeftLightStep(),
                     commandRoomToggleLightPhase(),
@@ -2324,7 +2341,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
                 inlineText(),
                 (inlineEditorKind != InlineEditorKind.NONE || fleet.isInlineTextActive(lastScreen))
                         && isInlineUnderlineLit(),
-                heroConfirmationSplash,
+                heroConfirmation.visualState(),
                 commandRoomDoor,
                 isShipInfoDoorPhase2(),
                 isShipInfoDoorReverse(),
@@ -2416,7 +2433,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
             int inlineEditSlot,
             String inlineText,
             boolean inlineUnderlineLit,
-            HeroId heroSplash,
+            HeroConfirmationSequence.VisualState heroSplash,
             CommandRoomDoor commandRoomDoor,
             boolean shipInfoDoorPhase2,
             boolean shipInfoDoorReverse,

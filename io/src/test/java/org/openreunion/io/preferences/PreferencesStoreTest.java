@@ -21,6 +21,7 @@ import org.openreunion.i18n.TextKey;
 import org.openreunion.io.i18n.TextCatalogueLoader;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.AudioPreferences;
+import org.openreunion.preferences.GameplayPreferences;
 import org.openreunion.preferences.Improvement;
 import org.openreunion.preferences.ImprovementSelections;
 import org.openreunion.preferences.MediaDirectoryPreference;
@@ -60,6 +61,10 @@ class PreferencesStoreTest {
         assertThat(savedV1).contains("\"musicFormat\" : \"fm\"");
         assertThat(savedV1).contains("\"musicDspEnabled\" : true");
         assertThat(savedV1).contains("\"introSeen\" : false");
+        assertThat(savedV1).contains("\"gameplay\" : {");
+        assertThat(savedV1).contains("\"playIntroOnLaunch\" : false");
+        assertThat(savedV1).contains("\"classicHeroTransition\" : false");
+        assertThat(savedV1).contains("\"classicHeroTransitionSeen\" : false");
         assertThat(savedV1).doesNotContain("keyBindings");
 
         for (ScalingMode mode : ScalingMode.values()) {
@@ -73,6 +78,21 @@ class PreferencesStoreTest {
         store.save(seen);
         assertThat(store.load()).isEqualTo(seen);
         assertThat(Files.readString(file, StandardCharsets.UTF_8)).contains("\"introSeen\" : true");
+
+        var gameplayUpdated = updated.withPlayIntroOnLaunch(true).withClassicHeroTransition(true);
+        store.save(gameplayUpdated);
+        assertThat(store.load()).isEqualTo(gameplayUpdated);
+        assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(true, true, true));
+
+        // Optional-on-read in schemaVersion 1: existing v1 file omitting "gameplay" loads defaults cleanly.
+        String legacyWithoutGameplay =
+                Files.readString(file, StandardCharsets.UTF_8).replaceAll(",\\s*\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "");
+        assertThat(legacyWithoutGameplay).doesNotContain("\"gameplay\"");
+        Path legacyFile = tempDir.resolve("legacy-no-gameplay.json");
+        Files.writeString(legacyFile, legacyWithoutGameplay, StandardCharsets.UTF_8);
+        var legacyReport = PreferencesStore.create(legacyFile).open();
+        assertThat(legacyReport).isInstanceOf(PreferencesLoadReport.Loaded.class);
+        assertThat(legacyReport.preferences().gameplay()).isEqualTo(GameplayPreferences.DEFAULTS);
 
         var stopped = updated.withAudio(updated.audio().withMusicTrack(AudioPreferences.TRACK_STOPPED));
         store.save(stopped);
@@ -174,6 +194,11 @@ class PreferencesStoreTest {
                 validSnapshot.replace("\"introSeen\" : false", "\"introSeen\" : \"false\""),
                 validSnapshot.replace("\"introSeen\" : false", "\"introSeen\" : 1"),
                 validSnapshot.replace("\"introSeen\" : false", "\"introSeen\" : null"),
+                validSnapshot.replace("\"playIntroOnLaunch\" : false", "\"playIntroOnLaunch\" : \"false\""),
+                validSnapshot.replace("\"classicHeroTransition\" : false", "\"classicHeroTransition\" : 1"),
+                validSnapshot.replace("\"classicHeroTransitionSeen\" : false", "\"classicHeroTransitionSeen\" : null"),
+                validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : null"),
+                validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : { }"),
                 validSnapshot.replace("\"scalingMode\" : \"nearest\"", "\"scalingMode\" : \"unknown\""),
                 validSnapshot.replace("\"scalingMode\" : \"nearest\"", "\"scalingMode\" : \"crt-royale\""),
                 validSnapshot.replace("\"scalingMode\" : \"nearest\"", "\"scalingMode\" : \"\""),
@@ -294,7 +319,7 @@ class PreferencesStoreTest {
                 "    \"musicTrack\" : 1,",
                 "    \"musicFormat\" : \"mod\",",
                 "    \"musicDspEnabled\" : true",
-                "  \"introSeen\" : false",
+                "  \"introSeen\" : false,",
                 "  \"language\" : \"en\",",
                 "(?s)  \"improvements\" : \\[.*?\\],\\n");
         for (int i = 0; i < requiredFieldRemovals.size(); i++) {

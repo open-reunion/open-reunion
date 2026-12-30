@@ -433,6 +433,7 @@ final class KeyboardFocusController {
         if (activeScreen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
             ui.blockClockHoldKeyUntilRelease();
             ui.clearHeroConfirmationSplash();
+            host.audioController().stopHeroSelectSfx();
             return true;
         }
         if (activeScreen == NavigationScreen.COMMAND_ROOM && ui.isCommandRoomDoorAnimating()) {

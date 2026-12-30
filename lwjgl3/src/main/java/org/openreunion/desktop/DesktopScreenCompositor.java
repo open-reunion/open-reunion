@@ -72,16 +72,15 @@ final class DesktopScreenCompositor {
         if (screen == NavigationScreen.HERO_SELECTION) {
             HeroId splash = ui.heroConfirmationSplash();
             if (splash != null) {
-                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, splash);
-                return "HERO_SPLASH:" + splash.name();
+                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, ui.heroConfirmation());
+                return heroSplashCacheKey(ui.heroConfirmation());
             }
             renderHeroSelection(repo, mediaSet, canvas, dac, ui);
             return "HERO_SELECTION:" + ui.pointerSceneX() + "," + ui.pointerSceneY();
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
-            HeroId splash = ui.heroConfirmationSplash();
-            renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, splash);
-            return "HERO_SPLASH:" + splash.name();
+            renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, ui.heroConfirmation());
+            return heroSplashCacheKey(ui.heroConfirmation());
         }
         if (screen == NavigationScreen.ALIEN_SCENE) {
             dac.clearAlertFlash();
@@ -298,6 +297,11 @@ final class DesktopScreenCompositor {
         }
 
         applyChromeOverlaysAndCursor(canvas, dac, iconMain, repo, mediaSet, catalogue, charset, projection, ui);
+        if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmation().isCommandRoomFadeInActive()) {
+            int step = ui.heroConfirmation().commandRoomFadeInTick();
+            dac.scaleFullScreenBrightness(step, HeroConfirmationSequence.COMMAND_ROOM_FADE_IN_TICKS);
+            return screen.name() + ":" + projection.revision() + ":" + ui.animTick() + ":FADE_IN:" + step;
+        }
         return screen.name() + ":" + projection.revision() + ":" + ui.animTick();
     }
 
@@ -306,6 +310,11 @@ final class DesktopScreenCompositor {
                 textCatalogue.get(TextKey.DISK_AUTOSAVE_CORRUPT),
                 (year, month, day) -> textCatalogue.format(
                         TextKey.DISK_AUTOSAVE_SLOT, Map.of("year", year, "month", month, "day", day)));
+    }
+
+    private static String heroSplashCacheKey(HeroConfirmationSequence sequence) {
+        var state = sequence.visualState();
+        return "HERO_SPLASH:" + state.hero().name() + ":" + state.phase().name() + ":" + state.tick();
     }
 
     /** Renders the hero confirmation splash ({@code GRAFIKA/HERO1.PIC} or {@code HERO2.PIC}). */
@@ -318,6 +327,47 @@ final class DesktopScreenCompositor {
         dac.clearAlertFlash();
         dac.loadFullScreenPalette(splash);
         canvas.blitOpaque(splash, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
+    }
+
+    /** Renders either the fast static hero splash or the current phase of the classic white-flash hero reveal. */
+    static void renderHeroConfirmationSplash(
+            MediaRoleRepository repo,
+            AdmittedMediaSet mediaSet,
+            IndexedCanvas canvas,
+            VgaDac dac,
+            HeroConfirmationSequence sequence) {
+        HeroId hero = sequence.activeSplashHero();
+        if (hero == null) {
+            return;
+        }
+        switch (sequence.phase()) {
+            case STATIC_SPLASH, PORTRAIT_HOLD -> renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, hero);
+            case FADE_TO_WHITE -> {
+                IndexedPicture choise = repo.readIndexedPicture(mediaSet, UiScreenPictureAsset.CHOISE);
+                canvas.clear(0);
+                dac.clearAlertFlash();
+                dac.loadFullScreenPalette(choise);
+                byte[] base = dac.snapshotSixBit();
+                dac.whitenRange(base, 1, 255, sequence.fadeToWhiteWhiteness());
+                canvas.blitOpaque(choise, 0, 0, IndexedCanvas.WIDTH, IndexedCanvas.HEIGHT, 0, 0, 0);
+            }
+            case WHITE_HOLD -> {
+                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, hero);
+                byte[] base = dac.snapshotSixBit();
+                dac.whitenRange(base, 1, 255, 1.0);
+            }
+            case FADE_FROM_WHITE -> {
+                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, hero);
+                byte[] base = dac.snapshotSixBit();
+                dac.whitenRange(base, 1, 255, 1.0 - sequence.phaseProgress());
+            }
+            case FADE_TO_BLACK -> {
+                renderHeroConfirmationSplash(repo, mediaSet, canvas, dac, hero);
+                byte[] base = dac.snapshotSixBit();
+                dac.scaleRangeBrightness(base, 0, 255, 1.0 - sequence.phaseProgress());
+            }
+            case NONE, COMMAND_ROOM_FADE_IN -> {}
+        }
     }
 
     private static void renderEntryMenu(

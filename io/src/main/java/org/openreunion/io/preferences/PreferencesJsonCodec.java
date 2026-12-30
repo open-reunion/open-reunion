@@ -13,6 +13,7 @@ import org.openreunion.io.json.StrictJson;
 import org.openreunion.io.json.StrictJsonException;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.AudioPreferences;
+import org.openreunion.preferences.GameplayPreferences;
 import org.openreunion.preferences.ImprovementSelections;
 import org.openreunion.preferences.MediaDirectoryPreference;
 import org.openreunion.preferences.MusicFormat;
@@ -92,7 +93,8 @@ final class PreferencesJsonCodec {
                     musicDspEnabled);
             ImprovementSelections improvements = ImprovementSelections.fromStableIds(enabledIds);
             boolean introSeen = requireField(dto.introSeen(), "preferences.introSeen");
-            return new ApplicationPreferences(mediaDir, window, audio, language, improvements, introSeen);
+            GameplayPreferences gameplay = decodeGameplay(dto.gameplay());
+            return new ApplicationPreferences(mediaDir, window, audio, language, improvements, introSeen, gameplay);
         } catch (IllegalArgumentException ex) {
             throw new PreferencesException(
                     "Invalid preferences configuration: " + ex.getMessage(),
@@ -125,7 +127,11 @@ final class PreferencesJsonCodec {
                         preferences.audio().musicDspEnabled()),
                 preferences.language(),
                 preferences.defaultImprovements().enabledIds(),
-                preferences.introSeen());
+                preferences.introSeen(),
+                new GameplayDto(
+                        preferences.gameplay().playIntroOnLaunch(),
+                        preferences.gameplay().classicHeroTransition(),
+                        preferences.gameplay().classicHeroTransitionSeen()));
         try {
             String json = StrictJson.writePrettyJson(dto) + "\n";
             return json.getBytes(StandardCharsets.UTF_8);
@@ -204,6 +210,17 @@ final class PreferencesJsonCodec {
         return value;
     }
 
+    private static GameplayPreferences decodeGameplay(GameplayDto dto) {
+        if (dto == null) {
+            // Optional-on-read in schemaVersion 1 so existing files load cleanly without quarantining.
+            return GameplayPreferences.DEFAULTS;
+        }
+        return new GameplayPreferences(
+                requireField(dto.playIntroOnLaunch(), "preferences.gameplay.playIntroOnLaunch"),
+                requireField(dto.classicHeroTransition(), "preferences.gameplay.classicHeroTransition"),
+                requireField(dto.classicHeroTransitionSeen(), "preferences.gameplay.classicHeroTransitionSeen"));
+    }
+
     record PreferencesDto(
             Integer schemaVersion,
             String mediaDirectory,
@@ -211,7 +228,10 @@ final class PreferencesJsonCodec {
             AudioDto audio,
             String language,
             List<String> improvements,
-            Boolean introSeen) {}
+            Boolean introSeen,
+            GameplayDto gameplay) {}
+
+    record GameplayDto(Boolean playIntroOnLaunch, Boolean classicHeroTransition, Boolean classicHeroTransitionSeen) {}
 
     record WindowDto(Integer width, Integer height, Boolean maximized, String scalingMode) {}
 

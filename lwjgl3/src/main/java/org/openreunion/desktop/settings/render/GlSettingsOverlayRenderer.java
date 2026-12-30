@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.openreunion.desktop.DesktopUiFont;
 import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
+import org.openreunion.desktop.settings.GameplayToggleOption;
 import org.openreunion.desktop.settings.GraphicsFilterOption;
 import org.openreunion.desktop.settings.LanguageOption;
 import org.openreunion.desktop.settings.OverlayRect;
@@ -125,10 +126,16 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         int safeLh = Math.max(1, logicalH);
         ensureResources(safeLw, safeLh, backBufferH);
 
-        boolean graphicsTab = snapshot.activeTab() == SettingsTab.GRAPHICS;
+        SettingsTab activeTab = snapshot.activeTab();
+        boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> options = snapshot.visibleOptions();
+        List<GameplayToggleOption> gameplayOptions = snapshot.gameplayOptions();
         List<LanguageOption> languages = snapshot.languageOptions();
-        int rowCount = graphicsTab ? options.size() : languages.size();
+        int rowCount = switch (activeTab) {
+            case GRAPHICS -> options.size();
+            case GAMEPLAY -> gameplayOptions.size();
+            case LANGUAGE -> languages.size();
+        };
         SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(safeLw, safeLh, rowCount, graphicsTab);
         OverlayRect panel = layout.panel();
 
@@ -164,22 +171,30 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             }
             for (int i = 0; i < layout.rows().size(); i++) {
                 var row = layout.rows().get(i);
-                boolean selectable = !graphicsTab || options.get(i).selectable();
-                boolean selected = graphicsTab
-                        ? isSelectedOption(options.get(i), snapshot)
-                        : languages.get(i).localeCode().equals(snapshot.activeLanguage());
-                Color rowFill;
-                if (!selectable) {
-                    rowFill = ROW_DISABLED_FILL;
-                } else if (selected) {
-                    rowFill = ROW_SELECTED_FILL;
-                } else if (i == snapshot.hoveredRowIndex()) {
-                    rowFill = ROW_HOVER_FILL;
-                } else {
-                    rowFill = ROW_FILL;
+                switch (activeTab) {
+                    case GRAPHICS -> {
+                        boolean selectable = options.get(i).selectable();
+                        boolean selected = isSelectedOption(options.get(i), snapshot);
+                        Color rowFill = rowFillColour(selectable, selected, i == snapshot.hoveredRowIndex());
+                        drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                        drawFilledRadio(row.radioBounds(), selected, safeLh);
+                    }
+                    case GAMEPLAY -> {
+                        boolean enabled = gameplayOptions.get(i).enabled();
+                        boolean focused = i == snapshot.focusedGameplayRowIndex();
+                        Color rowFill = focused || i == snapshot.hoveredRowIndex()
+                                ? ROW_HOVER_FILL
+                                : (enabled ? ROW_SELECTED_FILL : ROW_FILL);
+                        drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                        drawFilledCheckbox(row.radioBounds(), enabled, safeLh);
+                    }
+                    case LANGUAGE -> {
+                        boolean selected = languages.get(i).localeCode().equals(snapshot.activeLanguage());
+                        Color rowFill = rowFillColour(true, selected, i == snapshot.hoveredRowIndex());
+                        drawFilledRect(row.rowBounds(), rowFill, safeLh);
+                        drawFilledRadio(row.radioBounds(), selected, safeLh);
+                    }
                 }
-                drawFilledRect(row.rowBounds(), rowFill, safeLh);
-                drawFilledRadio(row.radioBounds(), selected, safeLh);
             }
             drawFilledRect(layout.closeButton(), snapshot.closeHovered() ? BUTTON_HOVER_FILL : BUTTON_FILL, safeLh);
             shapeRenderer.end();
@@ -211,13 +226,26 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             }
             for (int i = 0; i < layout.rows().size(); i++) {
                 var row = layout.rows().get(i);
-                boolean selectable = !graphicsTab || options.get(i).selectable();
-                boolean selected = graphicsTab
-                        ? isSelectedOption(options.get(i), snapshot)
-                        : languages.get(i).localeCode().equals(snapshot.activeLanguage());
-                Color border = rowBorderColour(selectable, selected);
-                drawRectBorder(row.rowBounds(), border, safeLh);
-                drawRadioBorder(row.radioBounds(), selectable, selected, safeLh);
+                switch (activeTab) {
+                    case GRAPHICS -> {
+                        boolean selectable = options.get(i).selectable();
+                        boolean selected = isSelectedOption(options.get(i), snapshot);
+                        drawRectBorder(row.rowBounds(), rowBorderColour(selectable, selected), safeLh);
+                        drawRadioBorder(row.radioBounds(), selectable, selected, safeLh);
+                    }
+                    case GAMEPLAY -> {
+                        boolean enabled = gameplayOptions.get(i).enabled();
+                        boolean focused = i == snapshot.focusedGameplayRowIndex();
+                        Color border = focused || enabled ? BUTTON_BORDER : PANEL_BORDER;
+                        drawRectBorder(row.rowBounds(), border, safeLh);
+                        drawRectBorder(row.radioBounds(), enabled || focused ? TEXT_ACCENT : BUTTON_BORDER, safeLh);
+                    }
+                    case LANGUAGE -> {
+                        boolean selected = languages.get(i).localeCode().equals(snapshot.activeLanguage());
+                        drawRectBorder(row.rowBounds(), rowBorderColour(true, selected), safeLh);
+                        drawRadioBorder(row.radioBounds(), true, selected, safeLh);
+                    }
+                }
             }
             drawRectBorder(layout.closeButton(), BUTTON_BORDER, safeLh);
             shapeRenderer.end();
@@ -259,41 +287,59 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         Math.max(16.0f, (row.rowBounds().x() + row.rowBounds().width()) - textX - 8.0f);
                 float textY = row.rowBounds().y()
                         + Math.max(1.0f, (row.rowBounds().height() - detailFont.getLineHeight()) * 0.5f);
-                if (graphicsTab) {
-                    GraphicsFilterOption option = options.get(i);
-                    boolean selected = isSelectedOption(option, snapshot);
-                    Color textColour = rowTextColour(option.selectable(), selected);
-                    String name = option.displayName(textCatalogue);
-                    String line = row.rowBounds().height() >= 18.0f
-                            ? name + " \u2014 " + option.description(textCatalogue)
-                            : name;
-                    drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
-                } else {
-                    LanguageOption language = languages.get(i);
-                    boolean selected = language.localeCode().equals(snapshot.activeLanguage());
-                    Color textColour = rowTextColour(true, selected);
-                    String name = language.displayName(textCatalogue);
-                    String line = row.rowBounds().height() >= 18.0f
-                            ? name + " \u2014 " + language.description(textCatalogue)
-                            : name;
-                    drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                switch (activeTab) {
+                    case GRAPHICS -> {
+                        GraphicsFilterOption option = options.get(i);
+                        boolean selected = isSelectedOption(option, snapshot);
+                        Color textColour = rowTextColour(option.selectable(), selected);
+                        String name = option.displayName(textCatalogue);
+                        String line = row.rowBounds().height() >= 18.0f
+                                ? name + " \u2014 " + option.description(textCatalogue)
+                                : name;
+                        drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                    }
+                    case GAMEPLAY -> {
+                        GameplayToggleOption option = gameplayOptions.get(i);
+                        boolean focused = i == snapshot.focusedGameplayRowIndex();
+                        Color textColour = option.enabled() || focused ? TEXT_ACCENT : TEXT_PRIMARY;
+                        String name = option.displayName(textCatalogue);
+                        String line = row.rowBounds().height() >= 18.0f
+                                ? name + " \u2014 " + option.description(textCatalogue)
+                                : name;
+                        drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                    }
+                    case LANGUAGE -> {
+                        LanguageOption language = languages.get(i);
+                        boolean selected = language.localeCode().equals(snapshot.activeLanguage());
+                        Color textColour = rowTextColour(true, selected);
+                        String name = language.displayName(textCatalogue);
+                        String line = row.rowBounds().height() >= 18.0f
+                                ? name + " \u2014 " + language.description(textCatalogue)
+                                : name;
+                        drawTruncatedLine(detailFont, line, textX, textY, textW, textColour, safeLh);
+                    }
                 }
             }
 
             float footerH = (panel.y() + panel.height()) - layout.footerLineY();
             float footerTextW = Math.max(20.0f, layout.closeButton().x() - innerX - 10.0f);
             FooterTextLayout footerText = footerTextLayout(layout.footerLineY(), footerH, detailFont.getLineHeight());
-            String activeLabel = graphicsTab ? snapshot.activeDisplayName() : snapshot.activeLanguageDisplayName();
+            String primaryFooter = switch (activeTab) {
+                case GRAPHICS ->
+                    textCatalogue.format(TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", snapshot.activeDisplayName()));
+                case GAMEPLAY -> textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_STATUS);
+                case LANGUAGE ->
+                    textCatalogue.format(
+                            TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", snapshot.activeLanguageDisplayName()));
+            };
             drawTruncatedLine(
-                    detailFont,
-                    textCatalogue.format(TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", activeLabel)),
-                    innerX,
-                    footerText.primaryY(),
-                    footerTextW,
-                    TEXT_ACCENT,
-                    safeLh);
+                    detailFont, primaryFooter, innerX, footerText.primaryY(), footerTextW, TEXT_ACCENT, safeLh);
             if (footerText.showSecondary()) {
-                TextKey hintKey = graphicsTab ? TextKey.SETTINGS_FOOTER_HINT : TextKey.SETTINGS_FOOTER_HINT_LANGUAGE;
+                TextKey hintKey = switch (activeTab) {
+                    case GRAPHICS -> TextKey.SETTINGS_FOOTER_HINT;
+                    case GAMEPLAY -> TextKey.SETTINGS_FOOTER_HINT_GAMEPLAY;
+                    case LANGUAGE -> TextKey.SETTINGS_FOOTER_HINT_LANGUAGE;
+                };
                 drawTruncatedLine(
                         detailFont,
                         textCatalogue.get(hintKey),
@@ -402,6 +448,29 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         float cy = viewportH - radio.centreY();
         shapeRenderer.setColor(radioBorderColour(selectable, selected));
         shapeRenderer.circle(cx, cy, radius, 18);
+    }
+
+    private void drawFilledCheckbox(OverlayRect box, boolean checked, float viewportH) {
+        drawFilledRect(box, RADIO_WELL_FILL, viewportH);
+        if (checked) {
+            float inset = Math.max(2.0f, Math.min(box.width(), box.height()) * 0.24f);
+            var inner = new OverlayRect(
+                    box.x() + inset,
+                    box.y() + inset,
+                    Math.max(1.5f, box.width() - (inset * 2.0f)),
+                    Math.max(1.5f, box.height() - (inset * 2.0f)));
+            drawFilledRect(inner, TEXT_ACCENT, viewportH);
+        }
+    }
+
+    private static Color rowFillColour(boolean selectable, boolean selected, boolean hovered) {
+        if (!selectable) {
+            return ROW_DISABLED_FILL;
+        }
+        if (selected) {
+            return ROW_SELECTED_FILL;
+        }
+        return hovered ? ROW_HOVER_FILL : ROW_FILL;
     }
 
     private static Color rowBorderColour(boolean selectable, boolean selected) {

@@ -32,6 +32,7 @@ final class DesktopOpeningIntroCoordinator {
     private final DesktopPreferencesCoordinator preferences;
     private final DesktopInputRouter inputRouter;
     private final boolean autoPlayIntroOnFirstLaunch;
+    private final Runnable onGameplaySettingsChanged;
     private OpeningCutscenePresentation openingIntro;
     private AdmittedMediaSet activeCutsceneMediaSet;
     private boolean firstLaunchAutoPlayChecked;
@@ -48,6 +49,32 @@ final class DesktopOpeningIntroCoordinator {
             CutsceneArtworkOverrideSource artworkOverrides,
             boolean autoPlayIntroOnFirstLaunch,
             boolean autoPlayReady) {
+        this(
+                session,
+                mediaRoles,
+                audioController,
+                canvasPresenter,
+                preferences,
+                inputRouter,
+                textCatalogue,
+                artworkOverrides,
+                autoPlayIntroOnFirstLaunch,
+                autoPlayReady,
+                () -> {});
+    }
+
+    DesktopOpeningIntroCoordinator(
+            PlaySession session,
+            MediaRoleRepository mediaRoles,
+            DesktopAudioController audioController,
+            OriginalCanvasPresenter canvasPresenter,
+            DesktopPreferencesCoordinator preferences,
+            DesktopInputRouter inputRouter,
+            TextCatalogue textCatalogue,
+            CutsceneArtworkOverrideSource artworkOverrides,
+            boolean autoPlayIntroOnFirstLaunch,
+            boolean autoPlayReady,
+            Runnable onGameplaySettingsChanged) {
         this.session = Objects.requireNonNull(session, "session");
         this.mediaRoles = Objects.requireNonNull(mediaRoles, "mediaRoles");
         this.audioController = Objects.requireNonNull(audioController, "audioController");
@@ -56,6 +83,7 @@ final class DesktopOpeningIntroCoordinator {
         this.inputRouter = Objects.requireNonNull(inputRouter, "inputRouter");
         this.autoPlayIntroOnFirstLaunch = autoPlayIntroOnFirstLaunch;
         this.autoPlayReady = autoPlayReady;
+        this.onGameplaySettingsChanged = Objects.requireNonNull(onGameplaySettingsChanged, "onGameplaySettingsChanged");
         CutsceneAudioPort audioPort = createCutsceneAudioPort(this.audioController, this::resolveCutsceneMediaSet);
         ClassicCutsceneDisplayPort displayPort = createCutsceneDisplayPort(this.canvasPresenter);
         this.openingIntro = ClassicOpeningCutscene.createController(
@@ -174,8 +202,11 @@ final class DesktopOpeningIntroCoordinator {
             return;
         }
         firstLaunchAutoPlayChecked = true;
-        if (!preferences.current().introSeen() && start(beforeStart, onMissingMedia, onFailure)) {
-            preferences.persistIntroSeen();
+        if (preferences.current().shouldAutoPlayIntroOnLaunch() && start(beforeStart, onMissingMedia, onFailure)) {
+            if (!preferences.current().introSeen()) {
+                preferences.persistIntroSeen();
+            }
+            onGameplaySettingsChanged.run();
         }
     }
 

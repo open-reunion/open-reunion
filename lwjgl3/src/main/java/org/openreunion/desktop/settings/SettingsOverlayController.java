@@ -23,6 +23,7 @@ public final class SettingsOverlayController {
     private final ScalingSelectionHandler selectionHandler;
     private final List<LanguageOption> languageOptions;
     private final LanguageSelectionHandler languageSelectionHandler;
+    private final GameplayToggleHandler gameplayToggleHandler;
     private TextCatalogue textCatalogue;
     private final PressGate pressGate = new PressGate();
 
@@ -30,6 +31,9 @@ public final class SettingsOverlayController {
     private SettingsTab activeTab = SettingsTab.GRAPHICS;
     private ScalingCategory activeSubTab = ScalingCategory.REGULAR;
     private ScalingMode activeMode;
+    private boolean classicHeroTransitionEnabled;
+    private boolean playIntroOnLaunchEnabled;
+    private int focusedGameplayRowIndex;
     private String activeLanguage;
     private int hoveredTopTabIndex = -1;
     private int hoveredSubTabIndex = -1;
@@ -54,6 +58,30 @@ public final class SettingsOverlayController {
             String initialLanguage,
             LanguageSelectionHandler languageSelectionHandler,
             TextCatalogue textCatalogue) {
+        this(
+                catalogue,
+                initialMode,
+                selectionHandler,
+                languageOptions,
+                initialLanguage,
+                languageSelectionHandler,
+                false,
+                false,
+                (_, _) -> {},
+                textCatalogue);
+    }
+
+    private SettingsOverlayController(
+            ScalingFilterCatalogue catalogue,
+            ScalingMode initialMode,
+            ScalingSelectionHandler selectionHandler,
+            List<LanguageOption> languageOptions,
+            String initialLanguage,
+            LanguageSelectionHandler languageSelectionHandler,
+            boolean initialClassicHeroTransition,
+            boolean initialPlayIntroOnLaunch,
+            GameplayToggleHandler gameplayToggleHandler,
+            TextCatalogue textCatalogue) {
         this.catalogue = Objects.requireNonNull(catalogue, "catalogue");
         this.activeMode = Objects.requireNonNull(initialMode, "initialMode");
         this.selectionHandler = Objects.requireNonNull(selectionHandler, "selectionHandler");
@@ -62,6 +90,9 @@ public final class SettingsOverlayController {
             throw new IllegalArgumentException("languageOptions must not be empty");
         }
         this.languageSelectionHandler = Objects.requireNonNull(languageSelectionHandler, "languageSelectionHandler");
+        this.classicHeroTransitionEnabled = initialClassicHeroTransition;
+        this.playIntroOnLaunchEnabled = initialPlayIntroOnLaunch;
+        this.gameplayToggleHandler = Objects.requireNonNull(gameplayToggleHandler, "gameplayToggleHandler");
         this.textCatalogue = Objects.requireNonNull(textCatalogue, "textCatalogue");
         this.activeLanguage = resolveLanguageCode(initialLanguage);
         this.activeSubTab = catalogue.descriptorFor(initialMode).category();
@@ -75,6 +106,9 @@ public final class SettingsOverlayController {
         private List<LanguageOption> languageOptions = LanguageOption.DEFAULTS;
         private String initialLanguage = "en";
         private LanguageSelectionHandler languageSelectionHandler = _ -> {};
+        private boolean initialClassicHeroTransition;
+        private boolean initialPlayIntroOnLaunch;
+        private GameplayToggleHandler gameplayToggleHandler = (_, _) -> {};
         private TextCatalogue textCatalogue = TextCatalogue.keyEcho();
 
         private Builder(
@@ -99,6 +133,21 @@ public final class SettingsOverlayController {
             return this;
         }
 
+        public Builder initialClassicHeroTransition(boolean value) {
+            this.initialClassicHeroTransition = value;
+            return this;
+        }
+
+        public Builder initialPlayIntroOnLaunch(boolean value) {
+            this.initialPlayIntroOnLaunch = value;
+            return this;
+        }
+
+        public Builder gameplayToggleHandler(GameplayToggleHandler value) {
+            this.gameplayToggleHandler = Objects.requireNonNull(value, "gameplayToggleHandler");
+            return this;
+        }
+
         public Builder textCatalogue(TextCatalogue value) {
             this.textCatalogue = Objects.requireNonNull(value, "textCatalogue");
             return this;
@@ -113,6 +162,9 @@ public final class SettingsOverlayController {
                     languageOptions,
                     initialLanguage,
                     languageSelectionHandler,
+                    initialClassicHeroTransition,
+                    initialPlayIntroOnLaunch,
+                    gameplayToggleHandler,
                     textCatalogue);
         }
     }
@@ -143,6 +195,12 @@ public final class SettingsOverlayController {
         }
     }
 
+    /** Synchronises the Gameplay checkbox states without firing {@link GameplayToggleHandler}. */
+    public void syncGameplaySettings(boolean classicHeroTransition, boolean playIntroOnLaunch) {
+        this.classicHeroTransitionEnabled = classicHeroTransition;
+        this.playIntroOnLaunchEnabled = playIntroOnLaunch;
+    }
+
     /** Toggles open/closed state, syncing the visible sub-tab to the active filter when opening. */
     public void toggleOpen() {
         if (open) {
@@ -157,6 +215,7 @@ public final class SettingsOverlayController {
         open = true;
         activeTab = SettingsTab.GRAPHICS;
         activeSubTab = catalogue.descriptorFor(activeMode).category();
+        focusedGameplayRowIndex = 0;
         pressGate.disarm();
         clearHover();
     }
@@ -173,6 +232,9 @@ public final class SettingsOverlayController {
         List<GraphicsFilterOption> visible = optionsForSubTab(activeSubTab);
         String activeName = catalogue.descriptorFor(activeMode).displayName(textCatalogue);
         String activeLangName = findLanguageOption(activeLanguage).displayName(textCatalogue);
+        List<GameplayToggleOption> gameplayOptions = List.of(
+                new GameplayToggleOption(GameplaySetting.CLASSIC_HERO_TRANSITION, classicHeroTransitionEnabled),
+                new GameplayToggleOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, playIntroOnLaunchEnabled));
         return new SettingsOverlaySnapshot(
                 open,
                 activeTab,
@@ -180,6 +242,8 @@ public final class SettingsOverlayController {
                 activeMode,
                 activeName,
                 visible,
+                gameplayOptions,
+                focusedGameplayRowIndex,
                 activeLanguage,
                 activeLangName,
                 languageOptions,
@@ -206,38 +270,36 @@ public final class SettingsOverlayController {
             case CLOSE -> close();
             case NEXT_TAB -> cycleTopTab(1);
             case LEFT -> {
-                if (activeTab == SettingsTab.GRAPHICS) {
-                    cycleSubTab(-1);
-                } else {
-                    cycleTopTab(-1);
+                switch (activeTab) {
+                    case GRAPHICS -> cycleSubTab(-1);
+                    case GAMEPLAY, LANGUAGE -> cycleTopTab(-1);
                 }
             }
             case RIGHT -> {
-                if (activeTab == SettingsTab.GRAPHICS) {
-                    cycleSubTab(1);
-                } else {
-                    cycleTopTab(1);
+                switch (activeTab) {
+                    case GRAPHICS -> cycleSubTab(1);
+                    case GAMEPLAY, LANGUAGE -> cycleTopTab(1);
                 }
             }
             case UP -> {
-                if (activeTab == SettingsTab.GRAPHICS) {
-                    stepFilterInSubTab(-1);
-                } else {
-                    stepLanguage(-1);
+                switch (activeTab) {
+                    case GRAPHICS -> stepFilterInSubTab(-1);
+                    case GAMEPLAY -> stepGameplayFocus(-1);
+                    case LANGUAGE -> stepLanguage(-1);
                 }
             }
             case DOWN -> {
-                if (activeTab == SettingsTab.GRAPHICS) {
-                    stepFilterInSubTab(1);
-                } else {
-                    stepLanguage(1);
+                switch (activeTab) {
+                    case GRAPHICS -> stepFilterInSubTab(1);
+                    case GAMEPLAY -> stepGameplayFocus(1);
+                    case LANGUAGE -> stepLanguage(1);
                 }
             }
             case CONFIRM -> {
-                if (activeTab == SettingsTab.GRAPHICS) {
-                    confirmSubTabSelection();
-                } else {
-                    confirmLanguageSelection();
+                switch (activeTab) {
+                    case GRAPHICS -> confirmSubTabSelection();
+                    case GAMEPLAY -> confirmGameplayToggle();
+                    case LANGUAGE -> confirmLanguageSelection();
                 }
             }
             case OTHER -> {
@@ -266,7 +328,11 @@ public final class SettingsOverlayController {
         }
         boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> visibleFilters = graphicsTab ? optionsForSubTab(activeSubTab) : List.of();
-        int rowCount = graphicsTab ? visibleFilters.size() : languageOptions.size();
+        int rowCount = switch (activeTab) {
+            case GRAPHICS -> visibleFilters.size();
+            case GAMEPLAY -> GameplaySetting.values().length;
+            case LANGUAGE -> languageOptions.size();
+        };
         SettingsOverlayLayout.Layout layout =
                 SettingsOverlayLayout.compute(viewportW, viewportH, rowCount, graphicsTab);
         updateHover(layout, graphicsTab, visibleFilters, logicalX, logicalY);
@@ -285,36 +351,53 @@ public final class SettingsOverlayController {
             if (topTab.bounds().contains(logicalX, logicalY)) {
                 if (activeTab != topTab.tab()) {
                     activeTab = topTab.tab();
+                    if (activeTab == SettingsTab.GAMEPLAY) {
+                        focusedGameplayRowIndex = 0;
+                    }
                     hoveredSubTabIndex = -1;
                     hoveredRowIndex = -1;
                 }
                 return true;
             }
         }
-        if (graphicsTab) {
-            for (var subTab : layout.subTabs()) {
-                if (subTab.bounds().contains(logicalX, logicalY)) {
-                    activeSubTab = subTab.category();
-                    hoveredRowIndex = -1;
-                    return true;
-                }
-            }
-            for (int i = 0; i < layout.rows().size(); i++) {
-                var row = layout.rows().get(i);
-                if (row.rowBounds().contains(logicalX, logicalY)) {
-                    if (visibleFilters.get(i)
-                            instanceof GraphicsFilterOption.Implemented(ScalingFilterDescriptor descriptor)) {
-                        selectMode(descriptor.mode());
+        switch (activeTab) {
+            case GRAPHICS -> {
+                for (var subTab : layout.subTabs()) {
+                    if (subTab.bounds().contains(logicalX, logicalY)) {
+                        activeSubTab = subTab.category();
+                        hoveredRowIndex = -1;
+                        return true;
                     }
-                    return true;
+                }
+                for (int i = 0; i < layout.rows().size(); i++) {
+                    var row = layout.rows().get(i);
+                    if (row.rowBounds().contains(logicalX, logicalY)) {
+                        if (visibleFilters.get(i)
+                                instanceof GraphicsFilterOption.Implemented(ScalingFilterDescriptor descriptor)) {
+                            selectMode(descriptor.mode());
+                        }
+                        return true;
+                    }
                 }
             }
-        } else {
-            for (int i = 0; i < layout.rows().size(); i++) {
-                var row = layout.rows().get(i);
-                if (row.rowBounds().contains(logicalX, logicalY)) {
-                    selectLanguage(languageOptions.get(i).localeCode());
-                    return true;
+            case GAMEPLAY -> {
+                GameplaySetting[] settings = GameplaySetting.values();
+                for (int i = 0; i < layout.rows().size(); i++) {
+                    var row = layout.rows().get(i);
+                    if (row.rowBounds().contains(logicalX, logicalY)) {
+                        focusedGameplayRowIndex = i;
+                        toggleGameplaySetting(settings[i]);
+                        return true;
+                    }
+                }
+            }
+            case LANGUAGE -> {
+                for (int i = 0; i < layout.rows().size(); i++) {
+                    var row = layout.rows().get(i);
+                    if (row.rowBounds().contains(logicalX, logicalY)) {
+                        selectLanguage(languageOptions.get(i).localeCode());
+                        return true;
+                    }
                 }
             }
         }
@@ -326,6 +409,9 @@ public final class SettingsOverlayController {
         int idx = activeTab.ordinal();
         int next = (idx + delta + tabs.length) % tabs.length;
         activeTab = tabs[next];
+        if (activeTab == SettingsTab.GAMEPLAY) {
+            focusedGameplayRowIndex = 0;
+        }
         hoveredSubTabIndex = -1;
         hoveredRowIndex = -1;
     }
@@ -384,6 +470,33 @@ public final class SettingsOverlayController {
     private void selectMode(ScalingMode mode) {
         activeMode = mode;
         selectionHandler.onSelect(mode);
+    }
+
+    private void stepGameplayFocus(int delta) {
+        int count = GameplaySetting.values().length;
+        focusedGameplayRowIndex = (focusedGameplayRowIndex + delta + count) % count;
+    }
+
+    private void confirmGameplayToggle() {
+        GameplaySetting[] settings = GameplaySetting.values();
+        int targetIndex =
+                hoveredRowIndex >= 0 && hoveredRowIndex < settings.length ? hoveredRowIndex : focusedGameplayRowIndex;
+        focusedGameplayRowIndex = targetIndex;
+        toggleGameplaySetting(settings[targetIndex]);
+    }
+
+    private void toggleGameplaySetting(GameplaySetting setting) {
+        boolean next = switch (setting) {
+            case CLASSIC_HERO_TRANSITION -> {
+                classicHeroTransitionEnabled = !classicHeroTransitionEnabled;
+                yield classicHeroTransitionEnabled;
+            }
+            case PLAY_INTRO_ON_LAUNCH -> {
+                playIntroOnLaunchEnabled = !playIntroOnLaunchEnabled;
+                yield playIntroOnLaunchEnabled;
+            }
+        };
+        gameplayToggleHandler.onToggle(setting, next);
     }
 
     private void stepLanguage(int delta) {

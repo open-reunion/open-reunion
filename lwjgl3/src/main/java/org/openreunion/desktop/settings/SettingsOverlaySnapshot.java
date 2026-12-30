@@ -13,6 +13,8 @@ public record SettingsOverlaySnapshot(
         ScalingMode activeMode,
         String activeDisplayName,
         List<GraphicsFilterOption> visibleOptions,
+        List<GameplayToggleOption> gameplayOptions,
+        int focusedGameplayRowIndex,
         String activeLanguage,
         String activeLanguageDisplayName,
         List<LanguageOption> languageOptions,
@@ -27,6 +29,7 @@ public record SettingsOverlaySnapshot(
         Objects.requireNonNull(activeMode, "activeMode");
         Objects.requireNonNull(activeDisplayName, "activeDisplayName");
         visibleOptions = List.copyOf(Objects.requireNonNull(visibleOptions, "visibleOptions"));
+        gameplayOptions = List.copyOf(Objects.requireNonNull(gameplayOptions, "gameplayOptions"));
         Objects.requireNonNull(activeLanguage, "activeLanguage");
         Objects.requireNonNull(activeLanguageDisplayName, "activeLanguageDisplayName");
         languageOptions = List.copyOf(Objects.requireNonNull(languageOptions, "languageOptions"));

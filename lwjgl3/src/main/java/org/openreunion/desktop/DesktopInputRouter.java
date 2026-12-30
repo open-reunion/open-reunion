@@ -226,6 +226,7 @@ final class DesktopInputRouter {
             ui.setCursorId(0);
             if (scenePressGate.admit(buttonMask)) {
                 ui.clearHeroConfirmationSplash();
+                host.audioController().stopHeroSelectSfx();
                 disarmAll();
             }
             return false;
@@ -372,6 +373,7 @@ final class DesktopInputRouter {
         }
         if (screen == NavigationScreen.COMMAND_ROOM && ui.heroConfirmationSplash() != null) {
             ui.clearHeroConfirmationSplash();
+            host.audioController().stopHeroSelectSfx();
             disarmAll();
             return false;
         }
@@ -943,10 +945,7 @@ final class DesktopInputRouter {
             selected = HeroId.HERO_ONE;
         }
         if (selected != null) {
-            CommandOutcome outcome = host.dispatchFromUi(new GameCommand.SelectHero(selected));
-            if (outcome.status() == CommandStatus.APPLIED) {
-                ui.showHeroConfirmationSplash(selected, DesktopUiState.DEFAULT_HERO_SPLASH_FRAMES);
-            }
+            host.dispatchFromUi(new GameCommand.SelectHero(selected));
             disarmAll();
         }
     }

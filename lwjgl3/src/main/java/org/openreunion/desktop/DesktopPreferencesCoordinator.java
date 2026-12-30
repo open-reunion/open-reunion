@@ -55,6 +55,21 @@ final class DesktopPreferencesCoordinator {
         saveIfTrusted("introSeen");
     }
 
+    void persistPlayIntroOnLaunch(boolean enabled) {
+        rememberedPreferences = rememberedPreferences.withPlayIntroOnLaunch(enabled);
+        saveIfTrusted("playIntroOnLaunch");
+    }
+
+    void persistClassicHeroTransition(boolean enabled) {
+        rememberedPreferences = rememberedPreferences.withClassicHeroTransition(enabled);
+        saveIfTrusted("classicHeroTransition");
+    }
+
+    void persistClassicHeroTransitionSeen() {
+        rememberedPreferences = rememberedPreferences.withClassicHeroTransitionSeen();
+        saveIfTrusted("classicHeroTransitionSeen");
+    }
+
     void persistMediaDirectory(Path directory) {
         Objects.requireNonNull(directory, "directory");
         rememberedPreferences = rememberedPreferences.withMediaDirectory(directory);

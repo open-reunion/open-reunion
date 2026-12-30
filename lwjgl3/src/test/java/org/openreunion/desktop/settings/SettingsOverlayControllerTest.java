@@ -216,7 +216,7 @@ class SettingsOverlayControllerTest {
 
         // Press-release gated click on top-level LANGUAGE tab switches cleanly without firing language handler.
         var graphicsLayout = SettingsOverlayLayout.compute(1000, 700, 5, true);
-        OverlayRect languageTab = graphicsLayout.topTabs().get(1).bounds();
+        OverlayRect languageTab = graphicsLayout.topTabs().get(2).bounds();
         controller.observePointer(0, true, languageTab.centreX(), languageTab.centreY(), 1000, 700);
         controller.observePointer(
                 PointerButtons.LEFT_BUTTON_BIT, true, languageTab.centreX(), languageTab.centreY(), 1000, 700);
@@ -246,14 +246,75 @@ class SettingsOverlayControllerTest {
         assertThat(selectedLanguages).containsExactly("en-classic", "en", "en", "en-classic");
         assertThat(controller.isOpen()).isTrue();
 
-        // Left/Right on Language tab switches back to Graphics; Tab toggles back to Language.
+        // Left on Language tab moves to Gameplay, Left again moves back to Graphics; Tab cycles forward across all 3.
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         controller.handleKeyDown(SettingsOverlayKey.LEFT);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
         assertThat(selectedModes).isEmpty();
+    }
+
+    @Test
+    @DisplayName(
+            "Gameplay tab moves checkbox focus with Up/Down without toggling and toggles via Enter or pointer click")
+    void gameplayTabFocusesWithArrowsAndTogglesOnConfirmOrClick() {
+        var events = new ArrayList<String>();
+        var controller = SettingsOverlayController.builder(
+                        new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, _ -> {})
+                .initialClassicHeroTransition(true)
+                .initialPlayIntroOnLaunch(false)
+                .gameplayToggleHandler((setting, enabled) -> events.add(setting.name() + "=" + enabled))
+                .build();
+
+        controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayToggleOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
+                        new GameplayToggleOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false));
+
+        // Up/Down moves focus cleanly without firing toggle callback.
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
+        assertThat(events).isEmpty();
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        controller.handleKeyDown(SettingsOverlayKey.UP);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
+        assertThat(events).isEmpty();
+
+        // Confirm toggles focused row (PLAY_INTRO_ON_LAUNCH -> true).
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(events).containsExactly("PLAY_INTRO_ON_LAUNCH=true");
+        assertThat(controller.snapshot().gameplayOptions().get(1).enabled()).isTrue();
+
+        // Pointer click toggles CLASSIC_HERO_TRANSITION -> false.
+        var gameplayLayout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+        OverlayRect classicRow = gameplayLayout.rows().getFirst().rowBounds();
+        controller.observePointer(0, true, classicRow.centreX(), classicRow.centreY(), 1000, 700);
+        controller.observePointer(
+                PointerButtons.LEFT_BUTTON_BIT, true, classicRow.centreX(), classicRow.centreY(), 1000, 700);
+        assertThat(events).containsExactly("PLAY_INTRO_ON_LAUNCH=true", "CLASSIC_HERO_TRANSITION=false");
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayToggleOption(GameplaySetting.CLASSIC_HERO_TRANSITION, false),
+                        new GameplayToggleOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
+
+        // Sync updates checkboxes without firing callback.
+        controller.syncGameplaySettings(true, false);
+        assertThat(events).hasSize(2);
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayToggleOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
+                        new GameplayToggleOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false));
     }
 
     @Test

@@ -41,8 +41,23 @@ final class DesktopScreenMusicCoordinator {
 
     /** Routes music for {@code screen}; returns {@code true} if the caller should refresh projection after recovery. */
     boolean syncScreenMusic(NavigationScreen screen, AdmittedMediaSet mediaSet, boolean introActive) {
+        return syncScreenMusic(screen, mediaSet, introActive, false);
+    }
+
+    /**
+     * Routes music for {@code screen}, deferring campaign track hand-off while the classic hero transition runs so
+     * {@code CHOISE.SPD} continues in MOD mode and {@code SELECT1..3.SMP} play cleanly in FM mode.
+     */
+    boolean syncScreenMusic(
+            NavigationScreen screen,
+            AdmittedMediaSet mediaSet,
+            boolean introActive,
+            boolean heroTransitionBlockingMusic) {
         if (introActive) {
             lastMusicScreen = null;
+            return false;
+        }
+        if (heroTransitionBlockingMusic) {
             return false;
         }
         if (!audioController.isBackendEnabled()) {

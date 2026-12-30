@@ -14,6 +14,7 @@ import org.openreunion.desktop.cutscene.OpeningCutscenePresentation;
 import org.openreunion.desktop.cutscene.OpeningIntroController;
 import org.openreunion.desktop.platform.DirectoryChooser;
 import org.openreunion.desktop.platform.NativeDirectoryChooser;
+import org.openreunion.desktop.settings.GameplaySetting;
 import org.openreunion.desktop.settings.LanguageOption;
 import org.openreunion.desktop.settings.SettingsOverlayController;
 import org.openreunion.desktop.settings.SettingsOverlayKey;
@@ -27,8 +28,10 @@ import org.openreunion.io.preferences.PreferencesPersistence;
 import org.openreunion.io.preferences.PreferencesWriter;
 import org.openreunion.media.admission.AdmittedMediaSet;
 import org.openreunion.media.admission.MediaVerificationException;
+import org.openreunion.media.asset.UiSfxAsset;
 import org.openreunion.media.presentation.IndexedCanvas;
 import org.openreunion.media.presentation.MediaRoleRepository;
+import org.openreunion.model.HeroId;
 import org.openreunion.persistence.SaveSlotSummary;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.Improvement;
@@ -112,6 +115,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
 
     private final PlaySession session;
     private final boolean pollSystemPointer;
+    private final boolean allowClassicHeroTransitionOnFirstPlay;
     private final FrameObserver frameObserver;
     private final MediaRoleRepository mediaRoles = new MediaRoleRepository();
     private final DesktopAudioController audioController;
@@ -156,6 +160,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         Objects.requireNonNull(loadedPreferences, "loadedPreferences");
         Builder builder = new Builder(session, loadedPreferences.preferences(), loadedPreferences.writer())
                 .autoPlayIntroOnFirstLaunch(true)
+                .allowClassicHeroTransitionOnFirstPlay(true)
                 .deferAutoPlayUntilCreate(true)
                 .pollSystemPointer(true);
         loadedPreferences.warningBannerKey().ifPresent(builder::warningBannerKey);
@@ -179,6 +184,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         this.textCatalogue = effectiveCatalogue;
         this.uiState = new DesktopUiState(this.textCatalogue);
         this.pollSystemPointer = builder.pollSystemPointer;
+        this.allowClassicHeroTransitionOnFirstPlay = builder.allowClassicHeroTransitionOnFirstPlay;
         this.frameObserver = builder.frameObserver;
         ScalingMode effectiveScaling = builder.sessionScalingOverride != null
                 ? builder.sessionScalingOverride
@@ -196,6 +202,9 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 .languageOptions(LanguageOption.DEFAULTS)
                 .initialLanguage(builder.initialPreferences.language())
                 .languageSelectionHandler(this::applyLiveLanguageSelection)
+                .initialClassicHeroTransition(builder.initialPreferences.isClassicHeroTransitionEnabled())
+                .initialPlayIntroOnLaunch(builder.initialPreferences.isPlayIntroOnLaunchEnabled())
+                .gameplayToggleHandler(this::applyLiveGameplayToggle)
                 .textCatalogue(this.textCatalogue)
                 .build();
         this.bootstrap = new DesktopBootstrapCoordinator(
@@ -217,7 +226,8 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 this.textCatalogue,
                 builder.cutsceneArtworkOverrides,
                 builder.autoPlayIntroOnFirstLaunch,
-                !builder.deferAutoPlayUntilCreate);
+                !builder.deferAutoPlayUntilCreate,
+                this::syncOverlayGameplaySettings);
         this.slotLabelStore = createSlotLabelStore(builder.preferencesWriter, this.textCatalogue);
         this.campaign = new DesktopCampaignCoordinator(
                 this.session,
@@ -248,6 +258,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         private FrameObserver frameObserver = (_, _, _, _, _) -> {};
         private DesktopAudioController.AudioDeviceFactory audioDeviceFactory;
         private boolean autoPlayIntroOnFirstLaunch;
+        private boolean allowClassicHeroTransitionOnFirstPlay;
         private boolean deferAutoPlayUntilCreate;
         private ScalingMode sessionScalingOverride;
         private TextCatalogue textCatalogue;
@@ -307,6 +318,11 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
 
         Builder autoPlayIntroOnFirstLaunch(boolean value) {
             this.autoPlayIntroOnFirstLaunch = value;
+            return this;
+        }
+
+        Builder allowClassicHeroTransitionOnFirstPlay(boolean value) {
+            this.allowClassicHeroTransitionOnFirstPlay = value;
             return this;
         }
 
@@ -552,6 +568,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         boolean lastTickClockStepped = false;
         for (int t = 0; t < ticks; t++) {
             uiState.advanceFrameTimers();
+            dispatchPendingHeroAudioCue();
             SessionProjection timerProj = campaign.syncUiWithProjection(this, projection);
             uiState.fleet()
                     .tick60Hz(
@@ -720,6 +737,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             return;
         }
         uiState.advanceFrameTimers();
+        dispatchPendingHeroAudioCue();
         SessionProjection timerProj = session.gateway().readProjection();
         campaign.syncUiWithProjection(this, timerProj);
         uiState.fleet()
@@ -1314,9 +1332,58 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         if (command instanceof GameCommand.OpenPersonnel) {
             uiState.enterCommandersFromRoom();
         }
+        if (command instanceof GameCommand.SelectHero selectHero) {
+            startHeroConfirmationSplash(selectHero.hero());
+        }
         if (command instanceof GameCommand.LoadSave) {
             uiState.resetMessagesReadHistory();
         }
+    }
+
+    private void startHeroConfirmationSplash(HeroId hero) {
+        ApplicationPreferences current = preferences.current();
+        if (current.shouldPlayClassicHeroTransition(allowClassicHeroTransitionOnFirstPlay)) {
+            if (!current.gameplay().classicHeroTransitionSeen()) {
+                preferences.persistClassicHeroTransitionSeen();
+                syncOverlayGameplaySettings();
+            }
+            boolean fmMode = preferences.preferredMusicFormat() == MusicFormat.FM;
+            uiState.showClassicHeroConfirmationSplash(hero, fmMode);
+            if (fmMode) {
+                audioController.stopMusic();
+                audioController.playHeroSelectSfx(session.admittedMediaSet().orElse(null), UiSfxAsset.SELECT1);
+            }
+            return;
+        }
+        uiState.showHeroConfirmationSplash(hero, DesktopUiState.DEFAULT_HERO_SPLASH_FRAMES);
+    }
+
+    private void dispatchPendingHeroAudioCue() {
+        HeroConfirmationSequence.AudioCue cue = uiState.consumePendingHeroAudioCue();
+        if (cue == HeroConfirmationSequence.AudioCue.NONE) {
+            return;
+        }
+        AdmittedMediaSet mediaSet = session.admittedMediaSet().orElse(null);
+        switch (cue) {
+            case PLAY_SELECT_TWO -> audioController.playHeroSelectSfx(mediaSet, UiSfxAsset.SELECT2);
+            case PLAY_SELECT_THREE -> audioController.playHeroSelectSfx(mediaSet, UiSfxAsset.SELECT3);
+            case STOP_SELECT_SFX -> audioController.stopHeroSelectSfx();
+            case NONE -> {}
+        }
+    }
+
+    private void applyLiveGameplayToggle(GameplaySetting setting, boolean enabled) {
+        switch (setting) {
+            case CLASSIC_HERO_TRANSITION -> preferences.persistClassicHeroTransition(enabled);
+            case PLAY_INTRO_ON_LAUNCH -> preferences.persistPlayIntroOnLaunch(enabled);
+        }
+        syncOverlayGameplaySettings();
+    }
+
+    private void syncOverlayGameplaySettings() {
+        ApplicationPreferences current = preferences.current();
+        settingsOverlay.syncGameplaySettings(
+                current.isClassicHeroTransitionEnabled(), current.isPlayIntroOnLaunchEnabled());
     }
 
     private void recordOutcome(CommandOutcome outcome) {

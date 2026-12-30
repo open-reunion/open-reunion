@@ -127,6 +127,8 @@ final class DesktopCampaignCoordinator {
             verifiedVictoryEndingView = null;
             uiState.victoryEndingPresentation().reset();
             lastPresentedFrameKey = null;
+            uiState.clearHeroConfirmationSplash();
+            audioController.stopHeroSelectSfx();
             audioController.stopMusic();
             musicCoordinator.clearLastScreen();
         }
@@ -140,6 +142,8 @@ final class DesktopCampaignCoordinator {
                 Level.WARN,
                 "Runtime media verification failed for " + ex.rejection().role(),
                 ex);
+        uiState.clearHeroConfirmationSplash();
+        audioController.stopHeroSelectSfx();
         audioController.stopMusic();
         musicCoordinator.markBootstrapped();
         mediaRoles.evictAll();
@@ -155,7 +159,8 @@ final class DesktopCampaignCoordinator {
         AdmittedMediaSet mediaSet = session.admittedMediaSet().orElse(null);
         handleMediaBindingChange(mediaSet);
         try {
-            return musicCoordinator.syncScreenMusic(screen, mediaSet, introCoordinator.isActive());
+            return musicCoordinator.syncScreenMusic(
+                    screen, mediaSet, introCoordinator.isActive(), uiState.isClassicHeroTransitionBlockingMusic());
         } catch (MediaVerificationException ex) {
             handleRuntimeMediaFailure(mediaSet, ex);
             return true;
