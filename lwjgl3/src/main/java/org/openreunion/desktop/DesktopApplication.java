@@ -250,7 +250,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
                 this.bootstrap);
         this.audioController.applyPreferences(builder.initialPreferences.audio());
         this.uiState.setDiskAudioBackendEnabled(this.audioController.isBackendEnabled());
-        this.uiState.setScreenTransitionsEnabled(isScreenTransitionsActive());
+        syncTransitionPreferences();
         this.campaign.syncUiWithProjection(this, this.session.gateway().readProjection());
     }
 
@@ -1395,9 +1395,22 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             switch (change.setting()) {
                 case PLAY_INTRO_ON_LAUNCH -> preferences.persistPlayIntroOnLaunch(change.enabled());
                 case CLASSIC_HERO_TRANSITION -> preferences.persistClassicHeroTransition(change.enabled());
-                case CLASSIC_SCREEN_TRANSITIONS -> {
-                    preferences.persistClassicScreenTransitions(change.enabled());
-                    uiState.setScreenTransitionsEnabled(isScreenTransitionsActive());
+                case TOOLBAR_INTERLACE -> {
+                    preferences.persistClassicToolbarInterlace(change.enabled());
+                    uiState.setToolbarInterlaceEnabled(
+                            allowScreenTransitions && preferences.current().isClassicToolbarInterlaceEnabled());
+                    campaign.clearPresentedFrameKey();
+                }
+                case TOOLBAR_PAGE_SCROLL -> {
+                    preferences.persistClassicToolbarPageScroll(change.enabled());
+                    uiState.setToolbarPageScrollEnabled(
+                            allowScreenTransitions && preferences.current().isClassicToolbarPageScrollEnabled());
+                    campaign.clearPresentedFrameKey();
+                }
+                case SCREEN_FADES -> {
+                    preferences.persistClassicScreenFades(change.enabled());
+                    uiState.setScreenFadesEnabled(
+                            allowScreenTransitions && preferences.current().isClassicScreenFadesEnabled());
                     campaign.clearPresentedFrameKey();
                 }
             }
@@ -1406,8 +1419,11 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         }
     }
 
-    private boolean isScreenTransitionsActive() {
-        return allowScreenTransitions && preferences.current().isClassicScreenTransitionsEnabled();
+    private void syncTransitionPreferences() {
+        ApplicationPreferences current = preferences.current();
+        uiState.setToolbarInterlaceEnabled(allowScreenTransitions && current.isClassicToolbarInterlaceEnabled());
+        uiState.setToolbarPageScrollEnabled(allowScreenTransitions && current.isClassicToolbarPageScrollEnabled());
+        uiState.setScreenFadesEnabled(allowScreenTransitions && current.isClassicScreenFadesEnabled());
     }
 
     private void applyLiveAudioChange(AudioChange change) {

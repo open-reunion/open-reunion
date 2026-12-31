@@ -1,6 +1,7 @@
 package org.openreunion.desktop.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -165,17 +166,28 @@ class SettingsOverlayLayoutTest {
     }
 
     @Test
-    @DisplayName("Gameplay 2-row layout omits sub-tabs and places toggle rows cleanly below the header divider")
-    void gameplayTwoRowLayoutOmitsSubTabsAndFitsRowsCleanly() {
-        var layout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+    @DisplayName("Gameplay General sub-tab layout places 2 sub-tabs and 2 rows cleanly below the sub-tab bar")
+    void gameplayGeneralSubTabLayoutContainsTwoSubTabsAndTwoRowsCleanly() {
+        var layout = SettingsOverlayLayout.compute(1000, 700, 2, GameplaySubTab.values().length);
         assertThat(layout.topTabs()).hasSize(4);
-        assertThat(layout.subTabs()).isEmpty();
+        assertThat(layout.subTabs()).hasSize(2);
+        assertThat(layout.subTabs()
+                        .get(0)
+                        .bounds()
+                        .intersects(layout.subTabs().get(1).bounds()))
+                .isFalse();
+        for (SettingsOverlayLayout.SubTabRect subTab : layout.subTabs()) {
+            assertContained(layout.panel(), subTab.bounds());
+            assertThat(subTab.bounds().y()).isGreaterThan(layout.dividerY());
+        }
         assertThat(layout.rows()).hasSize(2);
         assertContained(layout.panel(), layout.closeButton());
         for (var row : layout.rows()) {
             assertContained(layout.panel(), row.rowBounds());
             assertContained(row.rowBounds(), row.radioBounds());
-            assertThat(row.rowBounds().y()).isGreaterThan(layout.dividerY());
+            assertThat(row.rowBounds().y())
+                    .isGreaterThan(layout.subTabs().getFirst().bounds().y()
+                            + layout.subTabs().getFirst().bounds().height());
             assertThat(row.rowBounds().intersects(layout.closeButton())).isFalse();
         }
         assertThat(layout.rows()
@@ -183,6 +195,40 @@ class SettingsOverlayLayoutTest {
                         .rowBounds()
                         .intersects(layout.rows().get(1).rowBounds()))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("Gameplay UI sub-tab layout places 2 sub-tabs and 3 rows cleanly without overlap")
+    void gameplayUiSubTabLayoutContainsTwoSubTabsAndThreeRowsCleanly() {
+        var layout = SettingsOverlayLayout.compute(1000, 700, 3, GameplaySubTab.values().length);
+        assertThat(layout.topTabs()).hasSize(4);
+        assertThat(layout.subTabs()).hasSize(2);
+        assertThat(layout.subTabs().get(0).index()).isZero();
+        assertThat(layout.subTabs().get(1).index()).isEqualTo(1);
+        assertThat(layout.subTabs()
+                        .get(0)
+                        .bounds()
+                        .intersects(layout.subTabs().get(1).bounds()))
+                .isFalse();
+        for (SettingsOverlayLayout.SubTabRect subTab : layout.subTabs()) {
+            assertContained(layout.panel(), subTab.bounds());
+            assertThat(subTab.bounds().y()).isGreaterThan(layout.dividerY());
+        }
+        assertThat(layout.rows()).hasSize(3);
+        for (int i = 0; i < layout.rows().size(); i++) {
+            var row = layout.rows().get(i);
+            assertContained(layout.panel(), row.rowBounds());
+            assertContained(row.rowBounds(), row.radioBounds());
+            assertThat(row.rowBounds().y())
+                    .isGreaterThan(layout.subTabs().getFirst().bounds().y()
+                            + layout.subTabs().getFirst().bounds().height());
+            assertThat(row.rowBounds().intersects(layout.closeButton())).isFalse();
+            if (i > 0) {
+                assertThat(row.rowBounds().intersects(layout.rows().get(i - 1).rowBounds()))
+                        .isFalse();
+            }
+        }
+        assertThatIllegalArgumentException().isThrownBy(() -> SettingsOverlayLayout.compute(1000, 700, 2, -1));
     }
 
     private static void assertContained(OverlayRect outer, OverlayRect inner) {

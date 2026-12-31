@@ -132,7 +132,9 @@ final class PreferencesJsonCodec {
                         preferences.gameplay().playIntroOnLaunch(),
                         preferences.gameplay().classicHeroTransition(),
                         preferences.gameplay().classicHeroTransitionSeen(),
-                        preferences.gameplay().classicScreenTransitions()));
+                        preferences.gameplay().classicToolbarInterlace(),
+                        preferences.gameplay().classicToolbarPageScroll(),
+                        preferences.gameplay().classicScreenFades()));
         try {
             String json = StrictJson.writePrettyJson(dto) + "\n";
             return json.getBytes(StandardCharsets.UTF_8);
@@ -213,19 +215,17 @@ final class PreferencesJsonCodec {
 
     private static GameplayPreferences decodeGameplay(GameplayDto dto) {
         if (dto == null) {
-            // Optional-on-read in schemaVersion 1 so existing files load cleanly without quarantining.
+            // Optional-on-read in schemaVersion 1 so older schemaVersion 1 files omitting the gameplay block load
+            // cleanly.
             return GameplayPreferences.DEFAULTS;
         }
-        // StrictJson forbids explicit JSON null, so a missing classicScreenTransitions field indicates an older
-        // schemaVersion 1 file and defaults safely to true without quarantining user preferences.
-        boolean classicScreenTransitions = dto.classicScreenTransitions() != null
-                ? dto.classicScreenTransitions()
-                : GameplayPreferences.DEFAULT_CLASSIC_SCREEN_TRANSITIONS;
         return new GameplayPreferences(
                 requireField(dto.playIntroOnLaunch(), "preferences.gameplay.playIntroOnLaunch"),
                 requireField(dto.classicHeroTransition(), "preferences.gameplay.classicHeroTransition"),
                 requireField(dto.classicHeroTransitionSeen(), "preferences.gameplay.classicHeroTransitionSeen"),
-                classicScreenTransitions);
+                requireField(dto.classicToolbarInterlace(), "preferences.gameplay.classicToolbarInterlace"),
+                requireField(dto.classicToolbarPageScroll(), "preferences.gameplay.classicToolbarPageScroll"),
+                requireField(dto.classicScreenFades(), "preferences.gameplay.classicScreenFades"));
     }
 
     record PreferencesDto(
@@ -242,7 +242,9 @@ final class PreferencesJsonCodec {
             Boolean playIntroOnLaunch,
             Boolean classicHeroTransition,
             Boolean classicHeroTransitionSeen,
-            Boolean classicScreenTransitions) {}
+            Boolean classicToolbarInterlace,
+            Boolean classicToolbarPageScroll,
+            Boolean classicScreenFades) {}
 
     record WindowDto(Integer width, Integer height, Boolean maximized, String scalingMode) {}
 

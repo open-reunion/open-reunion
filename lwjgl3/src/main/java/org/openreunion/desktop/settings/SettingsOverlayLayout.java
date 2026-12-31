@@ -19,15 +19,15 @@ public final class SettingsOverlayLayout {
     private static final float CHROME_BIAS_MIN_VIEWPORT_H = 480.0f;
     private static final int MAX_ROW_SLOTS = 8;
     private static final SettingsTab[] SETTINGS_TABS = SettingsTab.values();
-    private static final ScalingCategory[] SCALING_CATEGORIES = ScalingCategory.values();
+    private static final int DEFAULT_SUB_TAB_COUNT = ScalingCategory.values().length;
 
     private SettingsOverlayLayout() {}
 
     /** Bounding rectangle paired with a top-level horizontal settings tab. */
     public record TopTabRect(SettingsTab tab, OverlayRect bounds) {}
 
-    /** Bounding rectangle paired with a horizontal scaling-category sub-tab. */
-    public record SubTabRect(ScalingCategory category, OverlayRect bounds) {}
+    /** Bounding rectangle paired with a zero-based horizontal sub-tab slot. */
+    public record SubTabRect(int index, OverlayRect bounds) {}
 
     /** Row hitbox and radio indicator geometry for one entry in the visible filter list. */
     public record FilterRowRect(OverlayRect rowBounds, OverlayRect radioBounds) {}
@@ -53,7 +53,7 @@ public final class SettingsOverlayLayout {
 
     /** Computes non-overlapping overlay bounds for {@code viewportWidth x viewportHeight} including sub-tabs. */
     public static Layout compute(float viewportWidth, float viewportHeight, int rowCount) {
-        return compute(viewportWidth, viewportHeight, rowCount, true);
+        return compute(viewportWidth, viewportHeight, rowCount, DEFAULT_SUB_TAB_COUNT);
     }
 
     /**
@@ -61,9 +61,21 @@ public final class SettingsOverlayLayout {
      * optionally omitting the secondary sub-tab bar (for tabs such as {@link SettingsTab#LANGUAGE}).
      */
     public static Layout compute(float viewportWidth, float viewportHeight, int rowCount, boolean includeSubTabs) {
+        return compute(viewportWidth, viewportHeight, rowCount, includeSubTabs ? DEFAULT_SUB_TAB_COUNT : 0);
+    }
+
+    /**
+     * Computes non-overlapping overlay bounds for {@code viewportWidth x viewportHeight}, {@code rowCount} rows, and
+     * {@code subTabCount} horizontal sub-tabs (omitting the sub-tab bar when {@code subTabCount == 0}).
+     */
+    public static Layout compute(float viewportWidth, float viewportHeight, int rowCount, int subTabCount) {
         if (rowCount < 0) {
             throw new IllegalArgumentException("rowCount must be non-negative: " + rowCount);
         }
+        if (subTabCount < 0) {
+            throw new IllegalArgumentException("subTabCount must be non-negative: " + subTabCount);
+        }
+        boolean includeSubTabs = subTabCount > 0;
         float safeW = Math.max(80.0f, Float.isFinite(viewportWidth) ? viewportWidth : 320.0f);
         float safeH = Math.max(80.0f, Float.isFinite(viewportHeight) ? viewportHeight : 200.0f);
         float marginX = Math.min(OUTER_MARGIN, Math.max(4.0f, safeW * 0.04f));
@@ -106,14 +118,13 @@ public final class SettingsOverlayLayout {
 
         List<SubTabRect> subTabs;
         if (includeSubTabs) {
-            var built = new ArrayList<SubTabRect>(SCALING_CATEGORIES.length);
+            var built = new ArrayList<SubTabRect>(subTabCount);
             float subTabGap = Math.min(8.0f, innerW * 0.02f);
-            int subCount = SCALING_CATEGORIES.length;
-            float subTabW = Math.min(118.0f, (innerW - (subTabGap * (subCount - 1))) / subCount);
+            float subTabW = Math.min(118.0f, (innerW - (subTabGap * (subTabCount - 1))) / subTabCount);
             subTabW = Math.max(20.0f, subTabW);
-            for (int i = 0; i < subCount; i++) {
+            for (int i = 0; i < subTabCount; i++) {
                 float sx = innerX + (i * (subTabW + subTabGap));
-                built.add(new SubTabRect(SCALING_CATEGORIES[i], new OverlayRect(sx, subTabY, subTabW, subTabH)));
+                built.add(new SubTabRect(i, new OverlayRect(sx, subTabY, subTabW, subTabH)));
             }
             subTabs = List.copyOf(built);
         } else {

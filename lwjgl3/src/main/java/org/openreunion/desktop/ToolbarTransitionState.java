@@ -146,6 +146,20 @@ final class ToolbarTransitionState {
         }
     }
 
+    /** Immediately settles any in-flight interlace reveal without interrupting a page scroll. */
+    void finishInterlace() {
+        if (mode == Mode.INTERLACE) {
+            finish();
+        }
+    }
+
+    /** Immediately settles any in-flight page scroll without interrupting an interlace reveal. */
+    void finishScroll() {
+        if (mode == Mode.SCROLL_NEXT || mode == Mode.SCROLL_PREV) {
+            finish();
+        }
+    }
+
     /** Immediately settles any in-flight transition while retaining the current settled toolbar. */
     void finish() {
         mode = Mode.NONE;

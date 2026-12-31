@@ -60,7 +60,12 @@ above.
   or parallel path immediately. When a versioned external contract (Native Save
   v1, Preferences v1, Headless JSONL) requires retaining a legacy wire form,
   confine conversion strictly to the codec or DTO serialiser boundary and
-  document the round-trip constraint there. Delete orphaned `*ForTesting` hooks
+  document the round-trip constraint there. Before formal `1.0.0` release,
+  closed `schemaVersion: 1` / revision 1 contracts may evolve in place without
+  adding transitional fallback readers (for example, `preferences.json`
+  quarantines obsolete files cleanly to defaults while keeping
+  already-implemented compatibility narrow); post-`1.0.0` releases lock the
+  published v1 contract. Delete orphaned `*ForTesting` hooks
   when their callers are removed.
 - Place test playthrough policies, landmarks, and synthetic fixtures in
   `src/test` or `src/testFixtures`, never `src/main`. Never add Checkstyle

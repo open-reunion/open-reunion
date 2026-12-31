@@ -29,7 +29,7 @@ import org.openreunion.testing.OriginalMediaAssumptions;
 /**
  * Multi-frame Wayland desktop smoke test verifying real OpenGL backbuffer reconstruction across overlapping toolbar
  * interlace reveals, scene palette fade-out/fade-in frames, 21-step page-arrow vertical scrolls, and live {@code F12}
- * {@code Classic Screen Transitions} toggling.
+ * {@code Gameplay -> UI} transition toggles.
  */
 class ScreenTransitionsDesktopSmokeTest {
     @TempDir
@@ -206,18 +206,37 @@ class ScreenTransitionsDesktopSmokeTest {
                                 && a.uiState().toolbarPage() == 0,
                         "Expected settled on Page 1"));
 
-        // 4. Open F12, toggle Classic Screen Transitions OFF, close overlay, confirm instant switch.
+        // 4. Open F12 -> Right (Gameplay -> UI), toggle all three transition switches OFF, verify instant switch.
         runner.addKeyJustPressed("settings:open", Input.Keys.F12, false, null);
-        runner.addKeyJustPressed("settings:down-1", Input.Keys.DOWN, false, null);
-        runner.addKeyJustPressed("settings:down-2", Input.Keys.DOWN, false, null);
-        runner.addKeyJustPressed("settings:toggle-off", Input.Keys.ENTER, false, (a, _, _, _, _) -> {
+        runner.addKeyJustPressed("settings:ui-subtab", Input.Keys.RIGHT, false, null);
+        runner.addKeyJustPressed("settings:toggle-interlace-off", Input.Keys.ENTER, false, (a, _, _, _, _) -> {
+            SmokeStepRunner.require(
+                    a.settingsOverlayForTesting()
+                            .snapshot()
+                            .gameplayOptions()
+                            .get(0)
+                            .equals(new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, false)),
+                    "Expected Interlaced Toolbar OFF");
+        });
+        runner.addKeyJustPressed("settings:down-scroll", Input.Keys.DOWN, false, null);
+        runner.addKeyJustPressed("settings:toggle-scroll-off", Input.Keys.ENTER, false, (a, _, _, _, _) -> {
+            SmokeStepRunner.require(
+                    a.settingsOverlayForTesting()
+                            .snapshot()
+                            .gameplayOptions()
+                            .get(1)
+                            .equals(new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, false)),
+                    "Expected Toolbar Page Scroll OFF");
+        });
+        runner.addKeyJustPressed("settings:down-fades", Input.Keys.DOWN, false, null);
+        runner.addKeyJustPressed("settings:toggle-fades-off", Input.Keys.ENTER, false, (a, _, _, _, _) -> {
             SmokeStepRunner.require(
                     a.settingsOverlayForTesting()
                             .snapshot()
                             .gameplayOptions()
                             .get(2)
-                            .equals(new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false)),
-                    "Expected Classic Screen Transitions OFF");
+                            .equals(new GameplayOption(GameplaySetting.SCREEN_FADES, false)),
+                    "Expected Screen Fades OFF");
         });
         runner.addKeyJustPressed("settings:close", Input.Keys.ESCAPE, false, null);
         runner.addClick(
@@ -231,7 +250,7 @@ class ScreenTransitionsDesktopSmokeTest {
                     SmokeStepRunner.require(
                             a.uiState().toolbarTransition().mode() == Mode.NONE
                                     && a.uiState().sceneFadeTransition().phase() == Phase.NONE,
-                            "Expected instant switch when Classic Screen Transitions is OFF");
+                            "Expected instant switch when all UI transition toggles are OFF");
                     runner.verifyAndCaptureOriginalFrame(a, fbw, fbh, false, "08-research-instant-off");
                     completed.set(true);
                 });

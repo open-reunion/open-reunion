@@ -719,7 +719,7 @@ final class DesktopCampaignCoordinator {
         }
         SceneFadeTransitionState.FadeScope scope = resolveFadeScope(lastSceneViewKey, current);
         lastSceneViewKey = current;
-        uiState.sceneFadeTransition().startFade(scope, uiState.isScreenTransitionsEnabled());
+        uiState.sceneFadeTransition().startFade(scope, uiState.isScreenFadesEnabled());
     }
 
     private SceneViewKey buildSceneViewKey(SessionProjection projection) {
@@ -815,7 +815,7 @@ final class DesktopCampaignCoordinator {
         int effectivePage = slots.hasPageTwo() ? uiState.toolbarPage() : 0;
         var current = new ToolbarTransitionState.ToolbarSpec(slots, effectivePage, tradeRoutes);
         boolean screenChanged = !replaced && prevScreen != null && prevScreen != screen;
-        uiState.toolbarTransition().observeToolbar(current, screenChanged, uiState.isScreenTransitionsEnabled());
+        uiState.toolbarTransition().observeToolbar(current, screenChanged, uiState.isToolbarInterlaceEnabled());
     }
 
     private static boolean usesSharedChrome(NavigationScreen screen) {

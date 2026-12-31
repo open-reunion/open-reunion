@@ -226,30 +226,34 @@ class ToolbarInterlaceTransitionTest {
             app.renderCpuFrameForTesting();
             assertThat(canvas.pixelAt(200, 1)).isNotEqualTo(ToolbarTransitionState.INTERLACE_FILL_COLOUR);
 
-            // Trigger another interlace (Back to Command Room), then toggle OFF live via F12 -> Gameplay row 2.
+            // Trigger another interlace (Back to Command Room), then toggle Interlaced Toolbar OFF via F12 -> Right ->
+            // Enter.
             app.processPointerObservation(0, 24.5, 16.5, 320, 200);
             app.processPointerObservation(PointerButtons.LEFT_BUTTON_BIT, 24.5, 16.5, 320, 200);
             assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.COMMAND_ROOM);
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.INTERLACE);
 
             app.processKeyDown(Input.Keys.F12, false);
-            app.processKeyDown(Input.Keys.DOWN, false);
-            app.processKeyDown(Input.Keys.DOWN, false);
+            app.processKeyDown(Input.Keys.RIGHT, false);
             app.processKeyDown(Input.Keys.ENTER, false);
-            assertThat(app.settingsOverlayForTesting()
-                            .snapshot()
-                            .gameplayOptions()
-                            .get(2))
-                    .isEqualTo(new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false));
-            assertThat(store.load().isClassicScreenTransitionsEnabled()).isFalse();
+            assertThat(app.settingsOverlayForTesting().snapshot().gameplayOptions())
+                    .containsExactly(
+                            new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, false),
+                            new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, true),
+                            new GameplayOption(GameplaySetting.SCREEN_FADES, true));
+            assertThat(store.load().isClassicToolbarInterlaceEnabled()).isFalse();
+            assertThat(store.load().isClassicToolbarPageScrollEnabled()).isTrue();
+            assertThat(store.load().isClassicScreenFadesEnabled()).isTrue();
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.NONE);
 
-            // Subsequent screen switch snaps instantaneously with no interlace.
+            // Subsequent screen switch skips interlace while leaving Screen Fades active.
             app.processKeyDown(Input.Keys.ESCAPE, false);
+            app.uiState().finishScreenTransitions();
             app.processPointerObservation(0, 72.5, 16.5, 320, 200);
             app.processPointerObservation(PointerButtons.LEFT_BUTTON_BIT, 72.5, 16.5, 320, 200);
             assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.RESEARCH);
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.NONE);
+            assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(SceneFadeTransitionState.Phase.FADE_OUT);
         } finally {
             app.dispose();
         }

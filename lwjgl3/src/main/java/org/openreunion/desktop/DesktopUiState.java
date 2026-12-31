@@ -171,7 +171,9 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
     // Top chrome & hover
     private final ToolbarTransitionState toolbarTransition = new ToolbarTransitionState();
     private final SceneFadeTransitionState sceneFadeTransition = new SceneFadeTransitionState();
-    private boolean screenTransitionsEnabled;
+    private boolean toolbarInterlaceEnabled;
+    private boolean toolbarPageScrollEnabled;
+    private boolean screenFadesEnabled;
     private int toolbarPage;
     private int savedCommandRoomToolbarPage;
     private String hoverCaption = "";
@@ -896,7 +898,7 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         if (activeScreen == NavigationScreen.COMMAND_ROOM) {
             savedCommandRoomToolbarPage = toolbarPage;
         }
-        toolbarTransition.startPageScroll(slots, fromPage, toolbarPage, tradeRoutesEnabled, screenTransitionsEnabled);
+        toolbarTransition.startPageScroll(slots, fromPage, toolbarPage, tradeRoutesEnabled, toolbarPageScrollEnabled);
     }
 
     void resetToolbarPage() {
@@ -1100,14 +1102,35 @@ final class DesktopUiState implements GroundCombatUiView, VictoryEndingUiView {
         return sceneFadeTransition.isFadeOutActive();
     }
 
-    boolean isScreenTransitionsEnabled() {
-        return screenTransitionsEnabled;
+    boolean isToolbarInterlaceEnabled() {
+        return toolbarInterlaceEnabled;
     }
 
-    void setScreenTransitionsEnabled(boolean enabled) {
-        this.screenTransitionsEnabled = enabled;
+    void setToolbarInterlaceEnabled(boolean enabled) {
+        this.toolbarInterlaceEnabled = enabled;
         if (!enabled) {
-            toolbarTransition.finish();
+            toolbarTransition.finishInterlace();
+        }
+    }
+
+    boolean isToolbarPageScrollEnabled() {
+        return toolbarPageScrollEnabled;
+    }
+
+    void setToolbarPageScrollEnabled(boolean enabled) {
+        this.toolbarPageScrollEnabled = enabled;
+        if (!enabled) {
+            toolbarTransition.finishScroll();
+        }
+    }
+
+    boolean isScreenFadesEnabled() {
+        return screenFadesEnabled;
+    }
+
+    void setScreenFadesEnabled(boolean enabled) {
+        this.screenFadesEnabled = enabled;
+        if (!enabled) {
             sceneFadeTransition.finish();
         }
     }

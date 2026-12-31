@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.openreunion.desktop.DesktopUiFont;
+import org.openreunion.desktop.scaling.ScalingCategory;
 import org.openreunion.desktop.scaling.ScalingFilterDescriptor;
 import org.openreunion.desktop.settings.AudioOption;
 import org.openreunion.desktop.settings.GameplayOption;
+import org.openreunion.desktop.settings.GameplaySubTab;
 import org.openreunion.desktop.settings.GraphicsFilterOption;
 import org.openreunion.desktop.settings.LanguageOption;
 import org.openreunion.desktop.settings.OverlayRect;
@@ -131,7 +133,6 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
         ensureResources(safeLw, safeLh, backBufferH);
 
         SettingsTab activeTab = snapshot.activeTab();
-        boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> options = snapshot.visibleOptions();
         List<GameplayOption> gameplayOptions = snapshot.gameplayOptions();
         List<AudioOption> audioOptions = snapshot.audioOptions();
@@ -142,7 +143,12 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             case AUDIO -> audioOptions.size();
             case LANGUAGE -> languages.size();
         };
-        SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(safeLw, safeLh, rowCount, graphicsTab);
+        int subTabCount = switch (activeTab) {
+            case GAMEPLAY -> GameplaySubTab.values().length;
+            case GRAPHICS -> ScalingCategory.values().length;
+            case AUDIO, LANGUAGE -> 0;
+        };
+        SettingsOverlayLayout.Layout layout = SettingsOverlayLayout.compute(safeLw, safeLh, rowCount, subTabCount);
         OverlayRect panel = layout.panel();
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -166,7 +172,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             for (int i = 0; i < layout.subTabs().size(); i++) {
                 var subTab = layout.subTabs().get(i);
                 Color fill;
-                if (subTab.category() == snapshot.activeSubTab()) {
+                if (isActiveSubTab(snapshot, subTab.index())) {
                     fill = SUBTAB_ACTIVE_FILL;
                 } else if (i == snapshot.hoveredSubTabIndex()) {
                     fill = SUBTAB_HOVER_FILL;
@@ -273,7 +279,7 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                         topTab.bounds(), topTab.tab() == snapshot.activeTab() ? BUTTON_BORDER : PANEL_BORDER, safeLh);
             }
             for (var subTab : layout.subTabs()) {
-                Color border = subTab.category() == snapshot.activeSubTab() ? TEXT_ACCENT : PANEL_BORDER;
+                Color border = isActiveSubTab(snapshot, subTab.index()) ? TEXT_ACCENT : PANEL_BORDER;
                 drawRectBorder(subTab.bounds(), border, safeLh);
             }
             for (int i = 0; i < layout.rows().size(); i++) {
@@ -364,9 +370,9 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
                 drawCentredLabel(titleFont, topTab.tab().label(textCatalogue), topTab.bounds(), TEXT_PRIMARY, safeLh);
             }
             for (var subTab : layout.subTabs()) {
-                Color textColour = subTab.category() == snapshot.activeSubTab() ? TEXT_PRIMARY : TEXT_MUTED;
+                Color textColour = isActiveSubTab(snapshot, subTab.index()) ? TEXT_PRIMARY : TEXT_MUTED;
                 drawCentredLabel(
-                        detailFont, subTab.category().label(textCatalogue), subTab.bounds(), textColour, safeLh);
+                        detailFont, subTabLabel(activeTab, subTab.index()), subTab.bounds(), textColour, safeLh);
             }
 
             for (int i = 0; i < layout.rows().size(); i++) {
@@ -465,7 +471,10 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             float footerTextW = Math.max(20.0f, layout.closeButton().x() - innerX - 10.0f);
             FooterTextLayout footerText = footerTextLayout(layout.footerLineY(), footerH, detailFont.getLineHeight());
             String primaryFooter = switch (activeTab) {
-                case GAMEPLAY -> textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_STATUS);
+                case GAMEPLAY ->
+                    snapshot.activeGameplaySubTab() == GameplaySubTab.UI
+                            ? textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_UI_STATUS)
+                            : textCatalogue.get(TextKey.SETTINGS_GAMEPLAY_STATUS);
                 case GRAPHICS ->
                     textCatalogue.format(TextKey.SETTINGS_ACTIVE_LABEL, Map.of("name", snapshot.activeDisplayName()));
                 case AUDIO -> textCatalogue.get(TextKey.SETTINGS_AUDIO_STATUS);
@@ -758,6 +767,22 @@ public final class GlSettingsOverlayRenderer implements SettingsOverlayView, Dis
             }
         }
         return out != null ? out.toString() : text;
+    }
+
+    private static boolean isActiveSubTab(SettingsOverlaySnapshot snapshot, int index) {
+        return switch (snapshot.activeTab()) {
+            case GAMEPLAY -> snapshot.activeGameplaySubTab().ordinal() == index;
+            case GRAPHICS -> snapshot.activeSubTab().ordinal() == index;
+            case AUDIO, LANGUAGE -> false;
+        };
+    }
+
+    private String subTabLabel(SettingsTab activeTab, int index) {
+        return switch (activeTab) {
+            case GAMEPLAY -> GameplaySubTab.values()[index].label(textCatalogue);
+            case GRAPHICS -> ScalingCategory.values()[index].label(textCatalogue);
+            case AUDIO, LANGUAGE -> "";
+        };
     }
 
     private static boolean isSelectedOption(GraphicsFilterOption option, SettingsOverlaySnapshot snapshot) {
