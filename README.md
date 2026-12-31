@@ -18,7 +18,7 @@ Bundled-JRE archives require no separate Java installation; `-no-jre` editions r
 
 | Key | Action |
 | --- | --- |
-| `F12` | Toggle the Settings overlay (GPU scaling filters and language, live without restart) |
+| `F12` | Toggle the Settings overlay (gameplay, GPU scaling filters, audio, and language, live without restart) |
 | `F11` (or `F5` when **Keyboard input** is off) | Quick-save (when the **Autosave** Improvement is enabled) |
 | `Esc` | Skip opening credits/intro, close `F12` Settings, or navigate back (when **Keyboard input** is enabled) |
 
