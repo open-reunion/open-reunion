@@ -283,7 +283,8 @@ class TradeRoutesDesktopSmokeTest {
                     SmokeStepRunner.require(
                             state.fleet2Id.equals(active(a).economy().fleets().selectedMobileFleetId()),
                             "Expected '>' to select Fleet 2");
-                    state.revBeforeReadOnlyClick = a.session().projection().revision();
+                    state.visualRevBeforeReadOnlyClick =
+                            a.session().visualRevisionFor(a.session().projection());
                 });
         runner.addClick(
                 "inspector-row-readonly-click",
@@ -291,7 +292,12 @@ class TradeRoutesDesktopSmokeTest {
                 Input.Buttons.LEFT,
                 false,
                 (a, _, _, _, _) -> SmokeStepRunner.require(
-                        a.session().projection().revision() == state.revBeforeReadOnlyClick,
+                        a.session().visualRevisionFor(a.session().projection()) == state.visualRevBeforeReadOnlyClick
+                                && a.session().projection().activeScreen() == NavigationScreen.TRADE_ROUTE_INSPECTOR
+                                && state.fleet2Id.equals(
+                                        active(a).economy().fleets().selectedMobileFleetId())
+                                && findFleet(a, state.fleet1Id).tradeRoute() instanceof TradeRouteAssignment.Active
+                                && findFleet(a, state.fleet2Id).tradeRoute() instanceof TradeRouteAssignment.None,
                         "Expected Route Inspector rows strictly read-only"));
         runner.addClick(
                 "inspector-prev-trade-group",
@@ -706,6 +712,6 @@ class TradeRoutesDesktopSmokeTest {
     private static final class SmokeState {
         String fleet1Id;
         String fleet2Id;
-        long revBeforeReadOnlyClick;
+        long visualRevBeforeReadOnlyClick;
     }
 }

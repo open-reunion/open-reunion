@@ -6,6 +6,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -240,17 +242,38 @@ class CampaignInputSmokeTest {
     }
 
     private static void queueKeyboardOff(SmokeStepRunner runner) {
-        var baselineRef = new AtomicReference<SessionProjection>();
+        var baselineVisualRev = new AtomicLong(-1L);
+        var expectedCounter = new AtomicInteger();
         var dateBeforeSwitchRef = new AtomicReference<GameDate>();
         runner.addIdleFrame("keyboard-off-baseline", (app, _, _, _, _) -> {
             SmokeStepRunner.require(
                     !app.session().projection().improvementSelections().isEnabled(Improvement.KEYBOARD_INPUT),
                     "KEYBOARD_INPUT must remain disabled");
-            baselineRef.set(app.session().projection());
+            baselineVisualRev.set(app.session().visualRevisionFor(app.session().projection()));
+            expectedCounter.set(active(app).opportunityCounter());
         });
 
-        SmokeStepRunner.PostFrameCheck unchangedCheck = (app, _, _, _, _) -> SmokeStepRunner.require(
-                app.session().projection().equals(baselineRef.get()), "Disabled shortcut issued command");
+        SmokeStepRunner.PostFrameCheck unchangedCheck = (app, _, _, _, _) -> {
+            SessionProjection projection = app.session().projection();
+            var cam = active(app);
+            SmokeStepRunner.require(
+                    projection.activeScreen() == NavigationScreen.COMMAND_ROOM,
+                    "Disabled shortcut navigated away from COMMAND_ROOM");
+            SmokeStepRunner.require(
+                    app.session().visualRevisionFor(projection) == baselineVisualRev.get(),
+                    "Disabled shortcut issued command");
+            SmokeStepRunner.require(
+                    projection.saveRequestStatus() instanceof SaveRequestStatus.None,
+                    "Disabled shortcut initiated a save");
+            SmokeStepRunner.require(
+                    cam.elapsedHours() == 0 && cam.opportunityCounter() == expectedCounter.incrementAndGet(),
+                    "Disabled shortcut altered passive clock: elapsed="
+                            + cam.elapsedHours()
+                            + " counter="
+                            + cam.opportunityCounter()
+                            + " expected="
+                            + expectedCounter.get());
+        };
         runner.addKeyJustPressed("disabled-shift-space", Input.Keys.SPACE, true, unchangedCheck);
         for (int keyCode : new int[] {
             Input.Keys.SPACE, Input.Keys.T, Input.Keys.D, Input.Keys.F5, Input.Keys.ENTER, Input.Keys.ESCAPE
@@ -277,7 +300,11 @@ class CampaignInputSmokeTest {
                 (app, _, _, _, _) -> {
                     var cam = active(app);
                     SmokeStepRunner.require(
-                            cam.opportunityCounter() == 95, "Button switch without release must not retrigger");
+                            cam.elapsedHours() == 0 && cam.opportunityCounter() == 96,
+                            "Button switch without release must not retrigger: elapsed="
+                                    + cam.elapsedHours()
+                                    + " counter="
+                                    + cam.opportunityCounter());
                     SmokeStepRunner.require(
                             cam.date().equals(dateBeforeSwitchRef.get()),
                             "Button switch without release must not change date");
@@ -287,7 +314,9 @@ class CampaignInputSmokeTest {
                 SmokeStepRunner.scenePoint(260, 40),
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 95, "Releasing clock changed counter"));
+                        active(app).elapsedHours() == 0 && active(app).opportunityCounter() == 97,
+                        "Releasing clock did not tick by 1: counter="
+                                + active(app).opportunityCounter()));
         runner.addPress(
                 "clock-right-fast",
                 SmokeStepRunner.scenePoint(260, 40),
@@ -349,28 +378,29 @@ class CampaignInputSmokeTest {
     }
 
     private static void queueKeyboardOn(SmokeStepRunner runner, Path savesDir) {
-        var heldRef = new AtomicReference<SessionProjection>();
+        var heldVisualRev = new AtomicLong(-1L);
         runner.addKeyJustPressed("key-shift-space", Input.Keys.SPACE, true, (app, _, _, _, _) -> {
             SmokeStepRunner.require(
                     app.session().projection().improvementSelections().isEnabled(Improvement.KEYBOARD_INPUT),
                     "KEYBOARD_INPUT must be enabled");
             SmokeStepRunner.require(
                     active(app).opportunityCounter() == 95, "Shift+Space disagreed with left pointer clock");
-            heldRef.set(app.session().projection());
+            heldVisualRev.set(app.session().visualRevisionFor(app.session().projection()));
         });
-        runner.addKeyHeld(
-                "key-shift-space-held",
-                Input.Keys.SPACE,
-                true,
-                (app, _, _, _, _) -> SmokeStepRunner.require(
-                        app.session().projection().equals(heldRef.get()),
-                        "Holding Shift+Space repeated the clock boost"));
+        runner.addKeyHeld("key-shift-space-held", Input.Keys.SPACE, true, (app, _, _, _, _) -> {
+            var cam = active(app);
+            SmokeStepRunner.require(
+                    cam.elapsedHours() == 0
+                            && cam.opportunityCounter() == 96
+                            && app.session().visualRevisionFor(app.session().projection()) == heldVisualRev.get(),
+                    "Holding Shift+Space repeated the clock boost: counter=" + cam.opportunityCounter());
+        });
         runner.addKeyJustPressed(
-                "key-t-96",
+                "key-t-97",
                 Input.Keys.T,
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 96, "Keyboard opportunity from 95 failed"));
+                        active(app).opportunityCounter() == 97, "Keyboard opportunity from 96 failed"));
         runner.addKeyJustPressed(
                 "key-space-100",
                 Input.Keys.SPACE,
@@ -511,13 +541,16 @@ class CampaignInputSmokeTest {
 
     private static void queueKeyboardAutosave(SmokeStepRunner runner, Path savesDir) {
         var previousSessionRef = new AtomicReference<SessionId>();
-        runner.addKeyJustPressed(
-                "autosave-quicksave-f11",
-                Input.Keys.F11,
-                false,
-                (_, _, _, _, _) -> SmokeStepRunner.require(
-                        Files.exists(savesDir.resolve("autosave.json")),
-                        "Quick-save shortcut F11 did not write autosave.json"));
+        var savedCounterRef = new AtomicInteger();
+        runner.addKeyJustPressed("autosave-quicksave-f11", Input.Keys.F11, false, (app, _, _, _, _) -> {
+            SmokeStepRunner.require(
+                    Files.exists(savesDir.resolve("autosave.json")),
+                    "Quick-save shortcut F11 did not write autosave.json");
+            savedCounterRef.set(active(app).opportunityCounter() - 1);
+            SmokeStepRunner.require(
+                    savedCounterRef.get() == 2,
+                    "Expected pre-passive autosave counter 2, got " + savedCounterRef.get());
+        });
         runner.addKeyJustPressed(
                 "autosave-space-boost",
                 Input.Keys.SPACE,
@@ -555,7 +588,11 @@ class CampaignInputSmokeTest {
                             app.session().projection().activeScreen() == NavigationScreen.COMMAND_ROOM,
                             "Rolling load did not return to COMMAND_ROOM");
                     SmokeStepRunner.require(
-                            active(app).opportunityCounter() == 0, "Loaded quick-save must restore counter 0");
+                            active(app).opportunityCounter() == savedCounterRef.get(),
+                            "Loaded quick-save must restore counter "
+                                    + savedCounterRef.get()
+                                    + ", got "
+                                    + active(app).opportunityCounter());
                 });
 
         // Cross-load release barrier: un-released pointer press and held key must not fire clock actions.
@@ -565,17 +602,23 @@ class CampaignInputSmokeTest {
                 Input.Buttons.LEFT,
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 0, "Held pointer bypassed post-load release barrier"));
+                        active(app).opportunityCounter() == savedCounterRef.get() + 1,
+                        "Held pointer bypassed post-load release barrier: counter="
+                                + active(app).opportunityCounter()));
         runner.addKeyHeld(
                 "post-load-held-space",
                 Input.Keys.SPACE,
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 0, "Held Space triggered clock boost across load"));
+                        active(app).opportunityCounter() == savedCounterRef.get() + 2,
+                        "Held Space triggered clock boost across load: counter="
+                                + active(app).opportunityCounter()));
         runner.addIdleFrame(
                 "post-load-release-all",
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 0, "Idle release frame altered counter"));
+                        active(app).opportunityCounter() == savedCounterRef.get() + 3,
+                        "Idle release frame did not tick by 1: counter="
+                                + active(app).opportunityCounter()));
         runner.addKeyJustPressed(
                 "post-load-space-after-release",
                 Input.Keys.SPACE,
@@ -604,18 +647,25 @@ class CampaignInputSmokeTest {
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
                         app.session().projection().activeScreen() == NavigationScreen.COMMAND_ROOM
-                                && active(app).opportunityCounter() == 0,
-                        "Expected COMMAND_ROOM with counter 0 after reload"));
+                                && active(app).opportunityCounter() == savedCounterRef.get(),
+                        "Expected COMMAND_ROOM with restored counter "
+                                + savedCounterRef.get()
+                                + " after reload, got "
+                                + active(app).opportunityCounter()));
         runner.addKeyHeld(
                 "post-load-held-h",
                 Input.Keys.H,
                 false,
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 0, "Held H triggered clock across load"));
+                        active(app).opportunityCounter() == savedCounterRef.get() + 1,
+                        "Held H triggered clock across load: counter="
+                                + active(app).opportunityCounter()));
         runner.addIdleFrame(
                 "post-load-h-release",
                 (app, _, _, _, _) -> SmokeStepRunner.require(
-                        active(app).opportunityCounter() == 0, "Idle H-release frame altered counter"));
+                        active(app).opportunityCounter() == savedCounterRef.get() + 2,
+                        "Idle H-release frame did not tick by 1: counter="
+                                + active(app).opportunityCounter()));
         runner.addKeyJustPressed(
                 "post-load-h-after-release",
                 Input.Keys.H,

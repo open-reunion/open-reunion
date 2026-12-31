@@ -10,6 +10,8 @@ import java.util.OptionalInt;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.media.presentation.IndexedCanvas;
 import org.openreunion.preferences.Improvement;
+import org.openreunion.session.command.CommandOutcome;
+import org.openreunion.session.command.CommandStatus;
 import org.openreunion.session.command.GameCommand;
 import org.openreunion.session.command.KeyboardCommandTranslator;
 import org.openreunion.session.command.KeyboardCommandTranslator.KeyAction;
@@ -564,10 +566,7 @@ final class KeyboardFocusController {
                 handleLetterD(host, projection, input);
                 yield false;
             }
-            case Input.Keys.T -> {
-                handleLetterT(host, projection);
-                yield false;
-            }
+            case Input.Keys.T -> handleLetterT(host, projection);
             default -> false;
         };
     }
@@ -631,14 +630,23 @@ final class KeyboardFocusController {
         });
     }
 
-    private static void handleLetterT(DesktopScreenHost host, SessionProjection projection) {
+    private static boolean handleLetterT(DesktopScreenHost host, SessionProjection projection) {
         Optional<GameCommand> mapped = KeyboardCommandTranslator.translate(
                 projection.improvementSelections(),
                 projection.activeScreen(),
                 activeNoticeId(projection),
                 suppressSubscreenShortcuts(projection),
                 KeyAction.KEY_T);
-        mapped.ifPresent(host::dispatchFromUi);
+        if (mapped.isEmpty()) {
+            return false;
+        }
+        GameCommand command = mapped.get();
+        CommandOutcome outcome = host.dispatchFromUi(command);
+        return isClockAdvancingCommand(command) && outcome.status() == CommandStatus.APPLIED;
+    }
+
+    private static boolean isClockAdvancingCommand(GameCommand command) {
+        return command instanceof GameCommand.BoostClock || command instanceof GameCommand.AdvanceOpportunity;
     }
 
     private static List<FocusNode> buildToolbarNodes(ToolbarSlots toolbar, int toolbarPage) {
@@ -932,8 +940,9 @@ final class KeyboardFocusController {
                 suppressSubscreenShortcuts(projection),
                 shiftHeld ? KeyAction.SHIFT_SPACE : KeyAction.SPACE);
         if (translated.isPresent()) {
-            host.dispatchFromUi(translated.get());
-            return false;
+            GameCommand command = translated.get();
+            CommandOutcome outcome = host.dispatchFromUi(command);
+            return isClockAdvancingCommand(command) && outcome.status() == CommandStatus.APPLIED;
         }
         return input.activateSyntheticClick(
                 host, projection, ui, PointerButtons.RIGHT_BUTTON_BIT, false, ui.pointerSceneX(), ui.pointerSceneY());
