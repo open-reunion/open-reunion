@@ -47,7 +47,7 @@ See [Keyboard controls](docs/features.md#keyboard-controls) for the full binding
 - [docs/departures.md](docs/departures.md) — 18 unconditional original-game bugfixes and deliberate departures from 1994 DOS
 - [docs/features.md](docs/features.md) — 8 optional campaign Improvements, audio (MOD/FM + DSP), GPU scaling filters, preferences, and headless runner
 - [docs/roadmap.md](docs/roadmap.md) — Post-1.0 planned enhancements and non-goals
-- [docs/development.md](docs/development.md) — Building from source, modules, checks, desktop smokes, and release staging
+- [docs/development.md](docs/development.md) — Building from source, modules, checks, desktop smokes, CI, and releases
 - [CHANGELOG.md](CHANGELOG.md) — Release history
 
 ## Build from source

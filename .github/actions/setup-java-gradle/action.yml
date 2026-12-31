@@ -1,0 +1,58 @@
+name: Set up Java 25 and Gradle
+description: Configures Windows Defender exclusions (on Windows) and sets up Temurin Java 25 with Gradle caching.
+
+runs:
+  using: composite
+  steps:
+    - name: Exclude temp and Gradle directories from Windows Defender
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        if (-not (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
+          Write-Warning 'Add-MpPreference cmdlet is unavailable; skipping Windows Defender exclusions.'
+          exit 0
+        }
+        $candidates = New-Object System.Collections.Generic.List[string]
+        foreach ($raw in @($env:TEMP, $env:TMP, $env:RUNNER_TEMP, $env:RUNNER_TOOL_CACHE, $env:GITHUB_WORKSPACE, $env:GRADLE_USER_HOME)) {
+          if (-not [string]::IsNullOrWhiteSpace($raw)) {
+            $candidates.Add($raw)
+          }
+        }
+        if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+          $candidates.Add((Join-Path $env:LOCALAPPDATA 'Temp'))
+        }
+        if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+          $candidates.Add((Join-Path $env:USERPROFILE '.gradle'))
+        }
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($candidate in $candidates) {
+          $full = [System.IO.Path]::GetFullPath($candidate.Trim())
+          if ($full.Length -gt 3) {
+            $full = $full.TrimEnd('\', '/')
+          }
+          if ($seen.Add($full)) {
+            try {
+              Add-MpPreference -ExclusionPath $full
+              Write-Host "Added Windows Defender exclusion: $full"
+            } catch {
+              Write-Warning "Failed to add Windows Defender path exclusion '$full': $($_.Exception.Message)"
+            }
+          }
+        }
+        foreach ($processName in @('java.exe', 'javaw.exe', 'javac.exe', 'jlink.exe', 'jpackage.exe', 'iscc.exe', '7z.exe')) {
+          try {
+            Add-MpPreference -ExclusionProcess $processName
+            Write-Host "Added Windows Defender process exclusion: $processName"
+          } catch {
+            Write-Warning "Failed to add Windows Defender process exclusion '$processName': $($_.Exception.Message)"
+          }
+        }
+
+    - name: Set up Temurin Java 25
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "25"
+        cache: gradle

@@ -1,0 +1,663 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or commit SHA to package"
+        required: true
+        type: string
+      version:
+        description: "Full release version without leading 'v' (e.g. 1.0.0, 1.0.0-rc7, or 1.0.0-ci)"
+        required: true
+        type: string
+      numeric_version:
+        description: "Three-part numeric version (e.g. 1.0.0)"
+        required: true
+        type: string
+      source_date_epoch:
+        description: "Unix timestamp in seconds for deterministic archives"
+        required: true
+        type: string
+      upload_artifacts:
+        description: "Upload dist-* and runtime-meta-* artefacts for release publishing"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-2025
+            platform: windows-x86_64
+          - os: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
+
+      - name: Stage release application
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace -PreleaseVersion="$RELEASE_VERSION" -PtargetPlatform="$TARGET_PLATFORM" :lwjgl3:stageReleaseApp
+
+      - name: Build minimised Java 25 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUNNER_TEMP_NORM="$RUNNER_TEMP"
+          JAVA_HOME_NORM="$JAVA_HOME"
+          if command -v cygpath >/dev/null 2>&1; then
+            RUNNER_TEMP_NORM=$(cygpath -m "$RUNNER_TEMP")
+            JAVA_HOME_NORM=$(cygpath -m "$JAVA_HOME")
+          fi
+          RUNTIME_DIR="${RUNNER_TEMP_NORM}/jlink-runtime"
+          JDK_RELEASE_FILE="${JAVA_HOME_NORM}/release"
+          if [ ! -f "$JDK_RELEASE_FILE" ]; then
+            echo "Error: Missing JDK release metadata file: $JDK_RELEASE_FILE" >&2
+            exit 1
+          fi
+          rm -rf "$RUNTIME_DIR"
+          jlink \
+            --add-modules java.base,java.xml \
+            --release-info "$JDK_RELEASE_FILE" \
+            --strip-debug \
+            --no-man-pages \
+            --no-header-files \
+            --compress=zip-0 \
+            --output "$RUNTIME_DIR"
+
+      - name: Capture bundled Java 25 runtime metadata
+        shell: bash
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          RUNNER_TEMP_NORM="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null 2>&1; then
+            RUNNER_TEMP_NORM=$(cygpath -m "$RUNNER_TEMP")
+          fi
+          RELEASE_FILE="${RUNNER_TEMP_NORM}/jlink-runtime/release"
+          META_DIR="${RUNNER_TEMP_NORM}/runtime-meta"
+          rm -rf "$META_DIR"
+          mkdir -p "$META_DIR"
+          if [ ! -f "$RELEASE_FILE" ]; then
+            echo "Error: Missing jlink release metadata file: $RELEASE_FILE" >&2
+            exit 1
+          fi
+          if [ "$RUNNER_OS_NAME" = "Windows" ]; then
+            PYTHON_BIN="python"
+          else
+            PYTHON_BIN="python3"
+          fi
+          RELEASE_FILE="$RELEASE_FILE" \
+            TARGET_PLATFORM="$TARGET_PLATFORM" \
+            OUT_FILE="${META_DIR}/runtime-${TARGET_PLATFORM}.json" \
+            "$PYTHON_BIN" - <<'PY'
+          import json, os, pathlib, sys
+          props = {}
+          for raw in pathlib.Path(os.environ["RELEASE_FILE"]).read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#") or "=" not in line:
+                  continue
+              key, val = line.split("=", 1)
+              val = val.strip()
+              if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+                  val = val[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+              props[key.strip()] = val
+          runtime_version = props.get("JAVA_RUNTIME_VERSION", "").strip()
+          impl_version = props.get("IMPLEMENTOR_VERSION", "").strip()
+          implementor = props.get("IMPLEMENTOR", "").strip()
+          source_rev = props.get("SOURCE", "").strip()
+          if not runtime_version or not impl_version or not implementor or not source_rev:
+              sys.stderr.write(
+                  f"Error: Missing required release metadata fields "
+                  f"(JAVA_RUNTIME_VERSION, IMPLEMENTOR, IMPLEMENTOR_VERSION, SOURCE): {props!r}\n"
+              )
+              sys.exit(1)
+          payload = {
+              "platform": os.environ["TARGET_PLATFORM"],
+              "java_version": props.get("JAVA_VERSION", "").strip(),
+              "java_runtime_version": runtime_version,
+              "implementor": implementor,
+              "implementor_version": impl_version,
+              "source": source_rev,
+              "build_source": props.get("BUILD_SOURCE", "").strip(),
+          }
+          with open(os.environ["OUT_FILE"], "w", encoding="utf-8", newline="\n") as fh:
+              fh.write(json.dumps(payload, indent=2) + "\n")
+          print(json.dumps(payload))
+          PY
+
+      - name: Package and verify Linux archives
+        if: matrix.platform == 'linux-x86_64'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SOURCE_DATE_EPOCH: ${{ inputs.source_date_epoch }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="lwjgl3/build/release-stage/linux-x86_64"
+          RUNTIME_DIR="${RUNNER_TEMP}/jlink-runtime"
+          WORK_DIR="${RUNNER_TEMP}/linux-pack"
+          DIST_DIR="${RUNNER_TEMP}/dist"
+          rm -rf "$WORK_DIR" "$DIST_DIR"
+          mkdir -p "$WORK_DIR" "$DIST_DIR"
+
+          BUNDLED_NAME="open-reunion-${RELEASE_VERSION}-linux-x86_64"
+          NOJRE_NAME="open-reunion-${RELEASE_VERSION}-linux-x86_64-no-jre"
+
+          cp -a "$STAGE_DIR" "${WORK_DIR}/${BUNDLED_NAME}"
+          cp -a "$RUNTIME_DIR" "${WORK_DIR}/${BUNDLED_NAME}/runtime"
+          cp -a "$STAGE_DIR" "${WORK_DIR}/${NOJRE_NAME}"
+
+          tar -C "$WORK_DIR" --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
+            -cf - "$BUNDLED_NAME" | xz -9e -T0 > "${DIST_DIR}/${BUNDLED_NAME}.tar.xz"
+          tar -C "$WORK_DIR" --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
+            -cf - "$NOJRE_NAME" | xz -9e -T0 > "${DIST_DIR}/${NOJRE_NAME}.tar.xz"
+
+          VERIFY_DIR="${RUNNER_TEMP}/linux-verify"
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          tar -xJf "${DIST_DIR}/${BUNDLED_NAME}.tar.xz" -C "$VERIFY_DIR"
+          tar -xJf "${DIST_DIR}/${NOJRE_NAME}.tar.xz" -C "$VERIFY_DIR"
+
+          for ROOT_DIR in "${VERIFY_DIR}/${BUNDLED_NAME}" "${VERIFY_DIR}/${NOJRE_NAME}"; do
+            for REQUIRED in LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt open-reunion; do
+              test -f "${ROOT_DIR}/${REQUIRED}"
+            done
+            test -x "${ROOT_DIR}/open-reunion"
+            bash lwjgl3/src/test/sh/linux-desktop.sh "$ROOT_DIR"
+            FOREIGN_NATIVES=$(find "${ROOT_DIR}/lib" -maxdepth 1 -type f -name 'lwjgl*-natives-*.jar' ! -name '*-natives-linux.jar')
+            test -z "$FOREIGN_NATIVES"
+            JEMALLOC_JARS=$(find "${ROOT_DIR}/lib" -maxdepth 1 -type f -name 'lwjgl-jemalloc*.jar')
+            test -z "$JEMALLOC_JARS"
+            python3 -c '
+          import glob, sys, zipfile
+          matches = glob.glob(sys.argv[1])
+          if len(matches) != 1:
+              sys.exit(f"Expected one gdx-backend-lwjgl3 JAR, found: {matches}")
+          with zipfile.ZipFile(matches[0]) as zf:
+              if "META-INF/OPEN-REUNION-MODIFICATIONS.txt" not in zf.namelist():
+                  sys.exit("Missing META-INF/OPEN-REUNION-MODIFICATIONS.txt in " + matches[0])
+          ' "${ROOT_DIR}/lib/gdx-backend-lwjgl3-*.jar"
+            FORBIDDEN_MEDIA=$(find "$ROOT_DIR" -type f \( -iname '*.pic' -o -iname '*.ani' -o -iname '*.mod' -o -iname '*.spd' -o -iname '*.smp' -o -iname '*.map' -o -iname '*.vec' -o -iname '*.at' -o -iname '*.loc' -o -iname '*.raw' -o -iname '*.def' -o -iname '*.sp' -o -iname '*.prg' -o -iname 'icon.all' -o -iname 'init' \))
+            test -z "$FORBIDDEN_MEDIA"
+          done
+          test -f "${VERIFY_DIR}/${BUNDLED_NAME}/runtime/legal/java.base/LICENSE"
+
+          set +e
+          BUNDLED_OUT=$("${VERIFY_DIR}/${BUNDLED_NAME}/open-reunion" --invalid-flag 2>&1)
+          BUNDLED_RC=$?
+          NOJRE_OUT=$("${VERIFY_DIR}/${NOJRE_NAME}/open-reunion" --invalid-flag 2>&1)
+          NOJRE_RC=$?
+          set -e
+          if [ "$BUNDLED_RC" -ne 2 ] || ! printf '%s\n' "$BUNDLED_OUT" | grep -q 'Unknown desktop launcher argument'; then
+            echo "Expected exit code 2 and unknown-argument diagnostic for bundled Linux launcher, got rc=$BUNDLED_RC output=$BUNDLED_OUT" >&2
+            exit 1
+          fi
+          if [ "$NOJRE_RC" -ne 2 ] || ! printf '%s\n' "$NOJRE_OUT" | grep -q 'Unknown desktop launcher argument'; then
+            echo "Expected exit code 2 and unknown-argument diagnostic for portable Linux launcher, got rc=$NOJRE_RC output=$NOJRE_OUT" >&2
+            exit 1
+          fi
+
+          PROBE_CLASSES="${RUNNER_TEMP}/probe-classes"
+          PROBE_LOGS="${RUNNER_TEMP}/probe-logs"
+          rm -rf "$PROBE_CLASSES" "$PROBE_LOGS"
+          mkdir -p "$PROBE_CLASSES" "$PROBE_LOGS"
+          javac --release 25 -cp "${VERIFY_DIR}/${BUNDLED_NAME}/lib/*" -d "$PROBE_CLASSES" \
+            "lwjgl3/src/smoke/java/org/openreunion/desktop/ReleaseSmokeProbe.java"
+          "${VERIFY_DIR}/${BUNDLED_NAME}/runtime/bin/java" --enable-native-access=ALL-UNNAMED \
+            -cp "${PROBE_CLASSES}:${VERIFY_DIR}/${BUNDLED_NAME}/lib/*" \
+            org.openreunion.desktop.ReleaseSmokeProbe "$PROBE_LOGS" "$RELEASE_VERSION"
+
+          (cd "$DIST_DIR" && sha256sum "${BUNDLED_NAME}.tar.xz" > "${BUNDLED_NAME}.tar.xz.sha256" && sha256sum "${NOJRE_NAME}.tar.xz" > "${NOJRE_NAME}.tar.xz.sha256")
+
+      - name: Package and verify Windows distributions
+        if: matrix.platform == 'windows-x86_64'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          NUMERIC_VERSION: ${{ inputs.numeric_version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $repoRoot = (Get-Location).Path
+          $stageDir = Join-Path $repoRoot 'lwjgl3\build\release-stage\windows-x86_64'
+          $runtimeDir = Join-Path $env:RUNNER_TEMP 'jlink-runtime'
+          $jpackageDest = Join-Path $env:RUNNER_TEMP 'win-jpackage'
+          $noJreParent = Join-Path $env:RUNNER_TEMP 'win-nojre'
+          $distDir = Join-Path $env:RUNNER_TEMP 'dist'
+          foreach ($dir in @($jpackageDest, $noJreParent, $distDir)) {
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          }
+
+          $mainJar = "lwjgl3-$env:RELEASE_VERSION.jar"
+          $iconFile = Join-Path $repoRoot 'lwjgl3\src\release\icons\open-reunion.ico'
+          $issFile = Join-Path $repoRoot 'lwjgl3\src\release\windows\open-reunion.iss'
+
+          jpackage `
+            --type app-image `
+            --name 'Open Reunion' `
+            --app-version "$env:NUMERIC_VERSION" `
+            --input (Join-Path $stageDir 'lib') `
+            --main-jar $mainJar `
+            --main-class 'org.openreunion.desktop.DesktopLauncher' `
+            --runtime-image $runtimeDir `
+            --icon $iconFile `
+            --java-options '--enable-native-access=ALL-UNNAMED' `
+            --dest $jpackageDest
+
+          $appDir = Join-Path $jpackageDest 'Open Reunion'
+          foreach ($doc in @('LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt', 'README.txt')) {
+            Copy-Item (Join-Path $stageDir $doc) (Join-Path $appDir $doc) -Force
+          }
+
+          $noJreName = "open-reunion-$env:RELEASE_VERSION-windows-x86_64-no-jre"
+          $noJreDir = Join-Path $noJreParent $noJreName
+          Copy-Item -Recurse $stageDir $noJreDir
+
+          foreach ($rootInfo in @(
+            @{ Path = $appDir; JarDir = (Join-Path $appDir 'app') },
+            @{ Path = $noJreDir; JarDir = (Join-Path $noJreDir 'lib') }
+          )) {
+            foreach ($required in @('LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt', 'README.txt')) {
+              if (-not (Test-Path (Join-Path $rootInfo.Path $required) -PathType Leaf)) {
+                throw "Missing required notice/file $required in $($rootInfo.Path)"
+              }
+            }
+            $foreign = Get-ChildItem -Path $rootInfo.JarDir -Filter 'lwjgl*-natives-*.jar' | Where-Object { $_.Name -notlike '*-natives-windows.jar' }
+            if ($foreign) {
+              throw "Unexpected foreign native JARs: $($foreign.Name -join ', ')"
+            }
+            $jemalloc = Get-ChildItem -Path $rootInfo.JarDir -Filter 'lwjgl-jemalloc*.jar'
+            if ($jemalloc) {
+              throw "Unexpected lwjgl-jemalloc JARs: $($jemalloc.Name -join ', ')"
+            }
+            $gdxBackendJars = Get-ChildItem -Path $rootInfo.JarDir -Filter 'gdx-backend-lwjgl3-*.jar'
+            if ($gdxBackendJars.Count -ne 1) {
+              throw "Expected one gdx-backend-lwjgl3 JAR in $($rootInfo.JarDir), found $($gdxBackendJars.Count)"
+            }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $gdxZip = [System.IO.Compression.ZipFile]::OpenRead($gdxBackendJars[0].FullName)
+            try {
+              if (-not $gdxZip.GetEntry('META-INF/OPEN-REUNION-MODIFICATIONS.txt')) {
+                throw "Missing META-INF/OPEN-REUNION-MODIFICATIONS.txt in $($gdxBackendJars[0].FullName)"
+              }
+            } finally {
+              $gdxZip.Dispose()
+            }
+            $forbidden = Get-ChildItem -Path $rootInfo.Path -Recurse -File | Where-Object {
+              $_.Extension -in @('.pic', '.ani', '.mod', '.spd', '.smp', '.map', '.vec', '.at', '.loc', '.raw', '.def', '.sp', '.prg') -or $_.Name -in @('icon.all', 'init')
+            }
+            if ($forbidden) {
+              throw "Forbidden media artefacts found: $($forbidden.FullName -join ', ')"
+            }
+          }
+          if (-not (Test-Path (Join-Path $appDir 'runtime\legal\java.base\LICENSE') -PathType Leaf)) {
+            throw 'Missing runtime\legal\java.base\LICENSE in bundled Windows app-image'
+          }
+          if (-not (Test-Path (Join-Path $appDir 'Open Reunion.exe') -PathType Leaf)) {
+            throw 'Missing Open Reunion.exe in bundled Windows app-image'
+          }
+          if (-not (Test-Path (Join-Path $noJreDir 'open-reunion.cmd') -PathType Leaf)) {
+            throw 'Missing open-reunion.cmd in portable Windows no-JRE directory'
+          }
+
+          Add-Type -AssemblyName System.Drawing
+          $exeIcon = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $appDir 'Open Reunion.exe'))
+          if (-not $exeIcon) { throw 'Missing bundled executable icon' }
+          $exeIcon.Dispose()
+          if ((Get-FileHash (Join-Path $noJreDir 'open-reunion.ico')).Hash -ne (Get-FileHash $iconFile).Hash) {
+            throw 'Portable shortcut icon differs from installer artwork'
+          }
+
+          $probeClasses = Join-Path $env:RUNNER_TEMP 'probe-classes'
+          $probeLogs = Join-Path $env:RUNNER_TEMP 'probe-logs'
+          foreach ($dir in @($probeClasses, $probeLogs)) {
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          }
+          $probeJava = Join-Path $repoRoot 'lwjgl3\src\smoke\java\org\openreunion\desktop\ReleaseSmokeProbe.java'
+          $bundledJavaExe = Join-Path $appDir 'runtime\bin\java.exe'
+          $bundledAppCp = Join-Path $appDir 'app\*'
+          javac --release 25 -cp $bundledAppCp -d $probeClasses $probeJava
+          & $bundledJavaExe '--enable-native-access=ALL-UNNAMED' -cp "$probeClasses;$bundledAppCp" org.openreunion.desktop.ReleaseSmokeProbe $probeLogs $env:RELEASE_VERSION
+
+          $hadConsoleEnv = Test-Path Env:OPEN_REUNION_CONSOLE
+          $prevConsole = $env:OPEN_REUNION_CONSOLE
+          try {
+            $PSNativeCommandUseErrorActionPreference = $false
+            $nativeExeProc = Start-Process -FilePath (Join-Path $appDir 'Open Reunion.exe') -ArgumentList '--invalid-flag' -NoNewWindow -Wait -PassThru
+            $bundledNativeRc = $nativeExeProc.ExitCode
+            $bundledInvalidLines = & $bundledJavaExe '--enable-native-access=ALL-UNNAMED' -cp $bundledAppCp org.openreunion.desktop.DesktopLauncher --invalid-flag 2>&1
+            $bundledInvalidRc = $LASTEXITCODE
+            $bundledInvalidOutput = ($bundledInvalidLines | ForEach-Object { $_.ToString() }) -join "`n"
+            $env:OPEN_REUNION_CONSOLE = '1'
+            $noJreInvalidLines = & (Join-Path $noJreDir 'open-reunion.cmd') --invalid-flag 2>&1
+            $noJreInvalidRc = $LASTEXITCODE
+            $noJreInvalidOutput = ($noJreInvalidLines | ForEach-Object { $_.ToString() }) -join "`n"
+          } finally {
+            if ($hadConsoleEnv) {
+              $env:OPEN_REUNION_CONSOLE = $prevConsole
+            } else {
+              Remove-Item Env:OPEN_REUNION_CONSOLE -ErrorAction SilentlyContinue
+            }
+            $PSNativeCommandUseErrorActionPreference = $true
+          }
+          if ($bundledNativeRc -ne 2) {
+            throw "Expected exit code 2 for Open Reunion.exe --invalid-flag, got $bundledNativeRc"
+          }
+          if ($bundledInvalidRc -ne 2 -or $bundledInvalidOutput -notmatch 'Unknown desktop launcher argument') {
+            throw "Expected exit code 2 and unknown-argument diagnostic for bundled invalid-flag probe, got exit=$bundledInvalidRc output=$bundledInvalidOutput"
+          }
+          if ($noJreInvalidRc -ne 2 -or $noJreInvalidOutput -notmatch 'Unknown desktop launcher argument') {
+            throw "Expected exit code 2 and unknown-argument diagnostic for portable no-JRE invalid-flag probe, got exit=$noJreInvalidRc output=$noJreInvalidOutput"
+          }
+
+          $isccCmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          $isccPath = if ($isccCmd) {
+            $isccCmd.Source
+          } elseif (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') {
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          } elseif (Test-Path 'C:\Program Files\Inno Setup 6\ISCC.exe') {
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          } else {
+            throw 'Inno Setup 6 compiler (ISCC.exe) not found on runner'
+          }
+
+          $setupBase = "open-reunion-$env:RELEASE_VERSION-windows-x86_64-setup"
+          & $isccPath `
+            "/DAppVersion=$env:RELEASE_VERSION" `
+            "/DNumericVersion=$env:NUMERIC_VERSION" `
+            "/DSourceDir=$appDir" `
+            "/DIconFile=$iconFile" `
+            "/DOutputDir=$distDir" `
+            "/DOutputBaseFilename=$setupBase" `
+            $issFile
+
+          $setupExe = Join-Path $distDir "$setupBase.exe"
+          if (-not (Test-Path $setupExe -PathType Leaf)) {
+            throw "Expected installer was not created: $setupExe"
+          }
+
+          $sevenZipCmd = Get-Command 7z.exe -ErrorAction SilentlyContinue
+          $sevenZipPath = if ($sevenZipCmd) {
+            $sevenZipCmd.Source
+          } elseif (Test-Path 'C:\Program Files\7-Zip\7z.exe') {
+            'C:\Program Files\7-Zip\7z.exe'
+          } else {
+            throw '7z.exe not found on runner'
+          }
+
+          $noJreArchive = Join-Path $distDir "$noJreName.7z"
+          Push-Location $noJreParent
+          try {
+            & $sevenZipPath a -t7z -mx=9 -ms=on -mmt=on $noJreArchive $noJreName
+            & $sevenZipPath t $noJreArchive
+          } finally {
+            Pop-Location
+          }
+
+          foreach ($fileName in @("$setupBase.exe", "$noJreName.7z")) {
+            $filePath = Join-Path $distDir $fileName
+            $hash = (Get-FileHash -Algorithm SHA256 -Path $filePath).Hash.ToLowerInvariant()
+            [System.IO.File]::WriteAllText((Join-Path $distDir "$fileName.sha256"), "$hash  $fileName`n", [System.Text.UTF8Encoding]::new($false))
+          }
+
+      - name: Package and verify macOS ARM64 DMGs
+        if: matrix.platform == 'macos-arm64'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          NUMERIC_VERSION: ${{ inputs.numeric_version }}
+        run: |
+          set -euo pipefail
+          STAGE_DIR="lwjgl3/build/release-stage/macos-arm64"
+          RUNTIME_DIR="${RUNNER_TEMP}/jlink-runtime"
+          ICON_SRC="lwjgl3/src/release/icons/open-reunion-1024.png"
+          ICONSET_DIR="${RUNNER_TEMP}/open-reunion.iconset"
+          ICNS_FILE="${RUNNER_TEMP}/open-reunion.icns"
+          DIST_DIR="${RUNNER_TEMP}/dist"
+          rm -rf "$ICONSET_DIR" "$DIST_DIR"
+          mkdir -p "$ICONSET_DIR" "$DIST_DIR"
+
+          sips -z 16 16     "$ICON_SRC" --out "${ICONSET_DIR}/icon_16x16.png" >/dev/null
+          sips -z 32 32     "$ICON_SRC" --out "${ICONSET_DIR}/icon_16x16@2x.png" >/dev/null
+          sips -z 32 32     "$ICON_SRC" --out "${ICONSET_DIR}/icon_32x32.png" >/dev/null
+          sips -z 64 64     "$ICON_SRC" --out "${ICONSET_DIR}/icon_32x32@2x.png" >/dev/null
+          sips -z 128 128   "$ICON_SRC" --out "${ICONSET_DIR}/icon_128x128.png" >/dev/null
+          sips -z 256 256   "$ICON_SRC" --out "${ICONSET_DIR}/icon_128x128@2x.png" >/dev/null
+          sips -z 256 256   "$ICON_SRC" --out "${ICONSET_DIR}/icon_256x256.png" >/dev/null
+          sips -z 512 512   "$ICON_SRC" --out "${ICONSET_DIR}/icon_256x256@2x.png" >/dev/null
+          sips -z 512 512   "$ICON_SRC" --out "${ICONSET_DIR}/icon_512x512.png" >/dev/null
+          cp "$ICON_SRC"                       "${ICONSET_DIR}/icon_512x512@2x.png"
+          iconutil -c icns "$ICONSET_DIR" -o "$ICNS_FILE"
+
+          JPACKAGE_DEST="${RUNNER_TEMP}/mac-jpackage"
+          rm -rf "$JPACKAGE_DEST"
+          mkdir -p "$JPACKAGE_DEST"
+          MAIN_JAR="lwjgl3-${RELEASE_VERSION}.jar"
+
+          set +e
+          jpackage \
+            --type app-image \
+            --name "Open Reunion" \
+            --app-version "$NUMERIC_VERSION" \
+            --input "${STAGE_DIR}/lib" \
+            --main-jar "$MAIN_JAR" \
+            --main-class "org.openreunion.desktop.DesktopLauncher" \
+            --runtime-image "$RUNTIME_DIR" \
+            --icon "$ICNS_FILE" \
+            --java-options "--enable-native-access=ALL-UNNAMED" \
+            --java-options "-XstartOnFirstThread" \
+            --mac-package-identifier "org.openreunion" \
+            --mac-package-name "Open Reunion" \
+            --dest "$JPACKAGE_DEST"
+          JPACKAGE_RC=$?
+          set -e
+          if [ "$JPACKAGE_RC" -ne 0 ]; then
+            if [[ "$NUMERIC_VERSION" == 0.* ]]; then
+              rm -rf "$JPACKAGE_DEST"
+              mkdir -p "$JPACKAGE_DEST"
+              jpackage \
+                --type app-image \
+                --name "Open Reunion" \
+                --app-version "1.0.0" \
+                --input "${STAGE_DIR}/lib" \
+                --main-jar "$MAIN_JAR" \
+                --main-class "org.openreunion.desktop.DesktopLauncher" \
+                --runtime-image "$RUNTIME_DIR" \
+                --icon "$ICNS_FILE" \
+                --java-options "--enable-native-access=ALL-UNNAMED" \
+                --java-options "-XstartOnFirstThread" \
+                --mac-package-identifier "org.openreunion" \
+                --mac-package-name "Open Reunion" \
+                --dest "$JPACKAGE_DEST"
+            else
+              exit "$JPACKAGE_RC"
+            fi
+          fi
+
+          BUNDLED_APP="${JPACKAGE_DEST}/Open Reunion.app"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${RELEASE_VERSION}" "${BUNDLED_APP}/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${NUMERIC_VERSION}" "${BUNDLED_APP}/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 12.0" "${BUNDLED_APP}/Contents/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 12.0" "${BUNDLED_APP}/Contents/Info.plist"
+          plutil -lint "${BUNDLED_APP}/Contents/Info.plist"
+          for DOC in LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt; do
+            cp "${STAGE_DIR}/${DOC}" "${BUNDLED_APP}/Contents/Resources/${DOC}"
+          done
+          codesign --force --deep --sign - "$BUNDLED_APP"
+          codesign --verify --deep --strict "$BUNDLED_APP"
+
+          NOJRE_APP="${RUNNER_TEMP}/mac-nojre-app/Open Reunion.app"
+          rm -rf "${RUNNER_TEMP}/mac-nojre-app"
+          mkdir -p "${NOJRE_APP}/Contents/MacOS" "${NOJRE_APP}/Contents/Resources/lib"
+          OUT_PLIST="${NOJRE_APP}/Contents/Info.plist" python3 -c '
+          import os, pathlib
+          template = pathlib.Path("lwjgl3/src/release/macos/Info.plist.template").read_text(encoding="utf-8")
+          rendered = template.replace("@SHORT_VERSION@", os.environ["RELEASE_VERSION"]).replace("@BUNDLE_VERSION@", os.environ["NUMERIC_VERSION"])
+          pathlib.Path(os.environ["OUT_PLIST"]).write_text(rendered, encoding="utf-8")
+          '
+          plutil -lint "${NOJRE_APP}/Contents/Info.plist"
+          cp "lwjgl3/src/release/macos/open-reunion-no-jre" "${NOJRE_APP}/Contents/MacOS/Open Reunion"
+          chmod 0755 "${NOJRE_APP}/Contents/MacOS/Open Reunion"
+          cp "$ICNS_FILE" "${NOJRE_APP}/Contents/Resources/open-reunion.icns"
+          cp "${STAGE_DIR}/lib/"* "${NOJRE_APP}/Contents/Resources/lib/"
+          for DOC in LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt; do
+            cp "${STAGE_DIR}/${DOC}" "${NOJRE_APP}/Contents/Resources/${DOC}"
+          done
+
+          BUNDLED_DMG_STAGE="${RUNNER_TEMP}/mac-dmg-bundled"
+          NOJRE_DMG_STAGE="${RUNNER_TEMP}/mac-dmg-nojre"
+          rm -rf "$BUNDLED_DMG_STAGE" "$NOJRE_DMG_STAGE"
+          mkdir -p "$BUNDLED_DMG_STAGE" "$NOJRE_DMG_STAGE"
+          cp -a "$BUNDLED_APP" "$BUNDLED_DMG_STAGE/"
+          cp -a "$NOJRE_APP" "$NOJRE_DMG_STAGE/"
+          for DMG_STAGE in "$BUNDLED_DMG_STAGE" "$NOJRE_DMG_STAGE"; do
+            for DOC in LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt; do
+              cp "${STAGE_DIR}/${DOC}" "${DMG_STAGE}/${DOC}"
+            done
+            ln -s /Applications "${DMG_STAGE}/Applications"
+          done
+
+          BUNDLED_DMG="${DIST_DIR}/open-reunion-${RELEASE_VERSION}-macos-arm64.dmg"
+          NOJRE_DMG="${DIST_DIR}/open-reunion-${RELEASE_VERSION}-macos-arm64-no-jre.dmg"
+          create_dmg() {
+            local volname="$1"
+            local src="$2"
+            local out="$3"
+            local attempt
+            for attempt in 1 2 3; do
+              rm -f "$out"
+              if hdiutil create -volname "$volname" -srcfolder "$src" -ov -format ULMO "$out"; then
+                return 0
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                return 1
+              fi
+              sleep 5
+            done
+          }
+          create_dmg "Open Reunion ${RELEASE_VERSION}" "$BUNDLED_DMG_STAGE" "$BUNDLED_DMG"
+          create_dmg "Open Reunion ${RELEASE_VERSION}" "$NOJRE_DMG_STAGE" "$NOJRE_DMG"
+
+          VERIFY_BUNDLED="${RUNNER_TEMP}/mac-verify-bundled"
+          VERIFY_NOJRE="${RUNNER_TEMP}/mac-verify-nojre"
+          rm -rf "$VERIFY_BUNDLED" "$VERIFY_NOJRE"
+          mkdir -p "$VERIFY_BUNDLED" "$VERIFY_NOJRE"
+          hdiutil attach -readonly -nobrowse -mountpoint "$VERIFY_BUNDLED" "$BUNDLED_DMG"
+          hdiutil attach -readonly -nobrowse -mountpoint "$VERIFY_NOJRE" "$NOJRE_DMG"
+          cleanup_mounts() {
+            hdiutil detach "$VERIFY_BUNDLED" -quiet || true
+            hdiutil detach "$VERIFY_NOJRE" -quiet || true
+          }
+          trap cleanup_mounts EXIT
+
+          for MOUNT_DIR in "$VERIFY_BUNDLED" "$VERIFY_NOJRE"; do
+            CONTENTS="$MOUNT_DIR/Open Reunion.app/Contents"
+            test "$(plutil -extract CFBundleIdentifier raw "$CONTENTS/Info.plist")" = org.openreunion
+            ICON_NAME=$(plutil -extract CFBundleIconFile raw "$CONTENTS/Info.plist")
+            cmp "$ICNS_FILE" "$CONTENTS/Resources/$ICON_NAME"
+            test -x "$CONTENTS/MacOS/Open Reunion"
+            for DOC in LICENSE NOTICE THIRD-PARTY-NOTICES.txt README.txt; do
+              test -f "${MOUNT_DIR}/${DOC}"
+              test -f "${MOUNT_DIR}/Open Reunion.app/Contents/Resources/${DOC}"
+            done
+            test -L "${MOUNT_DIR}/Applications"
+            FORBIDDEN_MEDIA=$(find "$MOUNT_DIR" -type f \( -iname '*.pic' -o -iname '*.ani' -o -iname '*.mod' -o -iname '*.spd' -o -iname '*.smp' -o -iname '*.map' -o -iname '*.vec' -o -iname '*.at' -o -iname '*.loc' -o -iname '*.raw' -o -iname '*.def' -o -iname '*.sp' -o -iname '*.prg' -o -iname 'icon.all' -o -iname 'init' \))
+            test -z "$FORBIDDEN_MEDIA"
+          done
+
+          BUNDLED_JAVA="${VERIFY_BUNDLED}/Open Reunion.app/Contents/runtime/Contents/Home/bin/java"
+          BUNDLED_LIB="${VERIFY_BUNDLED}/Open Reunion.app/Contents/app"
+          NOJRE_LIB="${VERIFY_NOJRE}/Open Reunion.app/Contents/Resources/lib"
+          test -f "${VERIFY_BUNDLED}/Open Reunion.app/Contents/runtime/Contents/Home/legal/java.base/LICENSE"
+          test -z "$(find "$BUNDLED_LIB" -maxdepth 1 -type f -name 'lwjgl*-natives-*.jar' ! -name '*-natives-macos-arm64.jar')"
+          test -z "$(find "$NOJRE_LIB" -maxdepth 1 -type f -name 'lwjgl*-natives-*.jar' ! -name '*-natives-macos-arm64.jar')"
+          test -z "$(find "$BUNDLED_LIB" -maxdepth 1 -type f -name 'lwjgl-jemalloc*.jar')"
+          test -z "$(find "$NOJRE_LIB" -maxdepth 1 -type f -name 'lwjgl-jemalloc*.jar')"
+          for LIB_DIR in "$BUNDLED_LIB" "$NOJRE_LIB"; do
+            python3 -c '
+          import glob, sys, zipfile
+          matches = glob.glob(sys.argv[1])
+          if len(matches) != 1:
+              sys.exit(f"Expected one gdx-backend-lwjgl3 JAR, found: {matches}")
+          with zipfile.ZipFile(matches[0]) as zf:
+              if "META-INF/OPEN-REUNION-MODIFICATIONS.txt" not in zf.namelist():
+                  sys.exit("Missing META-INF/OPEN-REUNION-MODIFICATIONS.txt in " + matches[0])
+          ' "${LIB_DIR}/gdx-backend-lwjgl3-*.jar"
+          done
+
+          set +e
+          "${VERIFY_BUNDLED}/Open Reunion.app/Contents/MacOS/Open Reunion" --invalid-flag >/dev/null 2>&1
+          BUNDLED_NATIVE_RC=$?
+          BUNDLED_OUT=$("$BUNDLED_JAVA" --enable-native-access=ALL-UNNAMED -XstartOnFirstThread -cp "${BUNDLED_LIB}/*" org.openreunion.desktop.DesktopLauncher --invalid-flag 2>&1)
+          BUNDLED_RC=$?
+          NOJRE_OUT=$("${VERIFY_NOJRE}/Open Reunion.app/Contents/MacOS/Open Reunion" --invalid-flag 2>&1)
+          NOJRE_RC=$?
+          set -e
+          test "$BUNDLED_NATIVE_RC" -eq 2
+          if [ "$BUNDLED_RC" -ne 2 ] || ! printf '%s\n' "$BUNDLED_OUT" | grep -q 'Unknown desktop launcher argument'; then
+            echo "Expected exit code 2 and unknown-argument diagnostic for bundled macOS probe, got rc=$BUNDLED_RC output=$BUNDLED_OUT" >&2
+            exit 1
+          fi
+          if [ "$NOJRE_RC" -ne 2 ] || ! printf '%s\n' "$NOJRE_OUT" | grep -q 'Unknown desktop launcher argument'; then
+            echo "Expected exit code 2 and unknown-argument diagnostic for portable macOS launcher, got rc=$NOJRE_RC output=$NOJRE_OUT" >&2
+            exit 1
+          fi
+
+          PROBE_CLASSES="${RUNNER_TEMP}/probe-classes"
+          PROBE_LOGS="${RUNNER_TEMP}/probe-logs"
+          rm -rf "$PROBE_CLASSES" "$PROBE_LOGS"
+          mkdir -p "$PROBE_CLASSES" "$PROBE_LOGS"
+          javac --release 25 -cp "${BUNDLED_LIB}/*" -d "$PROBE_CLASSES" \
+            "lwjgl3/src/smoke/java/org/openreunion/desktop/ReleaseSmokeProbe.java"
+          "$BUNDLED_JAVA" --enable-native-access=ALL-UNNAMED -XstartOnFirstThread \
+            -cp "${PROBE_CLASSES}:${BUNDLED_LIB}/*" \
+            org.openreunion.desktop.ReleaseSmokeProbe "$PROBE_LOGS" "$RELEASE_VERSION"
+
+          (cd "$DIST_DIR" && shasum -a 256 "open-reunion-${RELEASE_VERSION}-macos-arm64.dmg" > "open-reunion-${RELEASE_VERSION}-macos-arm64.dmg.sha256" && shasum -a 256 "open-reunion-${RELEASE_VERSION}-macos-arm64-no-jre.dmg" > "open-reunion-${RELEASE_VERSION}-macos-arm64-no-jre.dmg.sha256")
+
+      - name: Upload packaged distributions
+        if: inputs.upload_artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload bundled runtime metadata
+        if: inputs.upload_artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-meta-${{ matrix.platform }}
+          path: ${{ runner.temp }}/runtime-meta/*
+          if-no-files-found: error
+          retention-days: 1

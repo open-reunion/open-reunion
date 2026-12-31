@@ -1,17 +1,25 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    # Weekly Monday 06:00 UTC verification against main (packaging dry-run disabled while private).
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      run_packaging:
+        description: "Run full 3-OS packaging dry-run"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dco:
@@ -66,8 +74,110 @@ jobs:
           print(f"Verified DCO 1.1 Signed-off-by trailer on {len(revs)} commit(s).")
           PY
 
-  check:
-    name: Build & Check
+  detect-packaging:
+    name: Detect Packaging Scope
+    runs-on: ubuntu-24.04
+    outputs:
+      run_packaging: ${{ steps.scope.outputs.run_packaging }}
+      source_date_epoch: ${{ steps.scope.outputs.source_date_epoch }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine packaging dry-run scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DISPATCH_RUN_PACKAGING: ${{ inputs.run_packaging }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          event_name = os.environ["EVENT_NAME"]
+          source_date_epoch = subprocess.check_output(
+              ["git", "show", "-s", "--format=%ct", "HEAD"], text=True
+          ).strip()
+          if not source_date_epoch.isdigit():
+              sys.stderr.write(f"Error: Invalid commit timestamp for HEAD: {source_date_epoch!r}\n")
+              sys.exit(1)
+
+          exact_paths = {
+              "build.gradle",
+              "settings.gradle",
+              "gradle.properties",
+              "gradlew",
+              "gradlew.bat",
+              "lwjgl3/src/smoke/java/org/openreunion/desktop/ReleaseSmokeProbe.java",
+              "lwjgl3/src/test/sh/linux-desktop.sh",
+              "LICENSE",
+              "NOTICE",
+              "THIRD-PARTY-NOTICES.txt",
+              ".github/workflows/ci.yml",
+              ".github/workflows/package.yml",
+              ".github/workflows/release.yml",
+          }
+          prefixes = (
+              "gradle/",
+              "lwjgl3/src/release/",
+              "lwjgl3/src/main/resources/org/openreunion/desktop/icons/",
+              ".github/actions/setup-java-gradle/",
+          )
+          module_gradle_re = re.compile(r"^[^/]+/build\.gradle$")
+
+          def is_packaging_path(path: str) -> bool:
+              if path in exact_paths:
+                  return True
+              if path.startswith(prefixes):
+                  return True
+              return bool(module_gradle_re.match(path))
+
+          if event_name == "pull_request":
+              base_sha = os.environ.get("BASE_SHA", "").strip()
+              head_sha = os.environ.get("HEAD_SHA", "").strip()
+              if not base_sha or not head_sha:
+                  sys.stderr.write("Error: Missing BASE_SHA or HEAD_SHA for pull_request event.\n")
+                  sys.exit(1)
+              changed = [
+                  line.strip()
+                  for line in subprocess.check_output(
+                      ["git", "diff", "--name-only", f"{base_sha}...{head_sha}"], text=True
+                  ).splitlines()
+                  if line.strip()
+              ]
+              matched = [p for p in changed if is_packaging_path(p)]
+              if matched:
+                  run_packaging = "true"
+                  print("Packaging dry-run triggered by changed files:")
+                  for path in matched:
+                      print(f"  - {path}")
+              else:
+                  run_packaging = "false"
+                  print(f"No packaging-sensitive files changed across {len(changed)} file(s); skipping dry-run.")
+          elif event_name == "schedule":
+              # Keep false while repository is private to conserve Actions minutes; flip to true when public.
+              run_packaging = "false"
+              print("Scheduled verification run: packaging dry-run disabled while repository is private.")
+          elif event_name == "workflow_dispatch":
+              run_packaging = "true" if os.environ.get("DISPATCH_RUN_PACKAGING", "").lower() == "true" else "false"
+              print(f"Manual dispatch run: run_packaging={run_packaging}")
+          else:
+              sys.stderr.write(f"Error: Unsupported event_name '{event_name}'.\n")
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as fh:
+              fh.write(f"run_packaging={run_packaging}\n")
+              fh.write(f"source_date_epoch={source_date_epoch}\n")
+          PY
+
+  check-linux:
+    name: Build & Check (linux-x86_64)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -76,12 +186,92 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Set up Temurin Java 25
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "25"
-          cache: gradle
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
 
-      - name: Run formatting, Checkstyle, baseline, and test suite
-        run: ./gradlew --no-daemon --stacktrace spotlessCheck check :lwjgl3:compileSmokeJava :lwjgl3:checkstyleSmoke
+      - name: Run formatting, Checkstyle, baseline, smoke compilation, and full test suite
+        run: ./gradlew --no-daemon --stacktrace check
+
+  test-windows:
+    name: Test (windows-x86_64)
+    runs-on: windows-2025
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
+
+      - name: Run core, io, and desktop tests on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\gradlew.bat --no-daemon --stacktrace test -x :headless:test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  test-macos:
+    name: Test (macos-arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
+
+      - name: Run core, io, and desktop tests on macOS
+        run: ./gradlew --no-daemon --stacktrace test -x :headless:test
+
+  package-dry-run:
+    name: Package Dry-Run
+    needs: [detect-packaging]
+    if: needs.detect-packaging.outputs.run_packaging == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ github.ref }}
+      version: "1.0.0-ci"
+      numeric_version: "1.0.0"
+      source_date_epoch: ${{ needs.detect-packaging.outputs.source_date_epoch }}
+      upload_artifacts: false
+
+  packaging-gate:
+    name: Packaging Dry-Run
+    if: always() && !cancelled() && github.event_name == 'pull_request'
+    needs: [detect-packaging, package-dry-run]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Evaluate packaging dry-run gate
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-packaging.result }}
+          RUN_PACKAGING: ${{ needs.detect-packaging.outputs.run_packaging }}
+          PACKAGE_RESULT: ${{ needs.package-dry-run.result }}
+        run: |
+          set -euo pipefail
+          if [ "$DETECT_RESULT" != "success" ]; then
+            echo "Error: Detect Packaging Scope job did not succeed (result=$DETECT_RESULT)." >&2
+            exit 1
+          fi
+          if [ "$RUN_PACKAGING" = "true" ]; then
+            if [ "$PACKAGE_RESULT" != "success" ]; then
+              echo "Error: Packaging dry-run was required for this pull request and did not succeed (result=$PACKAGE_RESULT)." >&2
+              exit 1
+            fi
+            echo "Packaging dry-run succeeded across all platforms."
+          elif [ "$RUN_PACKAGING" = "false" ]; then
+            if [ "$PACKAGE_RESULT" != "skipped" ]; then
+              echo "Error: Unexpected package-dry-run result '$PACKAGE_RESULT' when packaging dry-run was not requested." >&2
+              exit 1
+            fi
+            echo "No build, packaging, notice, or workflow files changed; packaging dry-run skipped."
+          else
+            echo "Error: Unexpected run_packaging output '$RUN_PACKAGING'." >&2
+            exit 1
+          fi
