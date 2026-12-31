@@ -140,6 +140,25 @@ flowchart LR
 4. `package.yml` builds and smoke-probes all six Linux, Windows, and macOS distributions using tracked `ReleaseSmokeProbe.java`, then uploads distribution and runtime-metadata artefacts.
 5. `release.yml:publish-draft` verifies checksums, generates `SHA256SUMS.txt` and the bundled Temurin 25 provenance table, and creates or updates the GitHub draft release.
 
+### Day-to-day example (PR, merge, and tag)
+
+`.github/workflows/package.yml` (`Package`) is a reusable `workflow_call` helper; it never runs directly, so its own Actions tab stays empty and its jobs appear inside whichever `CI` or `Release` run called it.
+
+1. **Open a PR and push commits:** `CI` runs automatically on every push to the PR branch (cancelling superseded runs). Ordinary game, UI, or documentation PRs skip `Package` and pass `Packaging Dry-Run` in ~5 seconds; PRs touching build, Gradle, launcher, icon, notice, or workflow files run the full 3-OS `1.0.0-ci` dry-run without uploading artefacts.
+2. **Merge into `main`:** Click **Create a merge commit** once all five checks are green and the branch is up to date. No duplicate CI run fires on `main`; ordinary PRs stop here.
+3. **Tag `main` when ready to release:** Pull `main`, create an annotated `v*` tag on the merge commit, and push it:
+
+   ```sh
+   git checkout main
+   git pull
+   git tag -a v1.0.0 -m "Open Reunion 1.0.0"
+   git push origin v1.0.0
+   ```
+
+4. **`Release` drafts the release (~3–4 minutes):** `Validate & Verify CI` verifies the merge commit and green CI (~9 seconds), calls `Package` (zero JUnit re-runs), checks SHA-256 hashes, and puts all six distributions plus `SHA256SUMS.txt` into a draft release for manual publication.
+
+Release tags must always be pushed onto merged `main` commits, never inside a PR branch; `Validate & Verify CI` rejects unmerged PR commits immediately in ~9 seconds.
+
 ## Desktop smoke tests
 
 Run separately from `./gradlew check` on a desktop with OpenGL. All smoke tests share a single sequential JVM via JUnit 6 (`:lwjgl3:verifyDesktopSmokes`). Media-free checks (`DesktopSmokeTest`, `DesktopFailureSmokeTest`, `EntryDesktopSmokeTest.bootstrapRecoveryFlow`, and `SmokeTestHarnessTest`) run without media; media-backed campaign and cutscene smokes skip cleanly via JUnit `Assumptions` unless `-Dopenreunion.mediaDir` and/or `-Dopenreunion.cdMediaDir` are supplied.
