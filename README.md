@@ -1,5 +1,11 @@
 # Open Reunion
 
+[![Latest Release](https://img.shields.io/github/v/release/open-reunion/open-reunion?label=Release&logo=github&logoColor=white&style=flat)](https://github.com/open-reunion/open-reunion/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/open-reunion/open-reunion/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat)](https://github.com/open-reunion/open-reunion/actions/workflows/ci.yml)
+[![Java 25+](https://img.shields.io/badge/Java-25%2B-ED8B00?logo=openjdk&logoColor=white&style=flat)](docs/development.md)
+[![Platforms](https://img.shields.io/badge/Platforms-Linux%20%C2%B7%20Windows%20%C2%B7%20macOS-4c566a?style=flat)](#getting-started)
+[![Licence](https://img.shields.io/badge/Licence-GPL--3.0--or--later-blue?logo=gnu&logoColor=white&style=flat)](LICENSE)
+
 Open Reunion (`org.openreunion`) is an independent, open-source Java engine reimplementation of *Reunion* (1994). It ships with no original game files or media; playing requires your own read-only copy of the DOS release (**English Floppy** or **Official English CD**).
 
 ## Getting started
