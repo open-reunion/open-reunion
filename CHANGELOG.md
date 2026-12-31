@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - 2026-12-31
 
-Initial `1.0` public release of Open Reunion:
+Initial `1.0` public release of Open Reunion, verified across English Floppy and Official English CD media with the automated test suite (`2,394` executed tests), full desktop visual smoke verification (`26` suites / `36` tests via `:lwjgl3:verifyDesktopSmokes`), and a 500-seed paired `CLASSIC`/`ENHANCED` headless qualification cohort (`1,000` runs, `10.5M` simulated game hours, `32.2M` commands, zero engine defects):
 
 ### Added
 

@@ -186,6 +186,8 @@ Pass `-Dopenreunion.captureDir=/path/to/output` to write canonical `320x200` and
 
 An opt-in paired-seed qualification cohort runs canonical `CLASSIC` and `ENHANCED` campaigns across available CPU cores. It is tagged `qualification-cohort` and excluded from routine `:headless:test` and `./gradlew check`:
 
+The cohort exercises full headless campaigns using a single automated policy across `CLASSIC` (all Improvements off) and `ENHANCED` (all Improvements on) to catch crashes, soft-locks, save/load defects, and invariant violations at scale. Because it runs headlessly under one strategy and only two of the 256 Improvement combinations, it complements—rather than replaces—unit/integration tests and `:lwjgl3:verifyDesktopSmokes` for desktop UI, rendering, and input behaviour.
+
 ```sh
 ./gradlew :headless:qualifyCampaignCohort
 ./gradlew :headless:qualifyCampaignCohort -Dopenreunion.cohort.seeds=50 -Dopenreunion.cohort.profile=both
