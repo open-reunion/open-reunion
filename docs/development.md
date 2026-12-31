@@ -91,7 +91,7 @@ The root `check` task includes formatting, toolchain verification, Checkstyle, a
 
 ## Packaging and release staging
 
-Project version resolves automatically without external plugins: `-PreleaseVersion=<version>` overrides, otherwise Gradle invokes `git describe --tags --match 'v*' --abbrev=7` (exact tag `v1.0.0-rc5` becomes `1.0.0-rc5`; commits ahead of a tag become `<lastTag>-dev+<shortSha>`; untagged repositories fall back to `0.0.0-dev+<shortSha>` or `0.0.0-dev`). `:core:generateBuildInfo` writes a deterministic `org/openreunion/diagnostics/build-info.properties` resource (and JAR manifests record `Implementation-Version`) exposed via `BuildVersion` for the desktop startup log and Entry Menu label. Pushing a `v*` Git tag triggers `.github/workflows/release.yml` automatically (with `workflow_dispatch` retained for manual runs and a tag-commit consistency guard).
+Project version resolves automatically without external plugins: `-PreleaseVersion=<version>` overrides, otherwise Gradle invokes `git describe --tags --match 'v*' --abbrev=7` (exact tag `v1.0.0-rc5` becomes `1.0.0-rc5`; commits ahead of a tag become `<lastTag>-dev+<shortSha>`; untagged repositories fall back to `0.0.0-dev+<shortSha>` or `0.0.0-dev`). `:core:generateBuildInfo` writes a deterministic `org/openreunion/diagnostics/build-info.properties` resource (and JAR manifests record `Implementation-Version`) exposed via `BuildVersion` for the desktop startup log and Entry Menu label. Pushing a `v*` Git tag on a verified merge commit on `main` triggers `.github/workflows/release.yml` automatically; see [CI and release workflow](#ci-and-release-workflow).
 
 Build an unpacked application distribution in `lwjgl3/build/install/lwjgl3`:
 
@@ -106,6 +106,39 @@ Stage a single-platform release tree with:
 ```
 
 Supported `-PtargetPlatform` values: `linux-x86_64`, `windows-x86_64`, `macos-arm64`.
+
+## CI and release workflow
+
+All changes land on `main` through pull requests verified by `.github/workflows/ci.yml` and merged with merge commits (preserving DCO 1.1 sign-offs). Packaging is factored into `.github/workflows/package.yml` and shared by PR dry-runs and tagged releases via `.github/actions/setup-java-gradle/action.yml`, while `.github/workflows/release.yml` performs zero duplicate test runs and gates publishing on a verified green CI run.
+
+```mermaid
+flowchart LR
+    pr["Pull Request to main"] --> ci["ci.yml (DCO + Linux/Win/macOS + Dry-Run Gate)"]
+    ci -->|"merge commit M"| main["main branch"]
+    main -->|"push tag vX.Y.Z"| val["release.yml: Validate & Verify CI"]
+    val --> pkg["package.yml (Linux, Windows, macOS)"]
+    pkg --> pub["release.yml: Draft Release + SHA256SUMS.txt"]
+```
+
+### Pull request verification (`ci.yml`)
+
+| Check | Runner | Scope |
+| --- | --- | --- |
+| `DCO Sign-off` | `ubuntu-24.04` | Requires DCO 1.1 `Signed-off-by` trailers on all PR commits |
+| `Build & Check (linux-x86_64)` | `ubuntu-24.04` | `./gradlew --no-daemon --stacktrace check` (Spotless, baseline, all 12 Checkstyle tasks, smoke compilation, full test suite) |
+| `Test (windows-x86_64)` | `windows-2025` | `.\gradlew.bat --no-daemon --stacktrace test -x :headless:test` |
+| `Test (macos-arm64)` | `macos-15` | `./gradlew --no-daemon --stacktrace test -x :headless:test` |
+| `Packaging Dry-Run` | `ubuntu-24.04` + matrix | Calls `package.yml` (`1.0.0-ci`, no uploads) whenever build, packaging, icon, notice, or workflow files change; passes immediately otherwise |
+
+`ci.yml` also runs on a weekly Monday schedule against `main` and via `workflow_dispatch` (with optional `run_packaging: true`).
+
+### Tag-only release flow (`release.yml` + `package.yml`)
+
+1. Merge the up-to-date PR into `main` using a merge commit (`M`, whose tree matches `M^2`).
+2. Tag `M` as `v<SemVer>` (for example `v1.0.0-rc7` or `v1.0.0`) and push the tag.
+3. `release.yml:validate` verifies the tag format, confirms `M` is on `main`, checks that `M` is a 2-parent up-to-date merge commit with `M^{tree} == M^2^{tree}`, confirms all five `ci.yml` PR checks succeeded on `M^2`, and refuses to overwrite any published release.
+4. `package.yml` builds and smoke-probes all six Linux, Windows, and macOS distributions using tracked `ReleaseSmokeProbe.java`, then uploads distribution and runtime-metadata artefacts.
+5. `release.yml:publish-draft` verifies checksums, generates `SHA256SUMS.txt` and the bundled Temurin 25 provenance table, and creates or updates the GitHub draft release.
 
 ## Desktop smoke tests
 

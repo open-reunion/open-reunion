@@ -38,3 +38,9 @@ anti-drift engineering rules (including unnamed `_` variables, complete
 migrations, test-only scaffolding placement, and zero Checkstyle suppression
 filters). Run `./gradlew spotlessApply` after Java edits, and make sure
 `./gradlew spotlessCheck check` passes.
+
+All changes land on `main` through up-to-date pull requests merged with merge
+commits so every DCO 1.1 sign-off is preserved intact. You are free to rebase,
+amend, and force-push your pull request branch during review; see
+[CI and release workflow](docs/development.md#ci-and-release-workflow) for the
+required checks and release process.

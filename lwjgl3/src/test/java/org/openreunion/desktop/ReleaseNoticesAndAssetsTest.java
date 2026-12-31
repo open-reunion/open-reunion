@@ -117,7 +117,11 @@ class ReleaseNoticesAndAssetsTest {
                 .doesNotContain("substituting ?");
 
         for (String relTemplate : List.of(
+                ".github/actions/setup-java-gradle/action.yml",
+                ".github/workflows/ci.yml",
+                ".github/workflows/package.yml",
                 ".github/workflows/release.yml",
+                "lwjgl3/src/smoke/java/org/openreunion/desktop/ReleaseSmokeProbe.java",
                 "lwjgl3/src/release/README.txt",
                 "lwjgl3/src/release/launcher/open-reunion",
                 "lwjgl3/src/release/launcher/open-reunion.cmd",
@@ -236,21 +240,34 @@ class ReleaseNoticesAndAssetsTest {
 
     @Test
     @DisplayName(
-            "Release workflow captures bundled Temurin 25 runtime metadata and publishes pinned corresponding-source links")
+            "Packaging and release workflows capture bundled Temurin 25 runtime metadata and publish pinned corresponding-source links")
     void releaseWorkflowCapturesRuntimeMetadataAndCorrespondingSources() throws IOException {
         Path repoRoot = resolveRepoRoot();
+        String packageWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/package.yml"));
         String releaseWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/release.yml"));
-        assertThat(releaseWorkflow)
+
+        assertThat(packageWorkflow)
                 .contains(
                         "--release-info \"$JDK_RELEASE_FILE\"",
-                        "--release-info $jdkReleaseFile",
                         "jlink-runtime/release",
                         "runtime-meta-${{ matrix.platform }}",
-                        "pattern: runtime-meta-*",
                         "JAVA_RUNTIME_VERSION",
                         "IMPLEMENTOR",
                         "IMPLEMENTOR_VERSION",
                         "SOURCE",
+                        "lwjgl-jemalloc",
+                        "META-INF/OPEN-REUNION-MODIFICATIONS.txt",
+                        "ReleaseSmokeProbe.java",
+                        "THIRD-PARTY-NOTICES.txt");
+        int distUploadIndex = packageWorkflow.indexOf("name: dist-${{ matrix.platform }}");
+        int metaUploadIndex = packageWorkflow.indexOf("name: runtime-meta-${{ matrix.platform }}");
+        assertThat(distUploadIndex).isGreaterThan(0);
+        assertThat(metaUploadIndex).isGreaterThan(distUploadIndex);
+        assertThat(packageWorkflow.substring(distUploadIndex, metaUploadIndex)).doesNotContain("runtime-meta");
+
+        assertThat(releaseWorkflow)
+                .contains(
+                        "pattern: runtime-meta-*",
                         "Corresponding Source & Bundled Runtime",
                         "https://github.com/nukeykt/Nuked-OPL3",
                         "https://github.com/qos-ch/logback/tree/v_1.6.10",
@@ -262,14 +279,7 @@ class ReleaseNoticesAndAssetsTest {
                         "1.0.1-gdx-sources.jar",
                         "JOrbis `0.0.17` (`LGPL-2.0-or-later`, elected `LGPL-2.1`)",
                         "0.0.17-sources.jar",
-                        "lwjgl-jemalloc",
-                        "META-INF/OPEN-REUNION-MODIFICATIONS.txt",
                         "THIRD-PARTY-NOTICES.txt");
-        int distUploadIndex = releaseWorkflow.indexOf("name: dist-${{ matrix.platform }}");
-        int metaUploadIndex = releaseWorkflow.indexOf("name: runtime-meta-${{ matrix.platform }}");
-        assertThat(distUploadIndex).isGreaterThan(0);
-        assertThat(metaUploadIndex).isGreaterThan(distUploadIndex);
-        assertThat(releaseWorkflow.substring(distUploadIndex, metaUploadIndex)).doesNotContain("runtime-meta");
         int shaStepIndex = releaseWorkflow.indexOf("Verify checksums and assemble SHA256SUMS.txt");
         int notesStepIndex = releaseWorkflow.indexOf("Create or update GitHub draft release");
         assertThat(shaStepIndex).isGreaterThan(0);
@@ -282,6 +292,64 @@ class ReleaseNoticesAndAssetsTest {
                         "platforms\\s*=\\s*\\[[\"']linux-x86_64[\"'],\\s*[\"']windows-x86_64[\"'],\\s*[\"']macos-arm64[\"']\\]")
                 .as("publish-draft notes step must read per-platform runtime-<platform>.json metadata")
                 .containsPattern("f[\"']runtime-\\{platform\\}\\.json[\"']");
+    }
+
+    @Test
+    @DisplayName(
+            "CI and release workflows enforce deduplicated verification, dry-run packaging, and tag-only merge-commit gating")
+    void ciAndReleaseWorkflowsEnforceDeduplicatedVerificationAndTagGate() throws IOException {
+        Path repoRoot = resolveRepoRoot();
+        String ciWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/ci.yml"));
+        String packageWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/package.yml"));
+        String releaseWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/release.yml"));
+
+        assertThat(releaseWorkflow)
+                .contains(
+                        "push:\n    tags:\n      - 'v*'",
+                        "actions: read",
+                        "git rev-list --parents -n 1 HEAD",
+                        "git merge-base --is-ancestor",
+                        "HEAD^{tree}",
+                        "\"DCO Sign-off\"",
+                        "\"Build & Check (linux-x86_64)\"",
+                        "\"Test (windows-x86_64)\"",
+                        "\"Test (macos-arm64)\"",
+                        "\"Packaging Dry-Run\"",
+                        "uses: ./.github/workflows/package.yml",
+                        "upload_artifacts: true")
+                .doesNotContain("workflow_dispatch")
+                .doesNotContain("./gradlew")
+                .doesNotContain("gradlew.bat");
+
+        assertThat(ciWorkflow)
+                .contains(
+                        "pull_request:",
+                        "schedule:",
+                        "workflow_dispatch:",
+                        "name: DCO Sign-off",
+                        "name: Build & Check (linux-x86_64)",
+                        "name: Test (windows-x86_64)",
+                        "name: Test (macos-arm64)",
+                        "name: Packaging Dry-Run",
+                        "ubuntu-24.04",
+                        "windows-2025",
+                        "macos-15",
+                        "uses: ./.github/actions/setup-java-gradle",
+                        "uses: ./.github/workflows/package.yml",
+                        "version: \"1.0.0-ci\"",
+                        "numeric_version: \"1.0.0\"",
+                        "upload_artifacts: false")
+                .doesNotContain("\n  push:\n");
+
+        assertThat(packageWorkflow)
+                .contains(
+                        "workflow_call:",
+                        "uses: ./.github/actions/setup-java-gradle",
+                        "if: inputs.upload_artifacts",
+                        ":lwjgl3:stageReleaseApp")
+                .doesNotContain("spotlessCheck")
+                .doesNotContain("gradlew --no-daemon --stacktrace check")
+                .doesNotContain("gradlew --no-daemon --stacktrace test");
     }
 
     @Test

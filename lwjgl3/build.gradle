@@ -82,6 +82,10 @@ tasks.named('test') {
     })
 }
 
+tasks.named('check') {
+    dependsOn tasks.named('compileSmokeJava'), tasks.named('checkstyleSmoke')
+}
+
 def defaultSmokeLogDir = layout.buildDirectory.dir('smoke-logs').get().asFile.absolutePath
 
 tasks.register('verifyDesktopSmokes', Test) {
