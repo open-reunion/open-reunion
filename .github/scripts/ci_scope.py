@@ -401,10 +401,9 @@ def classify_ci_scope(
                 f"(run_packaging={str(run_packaging).lower()})."
             )
     elif event == "schedule":
-        # Keep packaging dry-run disabled on weekly schedule while the repository is private.
         run_full_tests = True
-        run_packaging = False
-        notes.append("Scheduled verification run: full 3-OS checks enabled, packaging dry-run disabled.")
+        run_packaging = True
+        notes.append("Scheduled verification run: full 3-OS checks and packaging dry-run enabled.")
     elif event == "workflow_dispatch":
         run_full_tests = True
         run_packaging = dispatch_run_packaging.strip().lower() == "true"
@@ -739,7 +738,7 @@ def run_self_tests() -> None:
 
         # Schedule and workflow_dispatch checks.
         sched_full, sched_pkg, _, _ = classify_ci_scope(event_name="schedule", cwd=repo)
-        assert (sched_full, sched_pkg) == (True, False)
+        assert (sched_full, sched_pkg) == (True, True)
         disp_f_full, disp_f_pkg, _, _ = classify_ci_scope(
             event_name="workflow_dispatch", dispatch_run_packaging="false", cwd=repo
         )
