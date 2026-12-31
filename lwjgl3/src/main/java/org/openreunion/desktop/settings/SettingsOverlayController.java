@@ -34,6 +34,7 @@ public final class SettingsOverlayController {
 
     private boolean open;
     private SettingsTab activeTab = SettingsTab.GAMEPLAY;
+    private GameplaySubTab activeGameplaySubTab = GameplaySubTab.GENERAL;
     private ScalingCategory activeSubTab = ScalingCategory.REGULAR;
     private ScalingMode activeMode;
     private GameplaySettingsState gameplayState;
@@ -234,6 +235,7 @@ public final class SettingsOverlayController {
     public void open() {
         open = true;
         activeTab = SettingsTab.GAMEPLAY;
+        activeGameplaySubTab = GameplaySubTab.GENERAL;
         activeSubTab = catalogue.descriptorFor(activeMode).category();
         focusedGameplayRowIndex = 0;
         focusedAudioRowIndex = 0;
@@ -253,11 +255,11 @@ public final class SettingsOverlayController {
         List<GraphicsFilterOption> visible = optionsForSubTab(activeSubTab);
         String activeName = catalogue.descriptorFor(activeMode).displayName(textCatalogue);
         String activeLangName = findLanguageOption(activeLanguage).displayName(textCatalogue);
-        List<GameplayOption> gameplayOptions = List.of(
-                new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, gameplayState.playIntroOnLaunch()),
-                new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, gameplayState.classicHeroTransition()),
-                new GameplayOption(
-                        GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, gameplayState.classicScreenTransitions()));
+        List<GameplaySetting> visibleGameplaySettings = GameplaySetting.forSubTab(activeGameplaySubTab);
+        var gameplayOptions = new ArrayList<GameplayOption>(visibleGameplaySettings.size());
+        for (GameplaySetting setting : visibleGameplaySettings) {
+            gameplayOptions.add(new GameplayOption(setting, gameplaySettingEnabled(setting)));
+        }
         List<AudioOption> audioOptions = List.of(
                 new AudioOption.Toggle(AudioSetting.MUTE_AUDIO, audioState.muted()),
                 new AudioOption.Volume(AudioSetting.MUSIC_VOLUME, audioState.musicVolume(), audioState.muted()),
@@ -267,6 +269,7 @@ public final class SettingsOverlayController {
         return new SettingsOverlaySnapshot(
                 open,
                 activeTab,
+                activeGameplaySubTab,
                 activeSubTab,
                 activeMode,
                 activeName,
@@ -302,14 +305,16 @@ public final class SettingsOverlayController {
             case NEXT_TAB -> cycleTopTab(1);
             case LEFT -> {
                 switch (activeTab) {
-                    case GAMEPLAY, LANGUAGE -> cycleTopTab(-1);
+                    case GAMEPLAY -> cycleGameplaySubTab(-1);
+                    case LANGUAGE -> cycleTopTab(-1);
                     case GRAPHICS -> cycleSubTab(-1);
                     case AUDIO -> adjustFocusedAudioRow(-1);
                 }
             }
             case RIGHT -> {
                 switch (activeTab) {
-                    case GAMEPLAY, LANGUAGE -> cycleTopTab(1);
+                    case GAMEPLAY -> cycleGameplaySubTab(1);
+                    case LANGUAGE -> cycleTopTab(1);
                     case GRAPHICS -> cycleSubTab(1);
                     case AUDIO -> adjustFocusedAudioRow(1);
                 }
@@ -364,14 +369,21 @@ public final class SettingsOverlayController {
         }
         boolean graphicsTab = activeTab == SettingsTab.GRAPHICS;
         List<GraphicsFilterOption> visibleFilters = graphicsTab ? optionsForSubTab(activeSubTab) : List.of();
+        List<GameplaySetting> visibleGameplaySettings =
+                activeTab == SettingsTab.GAMEPLAY ? GameplaySetting.forSubTab(activeGameplaySubTab) : List.of();
         int rowCount = switch (activeTab) {
-            case GAMEPLAY -> GameplaySetting.values().length;
+            case GAMEPLAY -> visibleGameplaySettings.size();
             case GRAPHICS -> visibleFilters.size();
             case AUDIO -> AudioSetting.values().length;
             case LANGUAGE -> languageOptions.size();
         };
+        int subTabCount = switch (activeTab) {
+            case GAMEPLAY -> GameplaySubTab.values().length;
+            case GRAPHICS -> ScalingCategory.values().length;
+            case AUDIO, LANGUAGE -> 0;
+        };
         SettingsOverlayLayout.Layout layout =
-                SettingsOverlayLayout.compute(viewportW, viewportH, rowCount, graphicsTab);
+                SettingsOverlayLayout.compute(viewportW, viewportH, rowCount, subTabCount);
         updateHover(layout, graphicsTab, visibleFilters, logicalX, logicalY);
 
         boolean freshArm = pressGate.admit(buttonMask);
@@ -392,20 +404,32 @@ public final class SettingsOverlayController {
         }
         switch (activeTab) {
             case GAMEPLAY -> {
-                GameplaySetting[] settings = GameplaySetting.values();
+                GameplaySubTab[] subTabs = GameplaySubTab.values();
+                for (var subTab : layout.subTabs()) {
+                    if (subTab.bounds().contains(logicalX, logicalY)) {
+                        GameplaySubTab next = subTabs[subTab.index()];
+                        if (activeGameplaySubTab != next) {
+                            activeGameplaySubTab = next;
+                            focusedGameplayRowIndex = 0;
+                            hoveredRowIndex = -1;
+                        }
+                        return true;
+                    }
+                }
                 for (int i = 0; i < layout.rows().size(); i++) {
                     var row = layout.rows().get(i);
                     if (row.rowBounds().contains(logicalX, logicalY)) {
                         focusedGameplayRowIndex = i;
-                        toggleGameplaySetting(settings[i]);
+                        toggleGameplaySetting(visibleGameplaySettings.get(i));
                         return true;
                     }
                 }
             }
             case GRAPHICS -> {
+                ScalingCategory[] categories = ScalingCategory.values();
                 for (var subTab : layout.subTabs()) {
                     if (subTab.bounds().contains(logicalX, logicalY)) {
-                        activeSubTab = subTab.category();
+                        activeSubTab = categories[subTab.index()];
                         hoveredRowIndex = -1;
                         return true;
                     }
@@ -462,6 +486,16 @@ public final class SettingsOverlayController {
         } else if (activeTab == SettingsTab.AUDIO) {
             focusedAudioRowIndex = 0;
         }
+        hoveredSubTabIndex = -1;
+        hoveredRowIndex = -1;
+    }
+
+    private void cycleGameplaySubTab(int delta) {
+        GameplaySubTab[] subTabs = GameplaySubTab.values();
+        int idx = activeGameplaySubTab.ordinal();
+        int next = (idx + delta + subTabs.length) % subTabs.length;
+        activeGameplaySubTab = subTabs[next];
+        focusedGameplayRowIndex = 0;
         hoveredSubTabIndex = -1;
         hoveredRowIndex = -1;
     }
@@ -524,26 +558,31 @@ public final class SettingsOverlayController {
     }
 
     private void stepGameplayFocus(int delta) {
-        int count = GameplaySetting.values().length;
+        int count = GameplaySetting.forSubTab(activeGameplaySubTab).size();
         focusedGameplayRowIndex = (focusedGameplayRowIndex + delta + count) % count;
         hoveredRowIndex = -1;
     }
 
     private void confirmGameplayToggle() {
-        GameplaySetting[] settings = GameplaySetting.values();
+        List<GameplaySetting> settings = GameplaySetting.forSubTab(activeGameplaySubTab);
         int targetIndex =
-                hoveredRowIndex >= 0 && hoveredRowIndex < settings.length ? hoveredRowIndex : focusedGameplayRowIndex;
+                hoveredRowIndex >= 0 && hoveredRowIndex < settings.size() ? hoveredRowIndex : focusedGameplayRowIndex;
         focusedGameplayRowIndex = targetIndex;
-        toggleGameplaySetting(settings[targetIndex]);
+        toggleGameplaySetting(settings.get(targetIndex));
+    }
+
+    private boolean gameplaySettingEnabled(GameplaySetting setting) {
+        return switch (setting) {
+            case PLAY_INTRO_ON_LAUNCH -> gameplayState.playIntroOnLaunch();
+            case CLASSIC_HERO_TRANSITION -> gameplayState.classicHeroTransition();
+            case TOOLBAR_INTERLACE -> gameplayState.toolbarInterlace();
+            case TOOLBAR_PAGE_SCROLL -> gameplayState.toolbarPageScroll();
+            case SCREEN_FADES -> gameplayState.screenFades();
+        };
     }
 
     private void toggleGameplaySetting(GameplaySetting setting) {
-        boolean next = switch (setting) {
-            case PLAY_INTRO_ON_LAUNCH -> !gameplayState.playIntroOnLaunch();
-            case CLASSIC_HERO_TRANSITION -> !gameplayState.classicHeroTransition();
-            case CLASSIC_SCREEN_TRANSITIONS -> !gameplayState.classicScreenTransitions();
-        };
-        setGameplayToggle(setting, next);
+        setGameplayToggle(setting, !gameplaySettingEnabled(setting));
     }
 
     private void setGameplayToggle(GameplaySetting setting, boolean next) {
@@ -558,9 +597,19 @@ public final class SettingsOverlayController {
                 gameplayState = gameplayState.withClassicHeroTransition(next);
                 yield diff;
             }
-            case CLASSIC_SCREEN_TRANSITIONS -> {
-                boolean diff = gameplayState.classicScreenTransitions() != next;
-                gameplayState = gameplayState.withClassicScreenTransitions(next);
+            case TOOLBAR_INTERLACE -> {
+                boolean diff = gameplayState.toolbarInterlace() != next;
+                gameplayState = gameplayState.withToolbarInterlace(next);
+                yield diff;
+            }
+            case TOOLBAR_PAGE_SCROLL -> {
+                boolean diff = gameplayState.toolbarPageScroll() != next;
+                gameplayState = gameplayState.withToolbarPageScroll(next);
+                yield diff;
+            }
+            case SCREEN_FADES -> {
+                boolean diff = gameplayState.screenFades() != next;
+                gameplayState = gameplayState.withScreenFades(next);
                 yield diff;
             }
         };
@@ -765,12 +814,10 @@ public final class SettingsOverlayController {
             }
         }
         hoveredSubTabIndex = -1;
-        if (graphicsTab) {
-            for (int i = 0; i < layout.subTabs().size(); i++) {
-                if (layout.subTabs().get(i).bounds().contains(x, y)) {
-                    hoveredSubTabIndex = i;
-                    break;
-                }
+        for (int i = 0; i < layout.subTabs().size(); i++) {
+            if (layout.subTabs().get(i).bounds().contains(x, y)) {
+                hoveredSubTabIndex = i;
+                break;
             }
         }
         hoveredRowIndex = -1;

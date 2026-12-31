@@ -70,12 +70,28 @@ final class DesktopPreferencesCoordinator {
         saveIfTrusted("classicHeroTransitionSeen");
     }
 
-    void persistClassicScreenTransitions(boolean enabled) {
-        if (rememberedPreferences.isClassicScreenTransitionsEnabled() == enabled) {
+    void persistClassicToolbarInterlace(boolean enabled) {
+        if (rememberedPreferences.isClassicToolbarInterlaceEnabled() == enabled) {
             return;
         }
-        rememberedPreferences = rememberedPreferences.withClassicScreenTransitions(enabled);
-        saveIfTrusted("classicScreenTransitions");
+        rememberedPreferences = rememberedPreferences.withClassicToolbarInterlace(enabled);
+        saveIfTrusted("classicToolbarInterlace");
+    }
+
+    void persistClassicToolbarPageScroll(boolean enabled) {
+        if (rememberedPreferences.isClassicToolbarPageScrollEnabled() == enabled) {
+            return;
+        }
+        rememberedPreferences = rememberedPreferences.withClassicToolbarPageScroll(enabled);
+        saveIfTrusted("classicToolbarPageScroll");
+    }
+
+    void persistClassicScreenFades(boolean enabled) {
+        if (rememberedPreferences.isClassicScreenFadesEnabled() == enabled) {
+            return;
+        }
+        rememberedPreferences = rememberedPreferences.withClassicScreenFades(enabled);
+        saveIfTrusted("classicScreenFades");
     }
 
     void persistMediaDirectory(Path directory) {

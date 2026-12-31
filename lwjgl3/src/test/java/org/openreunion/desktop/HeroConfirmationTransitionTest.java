@@ -188,7 +188,7 @@ class HeroConfirmationTransitionTest {
                     .isEqualTo(new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false));
             secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.DOWN);
             secondApp.settingsOverlayForTesting().handleKeyDown(SettingsOverlayKey.CONFIRM);
-            assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(false, true, true, true));
+            assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(false, true, true, true, true, true));
             assertThat(secondApp
                             .settingsOverlayForTesting()
                             .snapshot()

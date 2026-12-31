@@ -193,13 +193,13 @@ public record ApplicationPreferences(
                 gameplay.withClassicHeroTransition(enabled).withClassicHeroTransitionSeen(true));
     }
 
-    /** Returns {@code true} when classic interlaced toolbar and brief screen-fade transitions are enabled. */
-    public boolean isClassicScreenTransitionsEnabled() {
-        return gameplay.classicScreenTransitions();
+    /** Returns {@code true} when classic two-pass interlaced toolbar reveals are enabled. */
+    public boolean isClassicToolbarInterlaceEnabled() {
+        return gameplay.classicToolbarInterlace();
     }
 
-    /** Records an explicit Classic Screen Transitions toggle. */
-    public ApplicationPreferences withClassicScreenTransitions(boolean enabled) {
+    /** Records an explicit Interlaced Toolbar toggle. */
+    public ApplicationPreferences withClassicToolbarInterlace(boolean enabled) {
         return new ApplicationPreferences(
                 mediaDirectory,
                 window,
@@ -207,6 +207,40 @@ public record ApplicationPreferences(
                 language,
                 defaultImprovements,
                 introSeen,
-                gameplay.withClassicScreenTransitions(enabled));
+                gameplay.withClassicToolbarInterlace(enabled));
+    }
+
+    /** Returns {@code true} when classic 21-step vertical toolbar page scrolls are enabled. */
+    public boolean isClassicToolbarPageScrollEnabled() {
+        return gameplay.classicToolbarPageScroll();
+    }
+
+    /** Records an explicit Toolbar Page Scroll toggle. */
+    public ApplicationPreferences withClassicToolbarPageScroll(boolean enabled) {
+        return new ApplicationPreferences(
+                mediaDirectory,
+                window,
+                audio,
+                language,
+                defaultImprovements,
+                introSeen,
+                gameplay.withClassicToolbarPageScroll(enabled));
+    }
+
+    /** Returns {@code true} when brief dark fade transitions between screens and sub-panels are enabled. */
+    public boolean isClassicScreenFadesEnabled() {
+        return gameplay.classicScreenFades();
+    }
+
+    /** Records an explicit Screen Fades toggle. */
+    public ApplicationPreferences withClassicScreenFades(boolean enabled) {
+        return new ApplicationPreferences(
+                mediaDirectory,
+                window,
+                audio,
+                language,
+                defaultImprovements,
+                introSeen,
+                gameplay.withClassicScreenFades(enabled));
     }
 }

@@ -65,7 +65,10 @@ class PreferencesStoreTest {
         assertThat(savedV1).contains("\"playIntroOnLaunch\" : false");
         assertThat(savedV1).contains("\"classicHeroTransition\" : false");
         assertThat(savedV1).contains("\"classicHeroTransitionSeen\" : false");
-        assertThat(savedV1).contains("\"classicScreenTransitions\" : true");
+        assertThat(savedV1).contains("\"classicToolbarInterlace\" : true");
+        assertThat(savedV1).contains("\"classicToolbarPageScroll\" : true");
+        assertThat(savedV1).contains("\"classicScreenFades\" : true");
+        assertThat(savedV1).doesNotContain("classicScreenTransitions");
         assertThat(savedV1).doesNotContain("keyBindings");
 
         for (ScalingMode mode : ScalingMode.values()) {
@@ -82,22 +85,31 @@ class PreferencesStoreTest {
 
         var gameplayUpdated = updated.withPlayIntroOnLaunch(true)
                 .withClassicHeroTransition(true)
-                .withClassicScreenTransitions(false);
+                .withClassicToolbarInterlace(false)
+                .withClassicToolbarPageScroll(true)
+                .withClassicScreenFades(false);
         store.save(gameplayUpdated);
         assertThat(store.load()).isEqualTo(gameplayUpdated);
-        assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(true, true, true, false));
+        assertThat(store.load().gameplay()).isEqualTo(new GameplayPreferences(true, true, true, false, true, false));
 
-        // Optional-on-read in schemaVersion 1: existing v1 file omitting classicScreenTransitions defaults to true.
-        String legacyWithoutTransitions = Files.readString(file, StandardCharsets.UTF_8)
-                .replaceAll(",\\s*\"classicScreenTransitions\"\\s*:\\s*(?:true|false)", "");
-        assertThat(legacyWithoutTransitions).doesNotContain("\"classicScreenTransitions\"");
-        Path legacyTransitionsFile = tempDir.resolve("legacy-no-transitions.json");
-        Files.writeString(legacyTransitionsFile, legacyWithoutTransitions, StandardCharsets.UTF_8);
-        var legacyTransitionsReport =
-                PreferencesStore.create(legacyTransitionsFile).open();
-        assertThat(legacyTransitionsReport).isInstanceOf(PreferencesLoadReport.Loaded.class);
-        assertThat(legacyTransitionsReport.preferences().gameplay())
-                .isEqualTo(new GameplayPreferences(true, true, true, true));
+        // Pre-1.0.0 quarantineful schema evolution: retired classicScreenTransitions field is rejected and quarantined.
+        String retiredRc6Json = Files.readString(file, StandardCharsets.UTF_8)
+                .replaceAll(
+                        "\"classicToolbarInterlace\"\\s*:\\s*(?:true|false),\\s*"
+                                + "\"classicToolbarPageScroll\"\\s*:\\s*(?:true|false),\\s*"
+                                + "\"classicScreenFades\"\\s*:\\s*(?:true|false)",
+                        "\"classicScreenTransitions\" : true");
+        assertThat(retiredRc6Json).contains("\"classicScreenTransitions\"");
+        Path rc6File = tempDir.resolve("rc6-retired-transitions.json");
+        Files.writeString(rc6File, retiredRc6Json, StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> PreferencesStore.create(rc6File).load())
+                .isInstanceOf(PreferencesException.class)
+                .hasMessageContaining("classicScreenTransitions");
+        var rc6Report = PreferencesStore.create(rc6File).open();
+        assertThat(rc6Report).isInstanceOfSatisfying(PreferencesLoadReport.QuarantinedAndReset.class, q -> {
+            assertThat(q.preferences().gameplay()).isEqualTo(GameplayPreferences.DEFAULTS);
+            assertThat(q.summaryReason()).contains("classicScreenTransitions");
+        });
 
         // Optional-on-read in schemaVersion 1: existing v1 file omitting "gameplay" loads defaults cleanly.
         String legacyWithoutGameplay =
@@ -212,9 +224,15 @@ class PreferencesStoreTest {
                 validSnapshot.replace("\"playIntroOnLaunch\" : false", "\"playIntroOnLaunch\" : \"false\""),
                 validSnapshot.replace("\"classicHeroTransition\" : false", "\"classicHeroTransition\" : 1"),
                 validSnapshot.replace("\"classicHeroTransitionSeen\" : false", "\"classicHeroTransitionSeen\" : null"),
-                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : null"),
-                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : 1"),
-                validSnapshot.replace("\"classicScreenTransitions\" : true", "\"classicScreenTransitions\" : \"true\""),
+                validSnapshot.replace("\"classicToolbarInterlace\" : true", "\"classicToolbarInterlace\" : null"),
+                validSnapshot.replace("\"classicToolbarInterlace\" : true", "\"classicToolbarInterlace\" : 1"),
+                validSnapshot.replace("\"classicToolbarInterlace\" : true", "\"classicToolbarInterlace\" : \"true\""),
+                validSnapshot.replace("\"classicToolbarPageScroll\" : true", "\"classicToolbarPageScroll\" : null"),
+                validSnapshot.replace("\"classicToolbarPageScroll\" : true", "\"classicToolbarPageScroll\" : 1"),
+                validSnapshot.replace("\"classicToolbarPageScroll\" : true", "\"classicToolbarPageScroll\" : \"true\""),
+                validSnapshot.replace("\"classicScreenFades\" : true", "\"classicScreenFades\" : null"),
+                validSnapshot.replace("\"classicScreenFades\" : true", "\"classicScreenFades\" : 1"),
+                validSnapshot.replace("\"classicScreenFades\" : true", "\"classicScreenFades\" : \"true\""),
                 validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : null"),
                 validSnapshot.replaceAll("\"gameplay\"\\s*:\\s*\\{[^}]*\\}", "\"gameplay\" : { }"),
                 validSnapshot.replace("\"scalingMode\" : \"nearest\"", "\"scalingMode\" : \"unknown\""),

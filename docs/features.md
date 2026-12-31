@@ -30,7 +30,7 @@ Always active regardless of the **Keyboard input** Improvement:
 
 | Key | Action |
 | --- | --- |
-| `F12` | Toggle Settings overlay (`Graphics` and `Language` tabs) |
+| `F12` | Toggle Settings overlay (`Gameplay` [`General` / `UI`], `Graphics`, `Audio`, and `Language` tabs) |
 | `Esc` | Skip opening cutscene or close `F12` Settings overlay |
 | `F11` (or `F5` when **Keyboard input** is off) | Quick-save on eligible waiting campaign screens (requires **Autosave**) |
 
@@ -85,7 +85,8 @@ Additional bindings when **Keyboard input** is enabled:
 
 ## Display, GPU scaling, and Settings overlay
 
-- Press `F12` on any active screen (including cutscenes and inline prompts) to open the translucent Settings overlay (`Graphics` and `Language` tabs) without pausing ambient animation.
+- Press `F12` on any active screen (including cutscenes and inline prompts) to open the translucent Settings overlay (`Gameplay` [`General` / `UI`], `Graphics`, `Audio`, and `Language` tabs) without pausing ambient animation.
+- **Gameplay** splits startup options under **`General`** (`Play Intro on Launch`, `Hero Transition`, applied on the next launch or new game) from live transition toggles under **`UI`** (`Interlaced Toolbar`, `Toolbar Page Scroll`, `Screen Fades`, applied live).
 - **Language** switches live without restarting between `English (Open Reunion)` (`en`, default) and `English (Classic)` (`en-classic`).
 - Pass `--scaling <mode>` (or `-Dopenreunion.scaling=<mode>`) to override the scaling filter for one session without overwriting `window.scalingMode` unless changed inside `F12`.
 
@@ -134,5 +135,11 @@ Planned multi-pass shaders are listed in [docs/roadmap.md](roadmap.md).
 | `audio.musicTrack` | `1` | `0` (stopped), `1`, or `2` |
 | `audio.musicFormat` | `"mod"` | `"mod"` or `"fm"` |
 | `audio.musicDspEnabled` | `true` | Boolean |
+| `gameplay.playIntroOnLaunch` | `false` | Boolean (auto-plays once on first launch via `introSeen`) |
+| `gameplay.classicHeroTransition` | `false` | Boolean (auto-plays once on fresh profile via `classicHeroTransitionSeen`) |
+| `gameplay.classicHeroTransitionSeen` | `false` | Boolean |
+| `gameplay.classicToolbarInterlace` | `true` | Boolean (live two-pass interlaced toolbar reveal) |
+| `gameplay.classicToolbarPageScroll` | `true` | Boolean (live 21-step vertical toolbar page scroll) |
+| `gameplay.classicScreenFades` | `true` | Boolean (live brief dark fade between screens and sub-panels) |
 
-`preferences.json` uses a strict closed `schemaVersion: 1` schema. If a regular `preferences.json` file fails content or schema validation (for example malformed JSON, retired keys such as `keyBindings`, unsupported `schemaVersion`, or an oversized file), startup (desktop and non-ephemeral headless) backs it up verbatim to `preferences.json.invalid-<UTC>` in the same directory (keeping at most the 3 most recent backups) and immediately writes fresh v1 defaults atomically so subsequent changes persist. Symlinks, non-regular files, read/I/O failures, and failed quarantine are left untouched with preference saving disabled for that session.
+`preferences.json` uses a strict closed `schemaVersion: 1` schema. Before formal `1.0.0` release, schema fields may evolve in place without transitional fallback readers (retiring obsolete keys rather than preserving pre-1.0.0 aliases). If a regular `preferences.json` file fails content or schema validation (for example malformed JSON, retired keys such as `keyBindings` or `classicScreenTransitions`, unsupported `schemaVersion`, or an oversized file), startup (desktop and non-ephemeral headless) backs it up verbatim to `preferences.json.invalid-<UTC>` in the same directory (keeping at most the 3 most recent backups) and immediately writes fresh v1 defaults atomically so subsequent changes persist. Symlinks, non-regular files, read/I/O failures, and failed quarantine are left untouched with preference saving disabled for that session.

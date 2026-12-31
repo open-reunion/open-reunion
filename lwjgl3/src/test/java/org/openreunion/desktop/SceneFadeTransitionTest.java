@@ -14,6 +14,8 @@ import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.desktop.SceneFadeTransitionState.FadeScope;
 import org.openreunion.desktop.SceneFadeTransitionState.Phase;
 import org.openreunion.desktop.ToolbarTransitionState.Mode;
+import org.openreunion.desktop.settings.GameplayOption;
+import org.openreunion.desktop.settings.GameplaySetting;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.preferences.PreferencesPersistence;
@@ -319,6 +321,63 @@ class SceneFadeTransitionTest {
             assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.FADE_IN);
             clickScene(app, 60, 100);
             assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.RESEARCH);
+        } finally {
+            app.dispose();
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "Real-media F12 UI Screen Fades toggle disables fades live while leaving toolbar interlace and page scroll enabled")
+    void realMediaScreenFadesToggleDisablesFadesWithoutDisablingInterlace(@TempDir Path tempDir) throws IOException {
+        Path floppyDir = OriginalMediaAssumptions.assumeFloppyDir();
+        DefinitionCatalogue catalogue = DefinitionCatalogueLoader.loadDefault();
+        Path prefsFile = tempDir.resolve("preferences.json");
+        var store = PreferencesPersistence.forFile(prefsFile);
+        var prefs = ApplicationPreferences.defaults()
+                .withIntroSeen(true)
+                .withDefaultImprovements(ImprovementSelections.allOff())
+                .withMediaDirectory(floppyDir);
+        store.save(prefs);
+
+        var session = PlaySession.forMediaTesting(
+                catalogue,
+                NewGameSeedLoader.loadStandard(catalogue),
+                prefs,
+                MediaManifestLoader.loadDefault(),
+                12345L,
+                new FileSaveStorage(tempDir.resolve("saves")),
+                () -> 12345L);
+        var app = DesktopApplication.builder(session, prefs, store)
+                .allowScreenTransitions(true)
+                .audioDeviceFactory(noOpDeviceFactory())
+                .build();
+        try {
+            app.dispatchFromUi(new GameCommand.OpenNewGameSetup());
+            app.dispatchFromUi(new GameCommand.AdvanceFromNewGameSetup());
+            app.dispatchFromUi(new GameCommand.SelectHero(HeroId.HERO_ONE));
+            app.uiState().clearHeroConfirmationSplash();
+            app.renderCpuFrameForTesting();
+
+            app.processKeyDown(Input.Keys.F12, false);
+            app.processKeyDown(Input.Keys.RIGHT, false);
+            app.processKeyDown(Input.Keys.DOWN, false);
+            app.processKeyDown(Input.Keys.DOWN, false);
+            app.processKeyDown(Input.Keys.ENTER, false);
+            assertThat(app.settingsOverlayForTesting().snapshot().gameplayOptions())
+                    .containsExactly(
+                            new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, true),
+                            new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, true),
+                            new GameplayOption(GameplaySetting.SCREEN_FADES, false));
+            assertThat(store.load().isClassicToolbarInterlaceEnabled()).isTrue();
+            assertThat(store.load().isClassicToolbarPageScrollEnabled()).isTrue();
+            assertThat(store.load().isClassicScreenFadesEnabled()).isFalse();
+
+            app.processKeyDown(Input.Keys.ESCAPE, false);
+            clickScene(app, 72, 16);
+            assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.RESEARCH);
+            assertThat(app.uiState().sceneFadeTransition().phase()).isEqualTo(Phase.NONE);
+            assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.INTERLACE);
         } finally {
             app.dispose();
         }

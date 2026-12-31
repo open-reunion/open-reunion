@@ -189,13 +189,16 @@ class ToolbarPageScrollTransitionTest {
             }
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.NONE);
 
-            // Turning F12 toggle OFF snaps immediately and disables future page scrolls.
+            // Turning Toolbar Page Scroll OFF via F12 -> Right -> Down -> Enter snaps scroll without affecting others.
             app.processKeyDown(Input.Keys.NUM_7, false);
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.SCROLL_NEXT);
             app.processKeyDown(Input.Keys.F12, false);
-            app.processKeyDown(Input.Keys.DOWN, false);
+            app.processKeyDown(Input.Keys.RIGHT, false);
             app.processKeyDown(Input.Keys.DOWN, false);
             app.processKeyDown(Input.Keys.ENTER, false);
+            assertThat(store.load().isClassicToolbarInterlaceEnabled()).isTrue();
+            assertThat(store.load().isClassicToolbarPageScrollEnabled()).isFalse();
+            assertThat(store.load().isClassicScreenFadesEnabled()).isTrue();
             assertThat(app.uiState().toolbarTransition().mode()).isEqualTo(Mode.NONE);
             app.processKeyDown(Input.Keys.ESCAPE, false);
             app.processKeyDown(Input.Keys.NUM_7, false);

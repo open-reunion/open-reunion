@@ -9,6 +9,7 @@ import org.openreunion.preferences.ScalingMode;
 public record SettingsOverlaySnapshot(
         boolean open,
         SettingsTab activeTab,
+        GameplaySubTab activeGameplaySubTab,
         ScalingCategory activeSubTab,
         ScalingMode activeMode,
         String activeDisplayName,
@@ -27,6 +28,7 @@ public record SettingsOverlaySnapshot(
 
     public SettingsOverlaySnapshot {
         Objects.requireNonNull(activeTab, "activeTab");
+        Objects.requireNonNull(activeGameplaySubTab, "activeGameplaySubTab");
         Objects.requireNonNull(activeSubTab, "activeSubTab");
         Objects.requireNonNull(activeMode, "activeMode");
         Objects.requireNonNull(activeDisplayName, "activeDisplayName");

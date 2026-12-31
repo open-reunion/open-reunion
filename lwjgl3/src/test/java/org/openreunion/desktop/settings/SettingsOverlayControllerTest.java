@@ -53,7 +53,7 @@ class SettingsOverlayControllerTest {
         assertThat(controller.isOpen()).isTrue();
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
         var layout = SettingsOverlayLayout.compute(
-                1000, 700, controller.snapshot().gameplayOptions().size(), false);
+                1000, 700, controller.snapshot().gameplayOptions().size(), GameplaySubTab.values().length);
         OverlayRect closeBtn = layout.closeButton();
         assertThat(controller.observePointer(0, true, closeBtn.centreX(), closeBtn.centreY(), 1000, 700))
                 .isTrue();
@@ -228,7 +228,7 @@ class SettingsOverlayControllerTest {
         assertThat(controller.snapshot().languageOptions()).hasSize(2);
 
         // Press-release gated click on top-level LANGUAGE tab (index 3) switches cleanly without firing handler.
-        var gameplayLayout = SettingsOverlayLayout.compute(1000, 700, 2, false);
+        var gameplayLayout = SettingsOverlayLayout.compute(1000, 700, 2, GameplaySubTab.values().length);
         OverlayRect languageTab = gameplayLayout.topTabs().get(3).bounds();
         controller.observePointer(0, true, languageTab.centreX(), languageTab.centreY(), 1000, 700);
         controller.observePointer(
@@ -279,10 +279,10 @@ class SettingsOverlayControllerTest {
 
     @Test
     @DisplayName(
-            "Gameplay tab orders all 3 checkboxes, toggles them, wraps Up/Down focus, switches tabs on Left/Right, and syncs silently")
+            "Gameplay tab splits General (2 rows) and UI (3 rows) sub-tabs, cycles Left/Right with focus reset, supports pointer sub-tab clicks and hover, toggles independently, and syncs silently")
     void gameplayTabOrderingTogglesAndTabSwitching() {
         var events = new ArrayList<GameplayChange>();
-        var initial = new GameplaySettingsState(false, true, true);
+        var initial = new GameplaySettingsState(false, true, true, true, true);
         var controller = SettingsOverlayController.builder(
                         new DefaultScalingFilterCatalogue(), ScalingMode.NEAREST, _ -> {})
                 .initialGameplayState(initial)
@@ -291,22 +291,18 @@ class SettingsOverlayControllerTest {
 
         controller.handleKeyDown(SettingsOverlayKey.TOGGLE_OVERLAY);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().activeGameplaySubTab()).isEqualTo(GameplaySubTab.GENERAL);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
         assertThat(controller.snapshot().gameplayOptions())
                 .containsExactly(
                         new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
-                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
-                        new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, true));
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
 
-        // Up/Down wraps across all 3 rows without emitting changes.
+        // Up/Down wraps across both General rows without emitting changes.
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
         controller.handleKeyDown(SettingsOverlayKey.DOWN);
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
-        controller.handleKeyDown(SettingsOverlayKey.DOWN);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
-        controller.handleKeyDown(SettingsOverlayKey.UP);
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
         controller.handleKeyDown(SettingsOverlayKey.UP);
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
         assertThat(events).isEmpty();
@@ -315,59 +311,100 @@ class SettingsOverlayControllerTest {
         controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
         assertThat(events).containsExactly(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, false));
 
-        // Pointer click on row 2 toggles CLASSIC_SCREEN_TRANSITIONS (true -> false).
-        var layout = SettingsOverlayLayout.compute(1000, 700, 3, false);
-        click(
-                controller,
-                layout.rows().get(2).rowBounds().centreX(),
-                layout.rows().get(2).rowBounds().centreY());
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false));
-
         // Pointer click on row 0 toggles PLAY_INTRO_ON_LAUNCH (false -> true).
+        var generalLayout = SettingsOverlayLayout.compute(1000, 700, 2, GameplaySubTab.values().length);
         click(
                 controller,
-                layout.rows().getFirst().rowBounds().centreX(),
-                layout.rows().getFirst().rowBounds().centreY());
+                generalLayout.rows().getFirst().rowBounds().centreX(),
+                generalLayout.rows().getFirst().rowBounds().centreY());
         assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
         assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.PLAY_INTRO_ON_LAUNCH, true));
 
-        // Left wraps to Language; Right moves to Graphics.
-        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        // Move focus down before switching sub-tab -> Right switches to UI and resets focus/hover to 0/-1.
+        controller.handleKeyDown(SettingsOverlayKey.DOWN);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
+        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
+        assertThat(controller.snapshot().activeGameplaySubTab()).isEqualTo(GameplaySubTab.UI);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
+        assertThat(controller.snapshot().hoveredSubTabIndex()).isEqualTo(-1);
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, true),
+                        new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, true),
+                        new GameplayOption(GameplaySetting.SCREEN_FADES, true));
+
+        // Toggle each UI row independently via keyboard and pointer.
+        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.TOOLBAR_INTERLACE, false));
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, false),
+                        new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, true),
+                        new GameplayOption(GameplaySetting.SCREEN_FADES, true));
+
+        var uiLayout = SettingsOverlayLayout.compute(1000, 700, 3, GameplaySubTab.values().length);
+        click(
+                controller,
+                uiLayout.rows().get(1).rowBounds().centreX(),
+                uiLayout.rows().get(1).rowBounds().centreY());
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.TOOLBAR_PAGE_SCROLL, false));
+
+        click(
+                controller,
+                uiLayout.rows().get(2).rowBounds().centreX(),
+                uiLayout.rows().get(2).rowBounds().centreY());
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
+        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.SCREEN_FADES, false));
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
+                        new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, false),
+                        new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, false),
+                        new GameplayOption(GameplaySetting.SCREEN_FADES, false));
+
+        // Clicking the already-active UI sub-tab preserves the current keyboard row focus.
+        OverlayRect uiSubTab = uiLayout.subTabs().get(1).bounds();
+        click(controller, uiSubTab.centreX(), uiSubTab.centreY());
+        assertThat(controller.snapshot().activeGameplaySubTab()).isEqualTo(GameplaySubTab.UI);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(2);
+
+        // Pointer hover and click on General sub-tab switches back cleanly and resets focus/hover.
+        OverlayRect generalSubTab = uiLayout.subTabs().getFirst().bounds();
+        controller.observePointer(0, true, generalSubTab.centreX(), generalSubTab.centreY(), 1000, 700);
+        assertThat(controller.snapshot().hoveredSubTabIndex()).isZero();
+        click(controller, generalSubTab.centreX(), generalSubTab.centreY());
+        assertThat(controller.snapshot().activeGameplaySubTab()).isEqualTo(GameplaySubTab.GENERAL);
+        assertThat(controller.snapshot().focusedGameplayRowIndex()).isZero();
+        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
+
+        // Tab cycles top tabs (Gameplay -> Graphics -> Audio -> Language -> Gameplay), and Left wraps General -> UI.
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
+        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.AUDIO);
+        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.LANGUAGE);
         controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
         assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
-        controller.handleKeyDown(SettingsOverlayKey.RIGHT);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GRAPHICS);
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(controller.snapshot().activeGameplaySubTab()).isEqualTo(GameplaySubTab.UI);
 
-        // Stale pointer hover on row 0 is cleared by keyboard Down so Confirm toggles focused row 1 instead.
-        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-        controller.handleKeyDown(SettingsOverlayKey.NEXT_TAB);
-        assertThat(controller.snapshot().activeTab()).isEqualTo(SettingsTab.GAMEPLAY);
-        controller.observePointer(
-                0,
-                true,
-                layout.rows().getFirst().rowBounds().centreX(),
-                layout.rows().getFirst().rowBounds().centreY(),
-                1000,
-                700);
-        assertThat(controller.snapshot().hoveredRowIndex()).isZero();
-        controller.handleKeyDown(SettingsOverlayKey.DOWN);
-        assertThat(controller.snapshot().focusedGameplayRowIndex()).isEqualTo(1);
-        assertThat(controller.snapshot().hoveredRowIndex()).isEqualTo(-1);
-        controller.handleKeyDown(SettingsOverlayKey.CONFIRM);
-        assertThat(events.getLast()).isEqualTo(new GameplayChange(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
-
-        // Silent sync updates all flags without firing callback.
+        // Silent sync updates all 5 flags without firing callback.
         int count = events.size();
-        controller.syncGameplaySettings(new GameplaySettingsState(false, true, false));
+        controller.syncGameplaySettings(new GameplaySettingsState(false, true, false, true, false));
         assertThat(events).hasSize(count);
         assertThat(controller.snapshot().gameplayOptions())
                 .containsExactly(
+                        new GameplayOption(GameplaySetting.TOOLBAR_INTERLACE, false),
+                        new GameplayOption(GameplaySetting.TOOLBAR_PAGE_SCROLL, true),
+                        new GameplayOption(GameplaySetting.SCREEN_FADES, false));
+        controller.handleKeyDown(SettingsOverlayKey.LEFT);
+        assertThat(controller.snapshot().gameplayOptions())
+                .containsExactly(
                         new GameplayOption(GameplaySetting.PLAY_INTRO_ON_LAUNCH, false),
-                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true),
-                        new GameplayOption(GameplaySetting.CLASSIC_SCREEN_TRANSITIONS, false));
+                        new GameplayOption(GameplaySetting.CLASSIC_HERO_TRANSITION, true));
     }
 
     @Test
