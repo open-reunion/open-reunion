@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    # Weekly Monday 06:00 UTC verification against main (packaging dry-run disabled while private).
+    # Weekly Monday 06:00 UTC verification against main (full 3-OS checks and packaging dry-run).
     - cron: '0 6 * * 1'
   workflow_dispatch:
     inputs:
