@@ -578,7 +578,6 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         }
         int ticks = exitedIntroThisFrame ? 0 : presentationClock.consumeFrameTicks(deltaSeconds);
         boolean canAutoTickClock = !chooserBlocking && (smokeCursorActive || liveWindowFocused);
-        boolean passiveEligibleBeforeInput = canAutoTickClock && !settingsOverlay.isOpen();
         boolean lastTickClockStepped = false;
         for (int t = 0; t < ticks; t++) {
             uiState.advanceFrameTimers();
@@ -637,6 +636,10 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
             }
         }
 
+        boolean passiveEligibleBeforeDiscreteInput = canAutoTickClock
+                && !settingsOverlay.isOpen()
+                && !f12ToggledThisFrame
+                && DesktopInputRouter.canAutoAdvanceClock(projection, uiState);
         boolean discreteClockStepped = false;
         if (pollSystemPointer) {
             if (settingsOverlay.isOpen()) {
@@ -670,7 +673,7 @@ final class DesktopApplication extends DesktopLauncher.Window implements Desktop
         if (ticks > 0
                 && !lastTickClockStepped
                 && !discreteClockStepped
-                && passiveEligibleBeforeInput
+                && passiveEligibleBeforeDiscreteInput
                 && !settingsOverlay.isOpen()
                 && projection.activeScreen() != NavigationScreen.EXITED) {
             SessionProjection finalTickProj = campaign.syncUiWithProjection(this, projection);

@@ -24,6 +24,7 @@ import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.persistence.SaveStorage;
 import org.openreunion.preferences.ApplicationPreferences;
 import org.openreunion.preferences.Improvement;
+import org.openreunion.preferences.ImprovementSelections;
 import org.openreunion.preferences.MediaDirectoryPreference;
 import org.openreunion.preferences.WindowPreferences;
 import org.openreunion.session.PlaySession;
@@ -284,6 +285,12 @@ class EntryDesktopSmokeTest {
                     SmokeStepRunner.require(
                             entryApp.session().projection().activeScreen() == NavigationScreen.NEW_GAME_SETUP,
                             "New Game band must navigate to NEW_GAME_SETUP");
+                    SmokeStepRunner.require(
+                            entryApp.session()
+                                    .projection()
+                                    .improvementSelections()
+                                    .equals(ImprovementSelections.allOn()),
+                            "New Game setup must start with all 8 Improvements enabled by default");
                     runner.capturePreCampaignFrame(fbw, fbh, "02-new-game-setup");
                 });
 
@@ -316,12 +323,31 @@ class EntryDesktopSmokeTest {
                                     .improvementSelections()
                                     .enabled()
                                     .equals(Set.of(
-                                            Improvement.STATION_EXPANSION,
-                                            Improvement.TRADE_ROUTES,
-                                            Improvement.AUTOSAVE,
-                                            Improvement.KEYBOARD_INPUT)),
-                            "Expected 4 toggled Improvements");
+                                            Improvement.REPEAT_PLACEMENT,
+                                            Improvement.EXTENDED_BUILDINGS,
+                                            Improvement.STORAGE_ALERTS,
+                                            Improvement.UNIVERSITY_COURSES)),
+                            "Expected 4 Improvements toggled off from all-on defaults");
                     runner.capturePreCampaignFrame(fbw, fbh, "03-new-game-setup-toggled");
+                });
+        runner.addClick(
+                "entry:retoggle-keyboard-input",
+                improvementRowPoint(Improvement.KEYBOARD_INPUT),
+                Input.Buttons.LEFT,
+                false,
+                (entryApp, _, _, _, _) -> {
+                    SessionProjection projection = entryApp.session().projection();
+                    SmokeStepRunner.require(
+                            projection
+                                    .improvementSelections()
+                                    .enabled()
+                                    .equals(Set.of(
+                                            Improvement.REPEAT_PLACEMENT,
+                                            Improvement.KEYBOARD_INPUT,
+                                            Improvement.EXTENDED_BUILDINGS,
+                                            Improvement.STORAGE_ALERTS,
+                                            Improvement.UNIVERSITY_COURSES)),
+                            "Expected KEYBOARD_INPUT toggled back on");
                 });
 
         runner.addRelease(

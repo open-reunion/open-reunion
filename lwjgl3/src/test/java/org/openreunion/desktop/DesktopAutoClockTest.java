@@ -41,6 +41,7 @@ import org.openreunion.session.command.CommandStatus;
 import org.openreunion.session.command.GameCommand;
 import org.openreunion.session.projection.CampaignView;
 import org.openreunion.session.projection.NavigationScreen;
+import org.openreunion.session.projection.PendingNoticeView;
 import org.openreunion.testing.CampaignSnapshotFixture;
 import org.openreunion.testing.OriginalMediaAssumptions;
 import org.openreunion.time.OpportunityGate.Context;
@@ -672,6 +673,155 @@ class DesktopAutoClockTest {
                 app.draw();
                 assertThat(active(session).elapsedHours()).isEqualTo(1);
                 assertThat(app.presenter().fullPresents()).isEqualTo(baseFull + 1);
+            } finally {
+                app.dispose();
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("Shift+Space, Space, and T on real 60 Hz frames advance once without sharing a passive tick step")
+    void shiftSpaceSpaceAndTDoNotDoubleStepWithPassiveClock(@TempDir Path tempDir) {
+        var session =
+                startSyntheticSession(tempDir, ImprovementSelections.allOff().with(Improvement.KEYBOARD_INPUT, true));
+        var state = new StubState();
+        var focused = new AtomicBoolean(true);
+        withGdxStubs(state, () -> {
+            var app = DesktopApplication.forTesting(
+                    session, ApplicationPreferences.defaults(), PreferencesPersistence.ephemeral());
+            app.setWindowCursorBridgeForTesting(new DesktopCursorController.WindowCursorBridge() {
+                @Override
+                public boolean isFocused() {
+                    return focused.get();
+                }
+
+                @Override
+                public boolean isHovered() {
+                    return focused.get();
+                }
+
+                @Override
+                public boolean setCursorHidden(boolean hidden) {
+                    return true;
+                }
+            });
+            try {
+                app.uiState().clearHeroConfirmationSplash();
+                state.rawDeltaSeconds = (float) PresentationClock.FIXED_STEP_SECONDS;
+
+                // Shift+Space boosts to 95 (not 96).
+                state.pressedKeys.add(Input.Keys.SHIFT_LEFT);
+                state.pressedKeys.add(Input.Keys.SPACE);
+                state.justPressedKeys.add(Input.Keys.SPACE);
+                app.draw();
+                assertThat(active(session).opportunityCounter()).isEqualTo(95);
+                assertThat(active(session).elapsedHours()).isZero();
+
+                // T advances from 95 to 96 (not 97).
+                state.pressedKeys.clear();
+                state.justPressedKeys.clear();
+                state.pressedKeys.add(Input.Keys.T);
+                state.justPressedKeys.add(Input.Keys.T);
+                app.draw();
+                assertThat(active(session).opportunityCounter()).isEqualTo(96);
+                assertThat(active(session).elapsedHours()).isZero();
+
+                // Space boosts to 100 without rolling over to hour 1.
+                state.pressedKeys.clear();
+                state.justPressedKeys.clear();
+                state.pressedKeys.add(Input.Keys.SPACE);
+                state.justPressedKeys.add(Input.Keys.SPACE);
+                app.draw();
+                assertThat(active(session).opportunityCounter()).isEqualTo(100);
+                assertThat(active(session).elapsedHours()).isZero();
+
+                // T at 100 rolls exactly hour 1, counter 0.
+                state.pressedKeys.clear();
+                state.justPressedKeys.clear();
+                state.pressedKeys.add(Input.Keys.T);
+                state.justPressedKeys.add(Input.Keys.T);
+                app.draw();
+                assertThat(active(session).elapsedHours()).isEqualTo(1);
+                assertThat(active(session).opportunityCounter()).isZero();
+            } finally {
+                app.dispose();
+            }
+        });
+    }
+
+    @Test
+    @DisplayName(
+            "Dismissing a blocking notice modal or loading from Campaign Disk does not tick passive time on the dismissal frame")
+    void dismissingNoticeOrLeavingDiskDoesNotTickPassiveClockOnSameFrame(@TempDir Path tempDir) {
+        var storage = new FileSaveStorage(tempDir);
+        var session = PlaySession.forPositionedNoticeTesting(
+                CATALOGUE,
+                NewGameSeedLoader.loadStandard(CATALOGUE),
+                ImprovementSelections.allOff().with(Improvement.KEYBOARD_INPUT, true),
+                55L,
+                storage);
+        submitApplied(session, new GameCommand.OpenNewGameSetup());
+        submitApplied(session, new GameCommand.AdvanceFromNewGameSetup());
+        submitApplied(session, new GameCommand.SelectHero(HeroId.HERO_ONE));
+        for (int i = 0; i < 101; i++) {
+            submitApplied(session, new GameCommand.AdvanceOpportunity(Phase.WAITING));
+        }
+        assertThat(active(session).elapsedHours()).isEqualTo(1);
+        assertThat(active(session).pendingNotice()).isInstanceOf(PendingNoticeView.IdeaReady.class);
+
+        var state = new StubState();
+        var focused = new AtomicBoolean(true);
+        withGdxStubs(state, () -> {
+            var app = DesktopApplication.forTesting(
+                    session, ApplicationPreferences.defaults(), PreferencesPersistence.ephemeral());
+            app.setWindowCursorBridgeForTesting(new DesktopCursorController.WindowCursorBridge() {
+                @Override
+                public boolean isFocused() {
+                    return focused.get();
+                }
+
+                @Override
+                public boolean isHovered() {
+                    return focused.get();
+                }
+
+                @Override
+                public boolean setCursorHidden(boolean hidden) {
+                    return true;
+                }
+            });
+            try {
+                app.uiState().clearHeroConfirmationSplash();
+                state.rawDeltaSeconds = (float) PresentationClock.FIXED_STEP_SECONDS;
+
+                // Dismissing the blocking notice modal via Enter leaves counter at 0 on the dismissal frame.
+                state.pressedKeys.add(Input.Keys.ENTER);
+                state.justPressedKeys.add(Input.Keys.ENTER);
+                app.draw();
+                assertThat(active(session).pendingNotice()).isInstanceOf(PendingNoticeView.None.class);
+                assertThat(active(session).elapsedHours()).isEqualTo(1);
+                assertThat(active(session).opportunityCounter()).isZero();
+
+                // Next live frame resumes ticking.
+                state.pressedKeys.clear();
+                state.justPressedKeys.clear();
+                app.draw();
+                assertThat(active(session).opportunityCounter()).isEqualTo(1);
+
+                // Returning from Campaign Disk via Escape leaves counter unchanged on the transition frame.
+                submitApplied(session, new GameCommand.OpenCampaignDisk());
+                assertThat(session.projection().activeScreen()).isEqualTo(NavigationScreen.CAMPAIGN_DISK);
+                state.pressedKeys.add(Input.Keys.ESCAPE);
+                state.justPressedKeys.add(Input.Keys.ESCAPE);
+                app.draw();
+                assertThat(session.projection().activeScreen()).isEqualTo(NavigationScreen.COMMAND_ROOM);
+                assertThat(active(session).opportunityCounter()).isEqualTo(1);
+
+                // Next live frame resumes ticking.
+                state.pressedKeys.clear();
+                state.justPressedKeys.clear();
+                app.draw();
+                assertThat(active(session).opportunityCounter()).isEqualTo(2);
             } finally {
                 app.dispose();
             }
