@@ -74,10 +74,11 @@ jobs:
           print(f"Verified DCO 1.1 Signed-off-by trailer on {len(revs)} commit(s).")
           PY
 
-  detect-packaging:
-    name: Detect Packaging Scope
+  detect-scope:
+    name: Detect Change Scope
     runs-on: ubuntu-24.04
     outputs:
+      run_full_tests: ${{ steps.scope.outputs.run_full_tests }}
       run_packaging: ${{ steps.scope.outputs.run_packaging }}
       source_date_epoch: ${{ steps.scope.outputs.source_date_epoch }}
     steps:
@@ -87,7 +88,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Determine packaging dry-run scope
+      - name: Self-test CI scope and release verification scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/ci_scope.py self-test
+          python3 -B .github/scripts/verify_release_ci.py self-test
+
+      - name: Determine verification and packaging scope
         id: scope
         shell: bash
         env:
@@ -97,87 +105,12 @@ jobs:
           DISPATCH_RUN_PACKAGING: ${{ inputs.run_packaging }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, re, subprocess, sys
+          python3 -B .github/scripts/ci_scope.py classify-ci
 
-          event_name = os.environ["EVENT_NAME"]
-          source_date_epoch = subprocess.check_output(
-              ["git", "show", "-s", "--format=%ct", "HEAD"], text=True
-          ).strip()
-          if not source_date_epoch.isdigit():
-              sys.stderr.write(f"Error: Invalid commit timestamp for HEAD: {source_date_epoch!r}\n")
-              sys.exit(1)
-
-          exact_paths = {
-              "build.gradle",
-              "settings.gradle",
-              "gradle.properties",
-              "gradlew",
-              "gradlew.bat",
-              "lwjgl3/src/smoke/java/org/openreunion/desktop/ReleaseSmokeProbe.java",
-              "lwjgl3/src/test/sh/linux-desktop.sh",
-              "LICENSE",
-              "NOTICE",
-              "THIRD-PARTY-NOTICES.txt",
-              ".github/workflows/ci.yml",
-              ".github/workflows/package.yml",
-              ".github/workflows/release.yml",
-          }
-          prefixes = (
-              "gradle/",
-              "lwjgl3/src/release/",
-              "lwjgl3/src/main/resources/org/openreunion/desktop/icons/",
-              ".github/actions/setup-java-gradle/",
-          )
-          module_gradle_re = re.compile(r"^[^/]+/build\.gradle$")
-
-          def is_packaging_path(path: str) -> bool:
-              if path in exact_paths:
-                  return True
-              if path.startswith(prefixes):
-                  return True
-              return bool(module_gradle_re.match(path))
-
-          if event_name == "pull_request":
-              base_sha = os.environ.get("BASE_SHA", "").strip()
-              head_sha = os.environ.get("HEAD_SHA", "").strip()
-              if not base_sha or not head_sha:
-                  sys.stderr.write("Error: Missing BASE_SHA or HEAD_SHA for pull_request event.\n")
-                  sys.exit(1)
-              changed = [
-                  line.strip()
-                  for line in subprocess.check_output(
-                      ["git", "diff", "--name-only", f"{base_sha}...{head_sha}"], text=True
-                  ).splitlines()
-                  if line.strip()
-              ]
-              matched = [p for p in changed if is_packaging_path(p)]
-              if matched:
-                  run_packaging = "true"
-                  print("Packaging dry-run triggered by changed files:")
-                  for path in matched:
-                      print(f"  - {path}")
-              else:
-                  run_packaging = "false"
-                  print(f"No packaging-sensitive files changed across {len(changed)} file(s); skipping dry-run.")
-          elif event_name == "schedule":
-              # Keep false while repository is private to conserve Actions minutes; flip to true when public.
-              run_packaging = "false"
-              print("Scheduled verification run: packaging dry-run disabled while repository is private.")
-          elif event_name == "workflow_dispatch":
-              run_packaging = "true" if os.environ.get("DISPATCH_RUN_PACKAGING", "").lower() == "true" else "false"
-              print(f"Manual dispatch run: run_packaging={run_packaging}")
-          else:
-              sys.stderr.write(f"Error: Unsupported event_name '{event_name}'.\n")
-              sys.exit(1)
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as fh:
-              fh.write(f"run_packaging={run_packaging}\n")
-              fh.write(f"source_date_epoch={source_date_epoch}\n")
-          PY
-
-  check-linux:
-    name: Build & Check (linux-x86_64)
+  check-linux-full:
+    name: Full Build & Check (linux-x86_64)
+    needs: [detect-scope]
+    if: needs.detect-scope.outputs.run_full_tests == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -192,8 +125,33 @@ jobs:
       - name: Run formatting, Checkstyle, baseline, smoke compilation, and full test suite
         run: ./gradlew --no-daemon --stacktrace check
 
-  test-windows:
-    name: Test (windows-x86_64)
+  check-docs-fast:
+    name: Docs & Guardrail Check (linux-x86_64)
+    needs: [detect-scope]
+    if: github.event_name == 'pull_request' && needs.detect-scope.outputs.run_full_tests == 'false'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
+
+      - name: Run documentation formatting and guardrail checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace spotlessMiscCheck \
+            :core:test --tests org.openreunion.RepositoryGuardrailTest \
+            :lwjgl3:test --tests org.openreunion.desktop.ReleaseNoticesAndAssetsTest
+
+  test-windows-full:
+    name: Full Test (windows-x86_64)
+    needs: [detect-scope]
+    if: needs.detect-scope.outputs.run_full_tests == 'true'
     runs-on: windows-2025
     steps:
       - name: Checkout repository
@@ -213,8 +171,10 @@ jobs:
           .\gradlew.bat --no-daemon --stacktrace test -x :headless:test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  test-macos:
-    name: Test (macos-arm64)
+  test-macos-full:
+    name: Full Test (macos-arm64)
+    needs: [detect-scope]
+    if: needs.detect-scope.outputs.run_full_tests == 'true'
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -231,41 +191,152 @@ jobs:
 
   package-dry-run:
     name: Package Dry-Run
-    needs: [detect-packaging]
-    if: needs.detect-packaging.outputs.run_packaging == 'true'
+    needs: [detect-scope]
+    if: needs.detect-scope.outputs.run_packaging == 'true'
     uses: ./.github/workflows/package.yml
     with:
       ref: ${{ github.ref }}
       version: "1.0.0-ci"
       numeric_version: "1.0.0"
-      source_date_epoch: ${{ needs.detect-packaging.outputs.source_date_epoch }}
+      source_date_epoch: ${{ needs.detect-scope.outputs.source_date_epoch }}
       upload_artifacts: false
+
+  check-linux:
+    name: Build & Check (linux-x86_64)
+    if: always() && github.event_name == 'pull_request'
+    needs: [detect-scope, check-linux-full, check-docs-fast]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Evaluate Linux build and check gate
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-scope.result }}
+          RUN_FULL_TESTS: ${{ needs.detect-scope.outputs.run_full_tests }}
+          FULL_RESULT: ${{ needs.check-linux-full.result }}
+          DOCS_RESULT: ${{ needs.check-docs-fast.result }}
+        run: |
+          set -euo pipefail
+          if [ "$DETECT_RESULT" != "success" ]; then
+            echo "Error: Detect Change Scope job did not succeed (result=$DETECT_RESULT)." >&2
+            exit 1
+          fi
+          if [ "$RUN_FULL_TESTS" = "true" ]; then
+            if [ "$FULL_RESULT" != "success" ] || [ "$DOCS_RESULT" != "skipped" ]; then
+              echo "Error: Full Linux build & check was required (full=$FULL_RESULT, docs=$DOCS_RESULT)." >&2
+              exit 1
+            fi
+            echo "Full Linux build and check succeeded."
+          elif [ "$RUN_FULL_TESTS" = "false" ]; then
+            if [ "$DOCS_RESULT" != "success" ] || [ "$FULL_RESULT" != "skipped" ]; then
+              echo "Error: Docs & guardrail check was required for docs-only PR (docs=$DOCS_RESULT, full=$FULL_RESULT)." >&2
+              exit 1
+            fi
+            echo "Docs-only pull request passed formatting and guardrail checks."
+          else
+            echo "Error: Unexpected run_full_tests output '$RUN_FULL_TESTS'." >&2
+            exit 1
+          fi
+
+  test-windows:
+    name: Test (windows-x86_64)
+    if: always() && github.event_name == 'pull_request'
+    needs: [detect-scope, test-windows-full]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Evaluate Windows test gate
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-scope.result }}
+          RUN_FULL_TESTS: ${{ needs.detect-scope.outputs.run_full_tests }}
+          WIN_RESULT: ${{ needs.test-windows-full.result }}
+        run: |
+          set -euo pipefail
+          if [ "$DETECT_RESULT" != "success" ]; then
+            echo "Error: Detect Change Scope job did not succeed (result=$DETECT_RESULT)." >&2
+            exit 1
+          fi
+          if [ "$RUN_FULL_TESTS" = "true" ]; then
+            if [ "$WIN_RESULT" != "success" ]; then
+              echo "Error: Full Windows test suite was required and did not succeed (result=$WIN_RESULT)." >&2
+              exit 1
+            fi
+            echo "Windows test suite succeeded."
+          elif [ "$RUN_FULL_TESTS" = "false" ]; then
+            if [ "$WIN_RESULT" != "skipped" ]; then
+              echo "Error: Unexpected test-windows-full result '$WIN_RESULT' for docs-only PR." >&2
+              exit 1
+            fi
+            echo "Docs-only pull request; Windows test suite skipped."
+          else
+            echo "Error: Unexpected run_full_tests output '$RUN_FULL_TESTS'." >&2
+            exit 1
+          fi
+
+  test-macos:
+    name: Test (macos-arm64)
+    if: always() && github.event_name == 'pull_request'
+    needs: [detect-scope, test-macos-full]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Evaluate macOS test gate
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect-scope.result }}
+          RUN_FULL_TESTS: ${{ needs.detect-scope.outputs.run_full_tests }}
+          MAC_RESULT: ${{ needs.test-macos-full.result }}
+        run: |
+          set -euo pipefail
+          if [ "$DETECT_RESULT" != "success" ]; then
+            echo "Error: Detect Change Scope job did not succeed (result=$DETECT_RESULT)." >&2
+            exit 1
+          fi
+          if [ "$RUN_FULL_TESTS" = "true" ]; then
+            if [ "$MAC_RESULT" != "success" ]; then
+              echo "Error: Full macOS test suite was required and did not succeed (result=$MAC_RESULT)." >&2
+              exit 1
+            fi
+            echo "macOS test suite succeeded."
+          elif [ "$RUN_FULL_TESTS" = "false" ]; then
+            if [ "$MAC_RESULT" != "skipped" ]; then
+              echo "Error: Unexpected test-macos-full result '$MAC_RESULT' for docs-only PR." >&2
+              exit 1
+            fi
+            echo "Docs-only pull request; macOS test suite skipped."
+          else
+            echo "Error: Unexpected run_full_tests output '$RUN_FULL_TESTS'." >&2
+            exit 1
+          fi
 
   packaging-gate:
     name: Packaging Dry-Run
-    if: always() && !cancelled() && github.event_name == 'pull_request'
-    needs: [detect-packaging, package-dry-run]
+    if: always() && github.event_name == 'pull_request'
+    needs: [detect-scope, package-dry-run]
     runs-on: ubuntu-24.04
     steps:
       - name: Evaluate packaging dry-run gate
         shell: bash
         env:
-          DETECT_RESULT: ${{ needs.detect-packaging.result }}
-          RUN_PACKAGING: ${{ needs.detect-packaging.outputs.run_packaging }}
+          DETECT_RESULT: ${{ needs.detect-scope.result }}
+          RUN_FULL_TESTS: ${{ needs.detect-scope.outputs.run_full_tests }}
+          RUN_PACKAGING: ${{ needs.detect-scope.outputs.run_packaging }}
           PACKAGE_RESULT: ${{ needs.package-dry-run.result }}
         run: |
           set -euo pipefail
           if [ "$DETECT_RESULT" != "success" ]; then
-            echo "Error: Detect Packaging Scope job did not succeed (result=$DETECT_RESULT)." >&2
+            echo "Error: Detect Change Scope job did not succeed (result=$DETECT_RESULT)." >&2
             exit 1
           fi
           if [ "$RUN_PACKAGING" = "true" ]; then
-            if [ "$PACKAGE_RESULT" != "success" ]; then
-              echo "Error: Packaging dry-run was required for this pull request and did not succeed (result=$PACKAGE_RESULT)." >&2
+            if [ "$RUN_FULL_TESTS" != "true" ] || [ "$PACKAGE_RESULT" != "success" ]; then
+              echo "Error: Packaging dry-run was required for this pull request and did not succeed (full=$RUN_FULL_TESTS, result=$PACKAGE_RESULT)." >&2
               exit 1
             fi
             echo "Packaging dry-run succeeded across all platforms."
           elif [ "$RUN_PACKAGING" = "false" ]; then
+            if [ "$RUN_FULL_TESTS" != "true" ] && [ "$RUN_FULL_TESTS" != "false" ]; then
+              echo "Error: Unexpected run_full_tests output '$RUN_FULL_TESTS'." >&2
+              exit 1
+            fi
             if [ "$PACKAGE_RESULT" != "skipped" ]; then
               echo "Error: Unexpected package-dry-run result '$PACKAGE_RESULT' when packaging dry-run was not requested." >&2
               exit 1

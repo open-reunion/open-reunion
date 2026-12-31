@@ -122,23 +122,46 @@ flowchart LR
 
 ### Pull request verification (`ci.yml`)
 
+`Detect Change Scope` runs `.github/scripts/ci_scope.py` (alongside the built-in self-tests for `ci_scope.py` and `verify_release_ci.py`) to route each pull request into either the docs-only fast path or full 3-OS verification while preserving five stable cancellation-safe Ruleset check names:
+
 | Check | Runner | Scope |
 | --- | --- | --- |
 | `DCO Sign-off` | `ubuntu-24.04` | Requires DCO 1.1 `Signed-off-by` trailers on all PR commits |
-| `Build & Check (linux-x86_64)` | `ubuntu-24.04` | `./gradlew --no-daemon --stacktrace check` (Spotless, baseline, all 12 Checkstyle tasks, smoke compilation, full test suite) |
-| `Test (windows-x86_64)` | `windows-2025` | `.\gradlew.bat --no-daemon --stacktrace test -x :headless:test` |
-| `Test (macos-arm64)` | `macos-15` | `./gradlew --no-daemon --stacktrace test -x :headless:test` |
-| `Packaging Dry-Run` | `ubuntu-24.04` + matrix | Calls `package.yml` (`1.0.0-ci`, no uploads) whenever build, packaging, icon, notice, or workflow files change; passes immediately otherwise |
+| `Build & Check (linux-x86_64)` | `ubuntu-24.04` | Gate for `Full Build & Check (linux-x86_64)` (`./gradlew --no-daemon --stacktrace check`) or, on docs-only PRs, `Docs & Guardrail Check (linux-x86_64)` (`spotlessMiscCheck`, `RepositoryGuardrailTest`, and `ReleaseNoticesAndAssetsTest`) |
+| `Test (windows-x86_64)` | `windows-2025` (gate on `ubuntu-24.04`) | Gate for `Full Test (windows-x86_64)` (`.\gradlew.bat --no-daemon --stacktrace test -x :headless:test`); skipped on docs-only PRs |
+| `Test (macos-arm64)` | `macos-15` (gate on `ubuntu-24.04`) | Gate for `Full Test (macos-arm64)` (`./gradlew --no-daemon --stacktrace test -x :headless:test`); skipped on docs-only PRs |
+| `Packaging Dry-Run` | `ubuntu-24.04` + matrix | Calls `package.yml` (`1.0.0-ci`, no uploads) whenever build, packaging, icon, notice, `.gitattributes`, workflow, or CI script files change; skipped otherwise |
 
-`ci.yml` also runs on a weekly Monday schedule against `main` and via `workflow_dispatch` (with optional `run_packaging: true`).
+- **Docs-only fast path (strict allowlist):** Regular non-executable files (`100644` or deleted `000000`) restricted strictly to `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.gitignore`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/SECURITY.md`, `docs/**/*.md`, and `.github/ISSUE_TEMPLATE/*.{yml,yaml,md}` run `DCO Sign-off` plus `Docs & Guardrail Check (linux-x86_64)` on Linux only.
+- **Fail-closed full verification:** Any code, resource, symlink, executable mode change, unknown file, empty diff, `.gitattributes`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.txt`, Gradle script, workflow, or `.github/scripts/` change — as well as all weekly Monday `schedule` and manual `workflow_dispatch` runs (with optional `run_packaging: true`) — runs full 3-OS verification.
+- **Cancellation-safe Ruleset gates:** The four gate jobs (`Build & Check (linux-x86_64)`, `Test (windows-x86_64)`, `Test (macos-arm64)`, and `Packaging Dry-Run`) always evaluate on pull requests without skipping on cancellation, so cancelling a worker job fails the corresponding gate.
 
 ### Tag-only release flow (`release.yml` + `package.yml`)
 
 1. Merge the up-to-date PR into `main` using a merge commit (`M`, whose tree matches `M^2`).
 2. Tag `M` as `v<SemVer>` (for example `v1.0.0-rc7` or `v1.0.0`) and push the tag.
-3. `release.yml:validate` verifies the tag format, confirms `M` is on `main`, checks that `M` is a 2-parent up-to-date merge commit with `M^{tree} == M^2^{tree}`, confirms all five `ci.yml` PR checks succeeded on `M^2`, and refuses to overwrite any published release.
+3. `release.yml:validate` verifies the tag format, confirms `M` is on `main`, runs `.github/scripts/verify_release_ci.py` to confirm `M` is a strict 2-parent up-to-date merge commit (`M^{tree} == M^2^{tree}`) backed by a green full 3-OS `ci.yml` pass — either directly on `M^2` / `M`, or by walking a strictly verified first-parent chain of docs-only merge commits (such as a pre-release `CHANGELOG.md` update) back to a full 3-OS `ci.yml` pass — and refuses to overwrite any published release.
 4. `package.yml` builds and smoke-probes all six Linux, Windows, and macOS distributions using tracked `ReleaseSmokeProbe.java`, then uploads distribution and runtime-metadata artefacts.
 5. `release.yml:publish-draft` verifies checksums, generates `SHA256SUMS.txt` and the bundled Temurin 25 provenance table, and creates or updates the GitHub draft release.
+
+### Day-to-day example (PR, merge, and tag)
+
+`.github/workflows/package.yml` (`Package`) is a reusable `workflow_call` helper; it never runs directly, so its own Actions tab stays empty and its jobs appear inside whichever `CI` or `Release` run called it.
+
+1. **Open a PR and push commits:** `CI` runs automatically on every push to the PR branch (cancelling superseded runs). Docs-only PRs run `DCO Sign-off` and `Docs & Guardrail Check (linux-x86_64)` on Linux only and pass all five Ruleset checks rapidly; ordinary game or UI PRs run full 3-OS verification while skipping `Package`; PRs touching build, Gradle, launcher, icon, notice, `.gitattributes`, workflow, or CI script files also run the full 3-OS `1.0.0-ci` dry-run without uploading artefacts.
+2. **Merge into `main`:** Click **Create a merge commit** once all five checks are green and the branch is up to date. No duplicate CI run fires on `main`; ordinary PRs stop here. A docs-only PR (such as updating `CHANGELOG.md` right before tagging) merged onto verified `main` can be tagged directly for release because `verify_release_ci.py` verifies the docs-only chain back to the preceding full green 3-OS CI pass.
+3. **Tag `main` when ready to release:** Pull `main`, create an annotated `v*` tag on the merge commit, and push it:
+
+   ```sh
+   git checkout main
+   git pull
+   git tag -a v1.0.0 -m "Open Reunion 1.0.0"
+   git push origin v1.0.0
+   ```
+
+4. **`Release` drafts the release (~3–4 minutes):** `Validate & Verify CI` verifies the merge commit and green CI (~9 seconds), calls `Package` (zero JUnit re-runs), checks SHA-256 hashes, and puts all six distributions plus `SHA256SUMS.txt` into a draft release for manual publication.
+
+Release tags must always be pushed onto merged `main` commits, never inside a PR branch; `Validate & Verify CI` rejects unmerged PR commits immediately in ~9 seconds.
 
 ## Desktop smoke tests
 

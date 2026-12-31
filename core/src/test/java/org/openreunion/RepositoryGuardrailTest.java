@@ -95,7 +95,13 @@ class RepositoryGuardrailTest {
     void documentationProseUsesBritishEnglish() throws IOException {
         Path repoRoot = resolveRepoRoot();
         var docFiles = new ArrayList<Path>();
-        for (String topLevel : List.of("README.md", "CONTRIBUTING.md", "AGENTS.md", "CHANGELOG.md")) {
+        for (String topLevel : List.of(
+                "README.md",
+                "CONTRIBUTING.md",
+                "AGENTS.md",
+                "CHANGELOG.md",
+                ".github/PULL_REQUEST_TEMPLATE.md",
+                ".github/SECURITY.md")) {
             Path candidate = repoRoot.resolve(topLevel);
             if (Files.isRegularFile(candidate)) {
                 docFiles.add(candidate);
@@ -105,6 +111,15 @@ class RepositoryGuardrailTest {
         if (Files.isDirectory(docsDir)) {
             try (Stream<Path> walk = Files.walk(docsDir)) {
                 walk.filter(Files::isRegularFile)
+                        .filter(p -> p.getFileName().toString().endsWith(".md"))
+                        .sorted()
+                        .forEach(docFiles::add);
+            }
+        }
+        Path issueTemplateDir = repoRoot.resolve(".github/ISSUE_TEMPLATE");
+        if (Files.isDirectory(issueTemplateDir)) {
+            try (Stream<Path> list = Files.list(issueTemplateDir)) {
+                list.filter(Files::isRegularFile)
                         .filter(p -> p.getFileName().toString().endsWith(".md"))
                         .sorted()
                         .forEach(docFiles::add);
