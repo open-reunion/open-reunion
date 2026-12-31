@@ -35,7 +35,10 @@ spotless {
                 '*.properties',
                 '**/*.properties',
                 '.gitignore',
-                '.gitattributes'
+                '.gitattributes',
+                '.github/**/*.yml',
+                '.github/**/*.yaml',
+                '.github/**/*.py'
 
         targetExclude '.gradle/**', '**/build/**'
 

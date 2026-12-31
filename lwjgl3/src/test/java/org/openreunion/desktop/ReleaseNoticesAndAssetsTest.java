@@ -118,6 +118,8 @@ class ReleaseNoticesAndAssetsTest {
 
         for (String relTemplate : List.of(
                 ".github/actions/setup-java-gradle/action.yml",
+                ".github/scripts/ci_scope.py",
+                ".github/scripts/verify_release_ci.py",
                 ".github/workflows/ci.yml",
                 ".github/workflows/package.yml",
                 ".github/workflows/release.yml",
@@ -296,25 +298,20 @@ class ReleaseNoticesAndAssetsTest {
 
     @Test
     @DisplayName(
-            "CI and release workflows enforce deduplicated verification, dry-run packaging, and tag-only merge-commit gating")
+            "CI and release workflows enforce deduplicated verification, docs fast path, and tag-only merge-commit gating")
     void ciAndReleaseWorkflowsEnforceDeduplicatedVerificationAndTagGate() throws IOException {
         Path repoRoot = resolveRepoRoot();
         String ciWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/ci.yml"));
         String packageWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/package.yml"));
         String releaseWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/release.yml"));
+        String ciScopeScript = readUtf8Lf(repoRoot.resolve(".github/scripts/ci_scope.py"));
+        String verifyReleaseCiScript = readUtf8Lf(repoRoot.resolve(".github/scripts/verify_release_ci.py"));
 
         assertThat(releaseWorkflow)
                 .contains(
                         "push:\n    tags:\n      - 'v*'",
                         "actions: read",
-                        "git rev-list --parents -n 1 HEAD",
-                        "git merge-base --is-ancestor",
-                        "HEAD^{tree}",
-                        "\"DCO Sign-off\"",
-                        "\"Build & Check (linux-x86_64)\"",
-                        "\"Test (windows-x86_64)\"",
-                        "\"Test (macos-arm64)\"",
-                        "\"Packaging Dry-Run\"",
+                        "python3 -B .github/scripts/verify_release_ci.py",
                         "uses: ./.github/workflows/package.yml",
                         "upload_artifacts: true")
                 .doesNotContain("workflow_dispatch")
@@ -331,6 +328,13 @@ class ReleaseNoticesAndAssetsTest {
                         "name: Test (windows-x86_64)",
                         "name: Test (macos-arm64)",
                         "name: Packaging Dry-Run",
+                        "name: Full Build & Check (linux-x86_64)",
+                        "name: Docs & Guardrail Check (linux-x86_64)",
+                        "name: Full Test (windows-x86_64)",
+                        "name: Full Test (macos-arm64)",
+                        "python3 -B .github/scripts/ci_scope.py self-test",
+                        "python3 -B .github/scripts/verify_release_ci.py self-test",
+                        "python3 -B .github/scripts/ci_scope.py classify-ci",
                         "ubuntu-24.04",
                         "windows-2025",
                         "macos-15",
@@ -339,7 +343,61 @@ class ReleaseNoticesAndAssetsTest {
                         "version: \"1.0.0-ci\"",
                         "numeric_version: \"1.0.0\"",
                         "upload_artifacts: false")
-                .doesNotContain("\n  push:\n");
+                .doesNotContain("\n  push:\n")
+                .doesNotContain("!cancelled()");
+
+        long gateAlwaysCount = Pattern.compile("(?m)^    if: always\\(\\) && github\\.event_name == 'pull_request'$")
+                .matcher(ciWorkflow)
+                .results()
+                .count();
+        assertThat(gateAlwaysCount)
+                .as("All 4 PR Ruleset gate jobs in ci.yml must declare cancellation-safe always() conditions")
+                .isEqualTo(4L);
+
+        int docsFastStart = ciWorkflow.indexOf("\n  check-docs-fast:\n");
+        int winFullStart = ciWorkflow.indexOf("\n  test-windows-full:\n");
+        assertThat(docsFastStart).isGreaterThan(0);
+        assertThat(winFullStart).isGreaterThan(docsFastStart);
+        assertThat(ciWorkflow.substring(docsFastStart, winFullStart))
+                .contains(
+                        "spotlessMiscCheck",
+                        "org.openreunion.RepositoryGuardrailTest",
+                        "org.openreunion.desktop.ReleaseNoticesAndAssetsTest");
+
+        assertThat(ciScopeScript)
+                .contains(
+                        "--no-renames",
+                        "--raw",
+                        "-z",
+                        "100644",
+                        "\".gitattributes\"",
+                        "\"LICENSE\"",
+                        "\"NOTICE\"",
+                        "\"THIRD-PARTY-NOTICES.txt\"",
+                        "\".github/workflows/\"",
+                        "\".github/actions/\"",
+                        "\".github/scripts/\"",
+                        "elif event == \"schedule\":",
+                        "elif event == \"workflow_dispatch\":",
+                        "\"rev-list\", \"--parents\", \"-n\", \"1\"",
+                        "\"merge-base\", \"--is-ancestor\"",
+                        "^{{tree}}");
+
+        assertThat(verifyReleaseCiScript)
+                .contains(
+                        "import ci_scope",
+                        "ci_scope.verify_up_to_date_merge",
+                        "\"DCO Sign-off\"",
+                        "\"Build & Check (linux-x86_64)\"",
+                        "\"Test (windows-x86_64)\"",
+                        "\"Test (macos-arm64)\"",
+                        "\"Packaging Dry-Run\"",
+                        "\"Full Build & Check (linux-x86_64)\"",
+                        "\"Full Test (windows-x86_64)\"",
+                        "\"Full Test (macos-arm64)\"",
+                        "\"Docs & Guardrail Check (linux-x86_64)\"",
+                        "len(matches) == 1",
+                        "^{{tree}}");
 
         assertThat(packageWorkflow)
                 .contains(
@@ -920,6 +978,7 @@ class ReleaseNoticesAndAssetsTest {
                 || name.endsWith(".txt")
                 || name.endsWith(".yml")
                 || name.endsWith(".yaml")
+                || name.endsWith(".py")
                 || name.endsWith(".sh")
                 || name.endsWith(".cmd")
                 || name.endsWith(".ps1")
