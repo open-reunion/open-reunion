@@ -30,16 +30,30 @@ public record PlaythroughScenarioContext(
 
     /** Admitted media source bound to a scenario context. */
     public sealed interface MediaBinding
-            permits MediaBinding.Synthetic, MediaBinding.AdmittedDirectory, MediaBinding.DualDirectories {
+            permits MediaBinding.Synthetic,
+                    MediaBinding.ProceduralSynthetic,
+                    MediaBinding.AdmittedDirectory,
+                    MediaBinding.DualDirectories {
         /** Resource-free synthetic testing mode. */
         record Synthetic() implements MediaBinding {}
+
+        /** Clean-room procedural-synthetic directory and recipe bound for CI proxy runs. */
+        record ProceduralSynthetic(Path root, MediaRecipe recipe, String admittedMediaDigest) implements MediaBinding {
+            public ProceduralSynthetic {
+                Objects.requireNonNull(root, "root");
+                Objects.requireNonNull(recipe, "recipe");
+                Objects.requireNonNull(admittedMediaDigest, "admittedMediaDigest");
+            }
+        }
 
         /** Read-only original media root for the requested single edition. */
         record AdmittedDirectory(Path root, PlaythroughMediaMode mode) implements MediaBinding {
             public AdmittedDirectory {
                 Objects.requireNonNull(root, "root");
                 Objects.requireNonNull(mode, "mode");
-                if (mode == PlaythroughMediaMode.SYNTHETIC || mode == PlaythroughMediaMode.DUAL_EDITION) {
+                if (mode == PlaythroughMediaMode.SYNTHETIC
+                        || mode == PlaythroughMediaMode.PROCEDURAL_SYNTHETIC
+                        || mode == PlaythroughMediaMode.DUAL_EDITION) {
                     throw new IllegalArgumentException("AdmittedDirectory requires FLOPPY or ENGLISH_CD, got " + mode);
                 }
             }
@@ -83,9 +97,11 @@ public record PlaythroughScenarioContext(
 
     /**
      * Creates a real-media {@link PlaySession} bound to {@code recipe}, {@code campaignSeed}, and {@code loadEntropy}.
+     * On {@link MediaBinding.ProceduralSynthetic}, the fixture's pinned bound recipe is used after null-checking
+     * {@code recipe}; prefer {@link #createBoundSession} when callers do not supply an edition-specific recipe.
      *
      * @throws IllegalStateException when this context is not bound to a single-edition
-     *     {@link MediaBinding.AdmittedDirectory}
+     *     {@link MediaBinding.AdmittedDirectory} or {@link MediaBinding.ProceduralSynthetic}
      */
     public PlaySession createMediaSession(
             ImprovementSelections improvements,
@@ -93,11 +109,38 @@ public record PlaythroughScenarioContext(
             long campaignSeed,
             SaveStorage saveStorage,
             LongSupplier loadEntropy) {
-        if (!(mediaBinding instanceof MediaBinding.AdmittedDirectory(Path root, PlaythroughMediaMode _))) {
-            throw new IllegalStateException(
-                    "Single-edition real-media session requires AdmittedDirectory binding, got " + mediaBinding);
+        Objects.requireNonNull(recipe, "recipe");
+        if (mediaBinding instanceof MediaBinding.AdmittedDirectory(Path root, PlaythroughMediaMode _)) {
+            return createMediaSessionForRoot(root, improvements, recipe, campaignSeed, saveStorage, loadEntropy);
         }
-        return createMediaSessionForRoot(root, improvements, recipe, campaignSeed, saveStorage, loadEntropy);
+        if (mediaBinding instanceof MediaBinding.ProceduralSynthetic(Path root, MediaRecipe boundRecipe, String _)) {
+            return createMediaSessionForRoot(root, improvements, boundRecipe, campaignSeed, saveStorage, loadEntropy);
+        }
+        throw new IllegalStateException("Single-edition media session requires AdmittedDirectory or "
+                + "ProceduralSynthetic binding, got " + mediaBinding);
+    }
+
+    /**
+     * Creates a {@link PlaySession} appropriate for the bound media mode, routing {@link MediaBinding.Synthetic} to
+     * {@link #createSyntheticSession} and {@link MediaBinding.ProceduralSynthetic} /
+     * {@link MediaBinding.AdmittedDirectory} through {@link PlaySession#forMediaTesting}.
+     */
+    public PlaySession createBoundSession(
+            ImprovementSelections improvements,
+            MediaRecipe realMediaRecipe,
+            long campaignSeed,
+            SaveStorage saveStorage,
+            LongSupplier loadEntropy) {
+        return switch (mediaBinding) {
+            case MediaBinding.Synthetic _ -> createSyntheticSession(improvements, campaignSeed, saveStorage);
+            case MediaBinding.ProceduralSynthetic(Path root, MediaRecipe recipe, String _) ->
+                createMediaSessionForRoot(root, improvements, recipe, campaignSeed, saveStorage, loadEntropy);
+            case MediaBinding.AdmittedDirectory(Path root, PlaythroughMediaMode _) ->
+                createMediaSessionForRoot(root, improvements, realMediaRecipe, campaignSeed, saveStorage, loadEntropy);
+            case MediaBinding.DualDirectories _ ->
+                throw new IllegalStateException(
+                        "DualDirectories requires explicit edition selection via createMediaSessionForRoot");
+        };
     }
 
     /**

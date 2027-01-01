@@ -156,29 +156,39 @@ public final class LeagueResolutionPolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, LeagueResolutionLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            LeagueResolutionLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         var recentCmds = new java.util.ArrayDeque<String>();
         while (true) {
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != LeagueResolutionLandmark.CLEAN_EXIT) {
-                return new RunResult(false, commands, goal + ": Reached DEFEAT_ENDING", projection);
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
             }
-            if (commands.size() >= maxSteps) {
-                return new RunResult(
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + diagnosticTail(projection) + " recent=" + recentCmds,
                         projection);
             }
@@ -189,25 +199,25 @@ public final class LeagueResolutionPolicy {
                     AntaresAndLeagueLandmark prefixGoal = eranAlliance
                             ? AntaresAndLeagueLandmark.ERAN_DEAL_SETTLED
                             : AntaresAndLeagueLandmark.LEAGUE_CONTACTED_AND_TIP_PAID;
-                    RunResult prefixRun = prefix.advanceUntil(session, prefixGoal, pause, maxSteps - commands.size());
-                    commands.addAll(prefixRun.commands());
+                    RunResult prefixRun = prefix.advanceUntil(
+                            session, prefixGoal, pause, hook.remainingDelegateSteps(baseCount, maxSteps), hook);
                     projection = prefixRun.projection();
                     if (!prefixRun.stopped()) {
-                        return new RunResult(false, commands, prefixRun.detail(), projection);
+                        return hook.finish(false, baseCount, prefixRun.detail(), projection);
                     }
                     if (pause.test(projection)) {
-                        return new RunResult(true, commands, "Paused before " + goal, projection);
+                        return hook.finish(true, baseCount, "Paused before " + goal, projection);
                     }
                     prefixSettled = true;
                     if (reached(goal, projection)) {
-                        return new RunResult(true, commands, "Reached " + goal, projection);
+                        return hook.finish(true, baseCount, "Reached " + goal, projection);
                     }
                     continue;
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             recentCmds.addLast(command.toString());
             if (recentCmds.size() > 8) {
                 recentCmds.removeFirst();
@@ -215,18 +225,17 @@ public final class LeagueResolutionPolicy {
             CommandOutcome outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            infraHelper.recordCommandOutcome(command, outcome, projection);
+            boolean spatialRetry = infraHelper.recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetry);
+            if (outcome.status() == CommandStatus.REJECTED && spatialRetry) {
+                continue;
+            }
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != LeagueResolutionLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                if (command instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())) {
-                    continue;
-                }
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }

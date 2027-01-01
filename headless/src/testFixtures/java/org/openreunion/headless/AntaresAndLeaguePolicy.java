@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,19 +106,29 @@ public final class AntaresAndLeaguePolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, AntaresAndLeagueLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            AntaresAndLeagueLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != AntaresAndLeagueLandmark.CLEAN_EXIT) {
@@ -144,9 +153,9 @@ public final class AntaresAndLeaguePolicy {
                                         .map(vf -> vf.factionId() + "@" + vf.bodyId() + "r" + vf.relation())
                                         .toList()
                         : "";
-                return new RunResult(false, commands, goal + ": Reached DEFEAT_ENDING" + defeatDiag, projection);
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING" + defeatDiag, projection);
             }
-            if (commands.size() >= maxSteps) {
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String diag = projection.campaign() instanceof CampaignView.Active a
                         ? " screen=" + projection.activeScreen()
                                 + " hours=" + a.elapsedHours()
@@ -165,44 +174,48 @@ public final class AntaresAndLeaguePolicy {
                                 + " airDone=" + DefenceSupport.done(a, "aircraft")
                                 + " jobs=" + a.economy().spaceLocal().activeJobs()
                         : "";
-                return new RunResult(false, commands, "Step budget exhausted before " + goal + diag, projection);
+                return hook.finish(false, baseCount, "Step budget exhausted before " + goal + diag, projection);
             }
             if (!prefixConquered) {
                 RunResult prefixRun = prefix.advanceUntil(
-                        session, MorgrulConquestLandmark.MORGRUL_CONQUERED, pause, maxSteps - commands.size());
-                commands.addAll(prefixRun.commands());
+                        session,
+                        MorgrulConquestLandmark.MORGRUL_CONQUERED,
+                        pause,
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = prefixRun.projection();
                 if (!prefixRun.stopped()) {
-                    return new RunResult(false, commands, prefixRun.detail(), projection);
+                    return hook.finish(false, baseCount, prefixRun.detail(), projection);
                 }
                 if (pause.test(projection)) {
-                    return new RunResult(true, commands, "Paused before " + goal, projection);
+                    return hook.finish(true, baseCount, "Paused before " + goal, projection);
                 }
                 prefixConquered = true;
                 if (reached(goal, projection)) {
-                    return new RunResult(true, commands, "Reached " + goal, projection);
+                    return hook.finish(true, baseCount, "Reached " + goal, projection);
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             CommandOutcome outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             boolean placementAdvanced = recordPlacementOutcome(command, outcome);
             projection = outcome.projection();
+            boolean spatialRetryFlag = command instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail());
             boolean infraAdvanced = infraHelper.recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetryFlag && (placementAdvanced || infraAdvanced));
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != AntaresAndLeagueLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                if ((placementAdvanced || infraAdvanced)
-                        && command instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())) {
+                if (spatialRetryFlag && (placementAdvanced || infraAdvanced)) {
                     continue;
                 }
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }

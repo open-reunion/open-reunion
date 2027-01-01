@@ -4,6 +4,8 @@ package org.openreunion.headless.playthrough;
 public enum PlaythroughMediaMode {
     /** Resource-free deterministic synthetic fixture session. */
     SYNTHETIC,
+    /** Clean-room procedural-synthetic {@code MediaRecipe} exercising admission, INIT, and 47 procedural MAPs. */
+    PROCEDURAL_SYNTHETIC,
     /** Original Floppy media directory admission. */
     FLOPPY,
     /** Official English CD media directory admission. */

@@ -1,7 +1,6 @@
 package org.openreunion.headless;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -150,29 +149,39 @@ public final class RigelToEarthPolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, RigelToEarthLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            RigelToEarthLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         var recentCmds = new ArrayDeque<String>();
         while (true) {
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != RigelToEarthLandmark.CLEAN_EXIT) {
-                return new RunResult(false, commands, goal + ": Reached DEFEAT_ENDING", projection);
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
             }
-            if (commands.size() >= maxSteps) {
-                return new RunResult(
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + diagnosticTail(projection) + " recent=" + recentCmds,
                         projection);
             }
@@ -181,25 +190,28 @@ public final class RigelToEarthPolicy {
                     prefixSettled = true;
                 } else {
                     RunResult prefixRun = prefix.advanceUntil(
-                            session, LeagueResolutionLandmark.LEAGUE_RESOLVED, pause, maxSteps - commands.size());
-                    commands.addAll(prefixRun.commands());
+                            session,
+                            LeagueResolutionLandmark.LEAGUE_RESOLVED,
+                            pause,
+                            hook.remainingDelegateSteps(baseCount, maxSteps),
+                            hook);
                     projection = prefixRun.projection();
                     if (!prefixRun.stopped()) {
-                        return new RunResult(false, commands, prefixRun.detail(), projection);
+                        return hook.finish(false, baseCount, prefixRun.detail(), projection);
                     }
                     if (pause.test(projection)) {
-                        return new RunResult(true, commands, "Paused before " + goal, projection);
+                        return hook.finish(true, baseCount, "Paused before " + goal, projection);
                     }
                     prefixSettled = true;
                     if (reached(goal, projection)) {
-                        return new RunResult(true, commands, "Reached " + goal, projection);
+                        return hook.finish(true, baseCount, "Reached " + goal, projection);
                     }
                     continue;
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             recentCmds.addLast(command.toString());
             if (recentCmds.size() > 8) {
                 recentCmds.removeFirst();
@@ -209,18 +221,19 @@ public final class RigelToEarthPolicy {
             boolean placementAdvanced = recordPlacementOutcome(command, outcome);
             projection = outcome.projection();
             boolean infraAdvanced = infraHelper.recordCommandOutcome(command, outcome, projection);
+            boolean spatialRetryFlag = command instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail());
+            hook.record(command, before, outcome, spatialRetryFlag && (placementAdvanced || infraAdvanced));
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != RigelToEarthLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                if ((placementAdvanced || infraAdvanced)
-                        && command instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())) {
+                if (spatialRetryFlag && (placementAdvanced || infraAdvanced)) {
                     continue;
                 }
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }

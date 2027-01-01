@@ -167,8 +167,8 @@ public final class PlaythroughSuiteRunner {
         }
     }
 
-    /** Optional read-only original media roots available to scenarios in a suite run. */
-    public record MediaRoots(MediaRoot floppy, MediaRoot englishCd) {
+    /** Optional read-only original or procedural-synthetic media roots available to scenarios in a suite run. */
+    public static final class MediaRoots {
         /** Media root presence state without null fields. */
         public sealed interface MediaRoot permits MediaRoot.Unavailable, MediaRoot.Directory {
             /** Media root is absent in this environment. */
@@ -182,9 +182,42 @@ public final class PlaythroughSuiteRunner {
             }
         }
 
-        public MediaRoots {
-            Objects.requireNonNull(floppy, "floppy");
-            Objects.requireNonNull(englishCd, "englishCd");
+        private final MediaRoot floppy;
+        private final MediaRoot englishCd;
+        private final ProceduralSyntheticMediaFixture.MaterialisedFixture proceduralFixture;
+
+        public MediaRoots(MediaRoot floppy, MediaRoot englishCd) {
+            this(floppy, englishCd, null);
+        }
+
+        private MediaRoots(
+                MediaRoot floppy,
+                MediaRoot englishCd,
+                ProceduralSyntheticMediaFixture.MaterialisedFixture proceduralFixture) {
+            this.floppy = Objects.requireNonNull(floppy, "floppy");
+            this.englishCd = Objects.requireNonNull(englishCd, "englishCd");
+            this.proceduralFixture = proceduralFixture;
+        }
+
+        /** Returns the configured Floppy media root. */
+        public MediaRoot floppy() {
+            return floppy;
+        }
+
+        /** Returns the configured Official English CD media root. */
+        public MediaRoot englishCd() {
+            return englishCd;
+        }
+
+        /** Returns the pre-materialised procedural-synthetic fixture if configured. */
+        public Optional<ProceduralSyntheticMediaFixture.MaterialisedFixture> proceduralFixture() {
+            return Optional.ofNullable(proceduralFixture);
+        }
+
+        /** Returns a copy with the given materialised procedural-synthetic fixture attached. */
+        public MediaRoots withProceduralFixture(ProceduralSyntheticMediaFixture.MaterialisedFixture fixture) {
+            Objects.requireNonNull(fixture, "fixture");
+            return new MediaRoots(floppy, englishCd, fixture);
         }
 
         /** Creates media roots for pure synthetic scenarios with no original media directories. */
@@ -198,6 +231,25 @@ public final class PlaythroughSuiteRunner {
             MediaRoot floppyRoot =
                     Files.isDirectory(floppyDir) ? new MediaRoot.Directory(floppyDir) : new MediaRoot.Unavailable();
             return new MediaRoots(floppyRoot, new MediaRoot.Unavailable());
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof MediaRoots that
+                    && floppy.equals(that.floppy)
+                    && englishCd.equals(that.englishCd)
+                    && Objects.equals(proceduralFixture, that.proceduralFixture);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(floppy, englishCd, proceduralFixture);
+        }
+
+        @Override
+        public String toString() {
+            return "MediaRoots[floppy=" + floppy + ", englishCd=" + englishCd + ", procedural="
+                    + (proceduralFixture != null) + "]";
         }
     }
 
@@ -341,6 +393,18 @@ public final class PlaythroughSuiteRunner {
             throw new UncheckedIOException("Failed creating playthrough run root " + runRoot, ex);
         }
 
+        // Materialise procedural-synthetic media once on the coordinator thread before worker submission so
+        // concurrent workers never race writing the shared fallback directory.
+        MediaRoots effectiveMediaRoots = mediaRoots;
+        if (mediaRoots.proceduralFixture().isEmpty()
+                && orderedScenarios.stream()
+                        .anyMatch(s -> s.mediaMode() == PlaythroughMediaMode.PROCEDURAL_SYNTHETIC)) {
+            var fixture = ProceduralSyntheticMediaFixture.materialise(
+                    runRoot.resolve("_procedural-synthetic-media"), catalogue);
+            effectiveMediaRoots = mediaRoots.withProceduralFixture(fixture);
+        }
+        final MediaRoots workerMediaRoots = effectiveMediaRoots;
+
         long suiteStartNanos = System.nanoTime();
         List<PlaythroughScenarioResult> collected = new ArrayList<>(orderedScenarios.size());
         ThreadFactory factory =
@@ -352,7 +416,7 @@ public final class PlaythroughSuiteRunner {
             try {
                 for (PlaythroughScenario scenario : orderedScenarios) {
                     Future<PlaythroughScenarioResult> future = completionService.submit(
-                            () -> runIsolatedScenario(scenario, catalogue, seed, runRoot, mediaRoots));
+                            () -> runIsolatedScenario(scenario, catalogue, seed, runRoot, workerMediaRoots));
                     scenarioByFuture.put(future, scenario);
                 }
                 for (int i = 0; i < orderedScenarios.size(); i++) {
@@ -423,6 +487,7 @@ public final class PlaythroughSuiteRunner {
                 result.classification().name(),
                 result.mediaMode().name(),
                 result.seed(),
+                result.commandsExecuted(),
                 result.stepsExecuted(),
                 result.checkpointsVerified(),
                 result.elapsedMillis(),
@@ -461,6 +526,7 @@ public final class PlaythroughSuiteRunner {
             String classification,
             String mediaMode,
             long seed,
+            long commandsExecuted,
             int stepsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
@@ -488,7 +554,7 @@ public final class PlaythroughSuiteRunner {
                     threadName,
                     missingReason.get());
         }
-        MediaBinding binding = createMediaBinding(scenario.mediaMode(), mediaRoots);
+        MediaBinding binding = createMediaBinding(scenario.mediaMode(), mediaRoots, catalogue, runRoot);
 
         Path scenarioDir = runRoot.resolve(PlaythroughScenarioContext.sanitiseSegment(scenario.scenarioId()));
         Path workDir = scenarioDir.resolve("work");
@@ -550,7 +616,7 @@ public final class PlaythroughSuiteRunner {
 
     private static Optional<String> missingMediaReason(PlaythroughMediaMode mode, MediaRoots mediaRoots) {
         return switch (mode) {
-            case SYNTHETIC -> Optional.empty();
+            case SYNTHETIC, PROCEDURAL_SYNTHETIC -> Optional.empty();
             case FLOPPY ->
                 mediaRoots.floppy() instanceof MediaRoots.MediaRoot.Directory
                         ? Optional.empty()
@@ -568,9 +634,18 @@ public final class PlaythroughSuiteRunner {
         };
     }
 
-    private static MediaBinding createMediaBinding(PlaythroughMediaMode mode, MediaRoots mediaRoots) {
+    private static MediaBinding createMediaBinding(
+            PlaythroughMediaMode mode, MediaRoots mediaRoots, DefinitionCatalogue catalogue, Path runRoot) {
         return switch (mode) {
             case SYNTHETIC -> new MediaBinding.Synthetic();
+            case PROCEDURAL_SYNTHETIC -> {
+                var fixture = mediaRoots
+                        .proceduralFixture()
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Procedural-synthetic fixture was not materialised before worker execution"));
+                yield new MediaBinding.ProceduralSynthetic(
+                        fixture.rootDir(), fixture.recipe(), fixture.admittedMediaDigest());
+            }
             case FLOPPY ->
                 new MediaBinding.AdmittedDirectory(
                         ((MediaRoots.MediaRoot.Directory) mediaRoots.floppy()).path(), PlaythroughMediaMode.FLOPPY);

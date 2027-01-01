@@ -321,69 +321,86 @@ public final class LiberationPolicy {
         return advanceUntil(session, goal, _ -> false, maxSteps);
     }
 
+    /** Advances {@code session} within {@code maxSteps} until reaching {@code goal}, reporting via {@code hook}. */
+    public CampaignPlaythroughPolicy.RunResult advanceTo(
+            PlaySession session, LiberationLandmark goal, int maxSteps, PolicyRunHook hook) {
+        return advanceUntil(session, goal, _ -> false, maxSteps, hook);
+    }
+
     /**
      * Advances {@code session} within {@code maxSteps} until either {@code goal} or {@code pause} evaluates true on
      * public observations.
      */
     public CampaignPlaythroughPolicy.RunResult advanceUntil(
             PlaySession session, LiberationLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    /**
+     * Advances {@code session} within {@code maxSteps} until either {@code goal} or {@code pause} evaluates true on
+     * public observations, recording commands and observations into {@code hook}.
+     */
+    public CampaignPlaythroughPolicy.RunResult advanceUntil(
+            PlaySession session,
+            LiberationLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps <= 0) {
             throw new IllegalArgumentException("maxSteps must be positive: " + maxSteps);
         }
 
-        var executed = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         SessionProjection projection = session.gateway().readProjection();
         syncStateFromProjection(projection);
         if (reached(goal, projection) || pause.test(projection)) {
-            return new CampaignPlaythroughPolicy.RunResult(
-                    true, List.copyOf(executed), "Reached " + goal + " immediately", projection);
+            return hook.finish(true, baseCount, "Reached " + goal + " immediately", projection);
         }
 
         if (!prefixSettled && !isAlreadyPastEarthReady(projection)) {
-            while (!(projection.campaign() instanceof CampaignView.Active) && executed.size() < maxSteps) {
+            while (!(projection.campaign() instanceof CampaignView.Active)
+                    && hook.remainingSteps(baseCount, maxSteps) > 0L) {
+                var before = projection;
                 GameCommand intro = choose(goal, projection);
-                executed.add(intro);
                 CommandOutcome outcome = session.gateway()
                         .submit(CommandEnvelope.of(session.sessionId(), CommandSource.HEADLESS, intro));
                 projection = outcome.projection();
+                hook.record(intro, before, outcome, false);
                 if (outcome.status() != CommandStatus.APPLIED && outcome.status() != CommandStatus.TERMINAL) {
-                    return new CampaignPlaythroughPolicy.RunResult(
+                    return hook.finish(
                             false,
-                            List.copyOf(executed),
+                            baseCount,
                             "Intro command rejected: " + intro + " -> " + outcome.detail(),
                             projection);
                 }
                 syncStateFromProjection(projection);
                 if (reached(goal, projection) || pause.test(projection)) {
-                    return new CampaignPlaythroughPolicy.RunResult(
+                    return hook.finish(
                             true,
-                            List.copyOf(executed),
-                            "Stopped at milestone (" + executed.size() + " cmds)",
+                            baseCount,
+                            "Stopped at milestone (" + (hook.commandsExecuted() - baseCount) + " cmds)",
                             projection);
                 }
             }
             if (!(projection.campaign() instanceof CampaignView.Active)) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        false,
-                        List.copyOf(executed),
-                        "Step budget " + maxSteps + " exhausted before campaign start",
-                        projection);
+                return hook.finish(
+                        false, baseCount, "Step budget " + maxSteps + " exhausted before campaign start", projection);
             }
             Predicate<SessionProjection> prefixStop = proj ->
                     pause.test(proj) || (goal == LiberationLandmark.EARTH_ASSAULT_READY && isEarthAssaultReady(proj));
-            int remainingBudget = Math.max(1, maxSteps - executed.size());
-            CampaignPlaythroughPolicy.RunResult prefixRun =
-                    prefix.advanceUntil(session, RigelToEarthLandmark.EARTH_ASSAULT_READY, prefixStop, remainingBudget);
-            executed.addAll(prefixRun.commands());
+            int remainingBudget = hook.remainingDelegateSteps(baseCount, maxSteps);
+            CampaignPlaythroughPolicy.RunResult prefixRun = prefix.advanceUntil(
+                    session, RigelToEarthLandmark.EARTH_ASSAULT_READY, prefixStop, remainingBudget, hook);
             projection = prefixRun.projection();
             syncStateFromProjection(projection);
             if (!prefixRun.stopped()) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Prefix stalled before EARTH_ASSAULT_READY: " + prefixRun.detail(),
                         projection);
             }
@@ -391,25 +408,25 @@ public final class LiberationPolicy {
                 prefixSettled = true;
             }
             if (reached(goal, projection) || pause.test(projection)) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        true, List.copyOf(executed), "Stopped at milestone (" + executed.size() + " cmds)", projection);
+                return hook.finish(
+                        true,
+                        baseCount,
+                        "Stopped at milestone (" + (hook.commandsExecuted() - baseCount) + " cmds)",
+                        projection);
             }
         } else {
             prefixSettled = true;
         }
 
-        while (executed.size() < maxSteps) {
+        while (hook.remainingSteps(baseCount, maxSteps) > 0L) {
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != LiberationLandmark.CLEAN_EXIT) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        false,
-                        List.copyOf(executed),
-                        "Session exited unexpectedly at " + projection.revision(),
-                        projection);
+                return hook.finish(
+                        false, baseCount, "Session exited unexpectedly at " + projection.revision(), projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Reached DEFEAT_ENDING before "
                                 + goal
                                 + " homeWins="
@@ -418,6 +435,7 @@ public final class LiberationPolicy {
                                 + traceEvents,
                         projection);
             }
+            var before = projection;
             GameCommand next = choose(goal, projection);
             boolean endingLossBattle = projection.activeScreen() == NavigationScreen.GROUND_COMBAT_RESULT
                     && next instanceof GameCommand.EndGroundBattle
@@ -433,10 +451,14 @@ public final class LiberationPolicy {
                     && active.economy().groundCombat().result().playerWon()
                     && HOME.equals(active.economy().groundCombat().result().battleBodyId());
 
-            executed.add(next);
             CommandOutcome outcome =
                     session.gateway().submit(CommandEnvelope.of(session.sessionId(), CommandSource.HEADLESS, next));
             projection = outcome.projection();
+            boolean spatialRetry = next instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+                    && placementAttempts + 1 < MAX_PLACEMENT_CELLS;
+            hook.record(next, before, outcome, spatialRetry);
 
             if (outcome.status() == CommandStatus.APPLIED || outcome.status() == CommandStatus.TERMINAL) {
                 if (next instanceof GameCommand.PlaceFacility) {
@@ -469,9 +491,7 @@ public final class LiberationPolicy {
                     wave2OrdersPlaced = true;
                 }
             } else {
-                if (next instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
-                        && placementAttempts + 1 < MAX_PLACEMENT_CELLS) {
+                if (spatialRetry) {
                     placementCell = (placementCell + 1) % MAX_PLACEMENT_CELLS;
                     placementAttempts++;
                     syncStateFromProjection(projection);
@@ -481,9 +501,9 @@ public final class LiberationPolicy {
                     syncStateFromProjection(projection);
                     continue;
                 }
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Rejected command "
                                 + next
                                 + ": "
@@ -498,9 +518,9 @@ public final class LiberationPolicy {
 
             syncStateFromProjection(projection);
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Reached DEFEAT_ENDING after "
                                 + next
                                 + " homeWins="
@@ -510,16 +530,15 @@ public final class LiberationPolicy {
                         projection);
             }
             if (reached(goal, projection) || pause.test(projection)) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         true,
-                        List.copyOf(executed),
-                        "Reached " + goal + " in " + executed.size() + " commands",
+                        baseCount,
+                        "Reached " + goal + " in " + (hook.commandsExecuted() - baseCount) + " commands",
                         projection);
             }
         }
 
-        return new CampaignPlaythroughPolicy.RunResult(
-                false, List.copyOf(executed), buildExhaustionDetail(goal, maxSteps, projection), projection);
+        return hook.finish(false, baseCount, buildExhaustionDetail(goal, maxSteps, projection), projection);
     }
 
     private String buildExhaustionDetail(LiberationLandmark goal, int maxSteps, SessionProjection projection) {

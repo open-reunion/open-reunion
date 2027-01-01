@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -119,20 +118,30 @@ public final class MorgrulConquestPolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, MorgrulConquestLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            MorgrulConquestLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
             observeProjection(projection);
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != MorgrulConquestLandmark.CLEAN_EXIT
@@ -170,9 +179,9 @@ public final class MorgrulConquestPolicy {
                         + ", morgrulAttacks="
                         + morgrulAttacks
                         + ")";
-                return new RunResult(false, commands, detail, projection);
+                return hook.finish(false, baseCount, detail, projection);
             }
-            if (commands.size() >= maxSteps) {
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String diag = projection.campaign() instanceof CampaignView.Active a
                         ? " stage[gLoss=" + groundLossEndedToStarMap
                                 + ", dock=" + groundLossDockedAtHome
@@ -188,9 +197,9 @@ public final class MorgrulConquestPolicy {
                                 + " res="
                                 + a.resources()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + diag,
                         projection);
             }
@@ -203,38 +212,39 @@ public final class MorgrulConquestPolicy {
                         session,
                         OffensiveSpaceRetryLandmark.RECALLED_AND_DOCKED_AT_HOME,
                         pause,
-                        maxSteps - commands.size());
-                commands.addAll(prefixRun.commands());
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = prefixRun.projection();
                 if (!prefixRun.stopped()) {
-                    return new RunResult(false, commands, prefixRun.detail(), projection);
+                    return hook.finish(false, baseCount, prefixRun.detail(), projection);
                 }
                 observeProjection(projection);
                 if (pause.test(projection)) {
-                    return new RunResult(true, commands, "Paused before " + goal, projection);
+                    return hook.finish(true, baseCount, "Paused before " + goal, projection);
                 }
                 spaceLossRecalledAtHome = true;
                 if (reached(goal, projection)) {
-                    return new RunResult(true, commands, "Reached " + goal, projection);
+                    return hook.finish(true, baseCount, "Reached " + goal, projection);
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             CommandOutcome outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             recordOutcome(command, outcome, projection);
             projection = outcome.projection();
-            if (infraHelper.recordCommandOutcome(command, outcome, projection)) {
+            boolean spatialRetry = infraHelper.recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetry);
+            if (spatialRetry) {
                 continue;
             }
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != MorgrulConquestLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }

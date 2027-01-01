@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -69,24 +68,38 @@ public final class GroundDefencePolicy {
     /** Advances to {@code target} or until {@code pause} evaluates true on public state. */
     public RunResult advanceUntil(
             PlaySession session, GroundDefenceLandmark target, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, target, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            GroundDefenceLandmark target,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
             if (nextLandmark > target.ordinal() || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached requested observation", projection);
+                return hook.finish(true, baseCount, "Reached requested observation", projection);
             }
             GroundDefenceLandmark goal = LANDMARKS[nextLandmark];
-            if (commands.size() == maxSteps) {
+            if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
+                    && target != GroundDefenceLandmark.CLEAN_EXIT) {
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
+            }
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String visible = projection.campaign() instanceof CampaignView.Active active
                         ? " at hour " + active.elapsedHours() + ", " + active.resources()
                                 + DefenceSupport.findFleet(active, VANGUARD)
@@ -107,41 +120,45 @@ public final class GroundDefencePolicy {
                                 + ", notice "
                                 + active.pendingNotice()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + visible,
                         projection);
             }
             if (goal == GroundDefenceLandmark.OFFENSIVE_ASSAULT_READY) {
                 var run = prefix.advanceUntil(
-                        session, PaidIntelligenceLandmark.OFFENSIVE_ASSAULT_READY, pause, maxSteps - commands.size());
-                commands.addAll(run.commands());
+                        session,
+                        PaidIntelligenceLandmark.OFFENSIVE_ASSAULT_READY,
+                        pause,
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = run.projection();
                 if (!run.stopped()) {
-                    return new RunResult(false, commands, run.detail(), projection);
+                    return hook.finish(false, baseCount, run.detail(), projection);
                 }
                 if (pause.test(projection) && !reached(goal, projection)) {
-                    return new RunResult(true, commands, run.detail(), projection);
+                    return hook.finish(true, baseCount, run.detail(), projection);
                 }
                 continue;
             }
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
+            hook.record(command, before, outcome, false);
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != GroundDefenceLandmark.CLEAN_EXIT) {
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
-                        goal + ": Campaign exited before reaching goal after " + commands.size() + " cmds (last="
-                                + command + ")",
+                        baseCount,
+                        goal + ": Campaign exited before reaching goal after " + (hook.commandsExecuted() - baseCount)
+                                + " cmds (last=" + command + ")",
                         projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }

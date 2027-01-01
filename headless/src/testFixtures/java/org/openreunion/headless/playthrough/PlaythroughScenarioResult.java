@@ -16,7 +16,7 @@ public final class PlaythroughScenarioResult {
     private final PlaythroughClassification classification;
     private final PlaythroughMediaMode mediaMode;
     private final long seed;
-    private final int stepsExecuted;
+    private final long commandsExecuted;
     private final int checkpointsVerified;
     private final long elapsedMillis;
     private final String workerThread;
@@ -31,7 +31,7 @@ public final class PlaythroughScenarioResult {
             PlaythroughClassification classification,
             PlaythroughMediaMode mediaMode,
             long seed,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -44,7 +44,7 @@ public final class PlaythroughScenarioResult {
         this.classification = Objects.requireNonNull(classification, "classification");
         this.mediaMode = Objects.requireNonNull(mediaMode, "mediaMode");
         this.seed = seed;
-        this.stepsExecuted = Math.max(0, stepsExecuted);
+        this.commandsExecuted = Math.max(0L, commandsExecuted);
         this.checkpointsVerified = Math.max(0, checkpointsVerified);
         this.elapsedMillis = Math.max(0L, elapsedMillis);
         this.workerThread = requireNonBlank(workerThread, "workerThread");
@@ -55,10 +55,10 @@ public final class PlaythroughScenarioResult {
 
     /** Creates a verified passing scenario result whose timing and worker thread are stamped by the suite runner. */
     public static PlaythroughScenarioResult passed(
-            PlaythroughScenario scenario, int stepsExecuted, int checkpointsVerified, String summary) {
+            PlaythroughScenario scenario, long commandsExecuted, int checkpointsVerified, String summary) {
         return passed(
                 scenario,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 0L,
                 Thread.currentThread().getName(),
@@ -68,7 +68,7 @@ public final class PlaythroughScenarioResult {
     /** Creates a verified passing scenario result. */
     static PlaythroughScenarioResult passed(
             PlaythroughScenario scenario,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -81,7 +81,7 @@ public final class PlaythroughScenarioResult {
                 PlaythroughClassification.VERIFIED,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -96,14 +96,34 @@ public final class PlaythroughScenarioResult {
             PlaythroughClassification classification,
             String summary,
             String failureDetail) {
-        return failed(scenario, classification, 0, 0, 0L, Thread.currentThread().getName(), summary, failureDetail);
+        return failed(
+                scenario, classification, 0L, 0, 0L, Thread.currentThread().getName(), summary, failureDetail);
+    }
+
+    /** Creates a failing scenario result with exact executed command and checkpoint counts. */
+    public static PlaythroughScenarioResult failed(
+            PlaythroughScenario scenario,
+            PlaythroughClassification classification,
+            long commandsExecuted,
+            int checkpointsVerified,
+            String summary,
+            String failureDetail) {
+        return failed(
+                scenario,
+                classification,
+                commandsExecuted,
+                checkpointsVerified,
+                0L,
+                Thread.currentThread().getName(),
+                summary,
+                failureDetail);
     }
 
     /** Creates a failing scenario result without an underlying throwable. */
     static PlaythroughScenarioResult failed(
             PlaythroughScenario scenario,
             PlaythroughClassification classification,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -117,7 +137,7 @@ public final class PlaythroughScenarioResult {
                 classification,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -130,7 +150,7 @@ public final class PlaythroughScenarioResult {
     static PlaythroughScenarioResult failed(
             PlaythroughScenario scenario,
             PlaythroughClassification classification,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -146,7 +166,7 @@ public final class PlaythroughScenarioResult {
                 classification,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -188,7 +208,7 @@ public final class PlaythroughScenarioResult {
                 classification,
                 mediaMode,
                 seed,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 measuredElapsedMillis,
                 executingThread,
@@ -227,9 +247,14 @@ public final class PlaythroughScenarioResult {
         return seed;
     }
 
+    /** Returns the exact number of gameplay or command steps executed by this scenario. */
+    public long commandsExecuted() {
+        return commandsExecuted;
+    }
+
     /** Returns the number of gameplay or command steps executed by this scenario. */
     public int stepsExecuted() {
-        return stepsExecuted;
+        return Math.toIntExact(commandsExecuted);
     }
 
     /** Returns the number of ephemeral checkpoints verified by this scenario. */
@@ -274,7 +299,7 @@ public final class PlaythroughScenarioResult {
     public boolean equals(Object other) {
         return other instanceof PlaythroughScenarioResult that
                 && seed == that.seed
-                && stepsExecuted == that.stepsExecuted
+                && commandsExecuted == that.commandsExecuted
                 && checkpointsVerified == that.checkpointsVerified
                 && elapsedMillis == that.elapsedMillis
                 && scenarioId.equals(that.scenarioId)
@@ -296,7 +321,7 @@ public final class PlaythroughScenarioResult {
                 classification,
                 mediaMode,
                 seed,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -312,7 +337,7 @@ public final class PlaythroughScenarioResult {
                 + ", classification=" + classification
                 + ", mediaMode=" + mediaMode
                 + ", seed=" + seed
-                + ", stepsExecuted=" + stepsExecuted
+                + ", commandsExecuted=" + commandsExecuted
                 + ", checkpointsVerified=" + checkpointsVerified
                 + ", elapsedMillis=" + elapsedMillis
                 + ", workerThread=" + workerThread

@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -78,14 +77,28 @@ public final class CampaignPlaythroughPolicy {
         return new CampaignPlaythroughPolicy(this);
     }
 
-    /** Outcome of a bounded run, including the last visible state and the number of command attempts. */
-    public record RunResult(boolean stopped, List<GameCommand> commands, String detail, SessionProjection projection) {
+    /** Outcome of a bounded run, including the last visible state and the exact number of command attempts. */
+    public record RunResult(
+            boolean stopped,
+            List<GameCommand> commands,
+            long commandsExecuted,
+            String detail,
+            SessionProjection projection) {
         public RunResult {
             commands = List.copyOf(commands);
+            if (commandsExecuted < commands.size()) {
+                throw new IllegalArgumentException("commandsExecuted (" + commandsExecuted
+                        + ") must be >= commands.size() (" + commands.size() + ")");
+            }
+        }
+
+        /** Creates a result whose {@code commandsExecuted} equals {@code commands.size()}. */
+        public RunResult(boolean stopped, List<GameCommand> commands, String detail, SessionProjection projection) {
+            this(stopped, commands, commands.size(), detail, projection);
         }
 
         public int steps() {
-            return commands.size();
+            return Math.toIntExact(commandsExecuted);
         }
     }
 
@@ -97,52 +110,69 @@ public final class CampaignPlaythroughPolicy {
     /** Also stops before issuing a command at an intermediate observation matched by the caller. */
     public RunResult advanceUntil(
             PlaySession session, CampaignLandmark target, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, target, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            CampaignLandmark target,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
         var gateway = session.gateway();
         var projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
             if (nextLandmark > target.ordinal() || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached requested observation", projection);
+                return hook.finish(true, baseCount, "Reached requested observation", projection);
             }
             CampaignLandmark goal = LANDMARKS[nextLandmark];
-            if (commands.size() == maxSteps) {
+            if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING && target != CampaignLandmark.CLEAN_EXIT) {
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
+            }
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String visible = projection.campaign() instanceof CampaignView.Active active
                         ? " at hour " + active.elapsedHours() + ", " + active.resources() + ", notice "
                                 + active.pendingNotice()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + visible,
                         projection);
             }
+            var before = projection;
             var command = choose(goal, projection);
             var talk = visibleTalk(projection);
-            commands.add(command);
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
+            boolean spatialRetry = command instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+                    && placementCell + 1 < PLACEMENT_COLUMNS * PLACEMENT_ROWS;
+            hook.record(command, before, outcome, spatialRetry);
             if (command instanceof GameCommand.PlaceFacility) {
                 if (outcome.status() == CommandStatus.APPLIED) {
                     placementCell = 0;
-                } else if (ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
-                        && placementCell + 1 < PLACEMENT_COLUMNS * PLACEMENT_ROWS) {
+                } else if (spatialRetry) {
                     placementCell++;
                     continue;
                 }
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
             if (goal == CampaignLandmark.JADE_POST_CONTACT_INSPECTED) {
                 inspection = inspection.after(command);
