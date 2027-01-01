@@ -25,6 +25,15 @@ public final class PolicyRunHook {
         /** Invoked immediately after a command executes against the session gateway. */
         void onCommandExecuted(
                 GameCommand command, SessionProjection before, CommandOutcome outcome, boolean whitelistedSpatialRetry);
+
+        /** Returns a composite observer invoking {@code this} followed by {@code next}. */
+        default PolicyStepObserver andThen(PolicyStepObserver next) {
+            Objects.requireNonNull(next, "next");
+            return (command, before, outcome, whitelistedSpatialRetry) -> {
+                onCommandExecuted(command, before, outcome, whitelistedSpatialRetry);
+                next.onCommandExecuted(command, before, outcome, whitelistedSpatialRetry);
+            };
+        }
     }
 
     private final boolean bounded;
