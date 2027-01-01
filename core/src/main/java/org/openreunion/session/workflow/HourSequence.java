@@ -66,8 +66,6 @@ import org.openreunion.forces.TradeRoute;
 import org.openreunion.forces.TradeRouteTransfer;
 import org.openreunion.forces.TradeRouteTransfer.LoadOutcome;
 import org.openreunion.forces.TradeRouteTransfer.UnloadOutcome;
-import org.openreunion.forces.space.SpaceEncounterCollector;
-import org.openreunion.forces.space.SpaceEncounterRoster;
 import org.openreunion.i18n.LocalisedText;
 import org.openreunion.i18n.TextKey;
 import org.openreunion.manufacturing.ManufacturingState;
@@ -160,9 +158,29 @@ final class HourSequence {
 
         record EnterAlienScene(int sceneId) implements PendingScreenTransition {}
 
-        record EnterSpaceCombat(PendingSpaceEncounter encounter) implements PendingScreenTransition {
+        record EnterSpaceCombat(
+                BodyRef.Planet battlePlanet,
+                BodyRef battleBody,
+                FactionId attackerFaction,
+                LocalisedText attackerDisplayName,
+                int attackerForceNumber,
+                boolean groundMode,
+                boolean raceMissionHigh)
+                implements PendingScreenTransition {
             public EnterSpaceCombat {
-                Objects.requireNonNull(encounter, "encounter");
+                Objects.requireNonNull(battlePlanet, "battlePlanet");
+                Objects.requireNonNull(battleBody, "battleBody");
+                BodyRef.Planet bodyParent = battleBody.parentRef().orElseGet(() -> (BodyRef.Planet) battleBody);
+                if (!bodyParent.equals(battlePlanet)) {
+                    throw new IllegalArgumentException(
+                            "battleBody must belong to battlePlanet: " + battleBody + " vs " + battlePlanet);
+                }
+                Objects.requireNonNull(attackerFaction, "attackerFaction");
+                Objects.requireNonNull(attackerDisplayName, "attackerDisplayName");
+                if (attackerForceNumber < 0) {
+                    throw new IllegalArgumentException(
+                            "attackerForceNumber cannot be negative: " + attackerForceNumber);
+                }
             }
         }
     }
@@ -324,7 +342,7 @@ final class HourSequence {
     private boolean pendingSyonianTalkPostAck;
     private boolean pendingEarthContactPostAck;
     private Optional<EranMissionTarget> pendingEranDealReturn = Optional.empty();
-    private PendingSpaceEncounter pendingCombatPostAck;
+    private PendingScreenTransition.EnterSpaceCombat pendingCombatPostAck;
     private int pendingHologramVecOrdinal;
     private final Deque<PendingScreenTransition> pendingScreenTransitions = new ArrayDeque<>();
     private PendingMinerStationAutoPlace pendingMinerStationAutoPlace;
@@ -1179,9 +1197,9 @@ final class HourSequence {
                     }
                 }
                 if (pendingCombatPostAck != null) {
-                    PendingSpaceEncounter encounter = pendingCombatPostAck;
+                    PendingScreenTransition.EnterSpaceCombat combatTransition = pendingCombatPostAck;
                     pendingCombatPostAck = null;
-                    enqueueScreenTransition(new PendingScreenTransition.EnterSpaceCombat(encounter));
+                    enqueueScreenTransition(combatTransition);
                 }
             }
         }
@@ -2155,24 +2173,17 @@ final class HourSequence {
                     if (!defended && !groundBattle) {
                         continue;
                     }
-                    int fighterExp = personnel != null ? personnel.experience(StaffRole.FIGHTER) : 0;
-                    int fighterGrade = currentFighterGrade();
-                    SpaceEncounterRoster roster =
-                            SpaceEncounterCollector.collect(catalogue, politics, forces, target, fighterExp);
                     BodyRef.Planet battlePlanet = target.parentRef().orElseGet(() -> (BodyRef.Planet) target);
                     LocalisedText attackerName =
                             LocalisedText.of(FactionPresentationCatalogue.singularNameKey(faction.id()));
-                    pendingCombatPostAck = new PendingSpaceEncounter(
+                    pendingCombatPostAck = new PendingScreenTransition.EnterSpaceCombat(
                             battlePlanet,
                             target,
                             faction.id(),
                             attackerName,
                             forceNum,
                             groundBattle,
-                            triggeredMission.isHighMission(),
-                            false,
-                            fighterGrade,
-                            roster);
+                            triggeredMission.isHighMission());
                     String sysName = capitaliseSystemId(target.system().value());
                     LocalisedText where = groundBattle
                             ? formatBodyLongName(sysName, target)
@@ -2207,16 +2218,6 @@ final class HourSequence {
             }
         }
         return count;
-    }
-
-    private int currentFighterGrade() {
-        if (personnel == null) {
-            return 0;
-        }
-        return personnel
-                .appointment(StaffRole.FIGHTER)
-                .map(id -> PersonnelCatalogue.candidate(id).grade())
-                .orElse(0);
     }
 
     private boolean hasDefendingPlayerArmyOrPirateAtPlanet(BodyRef target) {

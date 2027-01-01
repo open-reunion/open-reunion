@@ -808,9 +808,8 @@ final class CampaignState {
             openAlienTalk(table);
         } else if (transition instanceof HourSequence.PendingScreenTransition.EnterAlienScene(int sceneId)) {
             this.activeAlienScene = sceneId;
-        } else if (transition
-                instanceof HourSequence.PendingScreenTransition.EnterSpaceCombat(PendingSpaceEncounter encounter)) {
-            startSpaceBattle(encounter);
+        } else if (transition instanceof HourSequence.PendingScreenTransition.EnterSpaceCombat combat) {
+            startDefensiveSpaceBattle(combat);
         }
         return transition;
     }
@@ -4665,6 +4664,24 @@ final class CampaignState {
         return new CommandDispatchResult.Applied(
                 "Entered Space Combat (ground assault) at " + targetBody.taggedKey(),
                 List.of("campaign", "navigation"));
+    }
+
+    private void startDefensiveSpaceBattle(HourSequence.PendingScreenTransition.EnterSpaceCombat combat) {
+        int fighterExp = personnel.experience(StaffRole.FIGHTER);
+        int fighterGrade = currentFighterGrade();
+        SpaceEncounterRoster roster = SpaceEncounterCollector.collect(
+                catalogue, currentPolitics, currentForces, combat.battleBody(), fighterExp);
+        startSpaceBattle(new PendingSpaceEncounter(
+                combat.battlePlanet(),
+                combat.battleBody(),
+                combat.attackerFaction(),
+                combat.attackerDisplayName(),
+                combat.attackerForceNumber(),
+                combat.groundMode(),
+                combat.raceMissionHigh(),
+                false,
+                fighterGrade,
+                roster));
     }
 
     private void startSpaceBattle(PendingSpaceEncounter encounter) {
