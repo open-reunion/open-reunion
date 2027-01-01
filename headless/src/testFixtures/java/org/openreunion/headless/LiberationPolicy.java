@@ -73,10 +73,10 @@ public final class LiberationPolicy {
     private static final int HOME_LOCAL_TANKS = 65;
     private static final int HOME_LOCAL_AIRCRAFT = 50;
     private static final int HOME_LOCAL_ML = 45;
-    // In qualificationMode, use combined-arms 65 BT + 35..45 Aircraft + 25 ML (20/20 Wave-3 benchmark).
+    // In qualificationMode, use combined-arms 65 BT + 35..60 Aircraft + 25 ML (3+6+5 = 14 <= 20 Home ground slots).
     private static final int QUAL_HOME_LOCAL_TANKS = 65;
     private static final int QUAL_HOME_LOCAL_AIRCRAFT_FLOOR = 35;
-    private static final int QUAL_HOME_LOCAL_AIRCRAFT = 45;
+    private static final int QUAL_HOME_LOCAL_AIRCRAFT = 60;
     private static final int QUAL_HOME_LOCAL_ML = 25;
 
     private static final String STRIKE = "Strike";

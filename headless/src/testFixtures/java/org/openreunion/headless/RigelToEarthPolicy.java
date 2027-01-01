@@ -65,6 +65,8 @@ public final class RigelToEarthPolicy {
     private static final String CRUISER = "cruiser";
     private static final String PLASMA_GUN = "plasma-gun";
     private static final String MISSILE_LAUNCHER = "missile-launcher";
+    private static final String AIRCRAFT = "aircraft";
+    private static final String TWIN_LASER_GUN = DefenceSupport.TWIN_LASER_GUN;
     private static final String MISSILE = "missile";
     private static final String MENTAL_RADAR = "mental-radar";
     private static final String ENERGY_SHIELD = "energy-shield";
@@ -83,6 +85,7 @@ public final class RigelToEarthPolicy {
     private static final int TARGET_CRUISERS = 1;
     private static final int TARGET_MISSILE_LAUNCHERS = 2;
     private static final int QUAL_TARGET_MISSILE_LAUNCHERS = 25;
+    private static final int QUAL_TARGET_AIRCRAFT = 60;
     private static final int PLACEMENT_SLOTS = DefenceSupport.PLACEMENT_COLUMNS * DefenceSupport.PLACEMENT_ROWS;
 
     private static final Map<Integer, Map<Integer, Integer>> TALK_PREFERENCES = createTalkPreferences();
@@ -386,7 +389,7 @@ public final class RigelToEarthPolicy {
         return strike != null
                 && strike.status() == FleetStatus.ORBITING
                 && EARTH.equals(strike.targetBodyId())
-                && isStrikeLateKitComplete(strike);
+                && isStrikeLateKitComplete(active, strike);
     }
 
     private GameCommand choose(RigelToEarthLandmark goal, SessionProjection projection) {
@@ -748,7 +751,7 @@ public final class RigelToEarthPolicy {
             return null;
         }
 
-        if (!isStrikeLateKitComplete(strike)) {
+        if (!isStrikeLateKitComplete(active, strike)) {
             if (!HOME.equals(strike.targetBodyId())) {
                 return PaidIntelligencePolicy.travelInterstellarToBody(active, screen, strike, AMNESTY, HOME);
             }
@@ -785,28 +788,44 @@ public final class RigelToEarthPolicy {
         return qualificationMode ? QUAL_TARGET_MISSILE_LAUNCHERS : TARGET_MISSILE_LAUNCHERS;
     }
 
-    private boolean isStrikeLateKitComplete(PlayerFleetView strike) {
+    private int targetAircraft(CampaignView.Active active) {
+        return qualificationMode && DefenceSupport.done(active, AIRCRAFT) ? QUAL_TARGET_AIRCRAFT : 0;
+    }
+
+    private boolean isStrikeLateKitComplete(CampaignView.Active active, PlayerFleetView strike) {
         int targetMl = targetMissileLaunchers();
+        int targetAir = targetAircraft(active);
         int cruisers = DefenceSupport.fleetUnitCount(strike, 0, 3);
         int cruiserPlasma = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 3);
         int cruiserMissiles = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2);
         int missileLaunchers = DefenceSupport.fleetUnitCount(strike, 1, 3);
         int mlMissiles = DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2);
-        return cruisers >= TARGET_CRUISERS
+        boolean baseComplete = cruisers >= TARGET_CRUISERS
                 && cruiserPlasma >= 3 * cruisers
                 && cruiserMissiles >= 6 * cruisers
                 && missileLaunchers >= targetMl
                 && mlMissiles >= 5 * missileLaunchers;
+        if (!baseComplete || targetAir == 0) {
+            return baseComplete;
+        }
+        int aircraft = DefenceSupport.fleetUnitCount(strike, 1, 2);
+        int aircraftTwins = DefenceSupport.fleetAttachmentCount(strike, 1, 2, 1);
+        int aircraftMissiles = DefenceSupport.fleetAttachmentCount(strike, 1, 2, 2);
+        return aircraft >= targetAir && aircraftTwins >= 4 * aircraft && aircraftMissiles >= aircraft;
     }
 
     private GameCommand equipStrikeLateKit(
             CampaignView.Active active, NavigationScreen screen, PlayerFleetView strike) {
         int targetMl = targetMissileLaunchers();
+        int targetAir = targetAircraft(active);
         int cruisers = DefenceSupport.fleetUnitCount(strike, 0, 3);
         int cruiserPlasma = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 3);
         int cruiserMissiles = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2);
         int missileLaunchers = DefenceSupport.fleetUnitCount(strike, 1, 3);
         int mlMissiles = DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2);
+        int aircraft = DefenceSupport.fleetUnitCount(strike, 1, 2);
+        int aircraftTwins = DefenceSupport.fleetAttachmentCount(strike, 1, 2, 1);
+        int aircraftMissiles = DefenceSupport.fleetAttachmentCount(strike, 1, 2, 2);
 
         boolean needCruiser = cruisers < TARGET_CRUISERS
                 && DefenceSupport.done(active, CRUISER)
@@ -823,8 +842,24 @@ public final class RigelToEarthPolicy {
         boolean needMlMissiles = mlMissiles < 5 * missileLaunchers
                 && DefenceSupport.done(active, MISSILE)
                 && DefenceSupport.stock(active, MISSILE) > 0;
+        boolean needAircraft = targetAir > 0 && aircraft < targetAir && DefenceSupport.stock(active, AIRCRAFT) > 0;
+        boolean needAircraftTwins = targetAir > 0
+                && aircraftTwins < 4 * aircraft
+                && DefenceSupport.done(active, TWIN_LASER_GUN)
+                && DefenceSupport.stock(active, TWIN_LASER_GUN) > 0;
+        boolean needAircraftMissiles = targetAir > 0
+                && aircraftMissiles < aircraft
+                && DefenceSupport.done(active, MISSILE)
+                && DefenceSupport.stock(active, MISSILE) > 0;
 
-        if (!needCruiser && !needPlasma && !needCruiserMissiles && !needMl && !needMlMissiles) {
+        if (!needCruiser
+                && !needPlasma
+                && !needCruiserMissiles
+                && !needMl
+                && !needMlMissiles
+                && !needAircraft
+                && !needAircraftTwins
+                && !needAircraftMissiles) {
             return null;
         }
         GameCommand nav = DefenceSupport.navigateToGroupComposition(active, screen, strike.id());
@@ -846,16 +881,31 @@ public final class RigelToEarthPolicy {
                     : 1;
             return new GameCommand.AdjustGroupUnit(strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, addMl);
         }
-        int addMissiles = qualificationMode
-                ? Math.min(5 * missileLaunchers - mlMissiles, DefenceSupport.stock(active, MISSILE))
-                : 1;
+        if (needMlMissiles) {
+            int addMissiles = qualificationMode
+                    ? Math.min(5 * missileLaunchers - mlMissiles, DefenceSupport.stock(active, MISSILE))
+                    : 1;
+            return new GameCommand.AdjustGroupAttachment(
+                    strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, 2, addMissiles);
+        }
+        if (needAircraft) {
+            int addAircraft = Math.min(targetAir - aircraft, DefenceSupport.stock(active, AIRCRAFT));
+            return new GameCommand.AdjustGroupUnit(strike.id(), FleetEquipmentCategory.GROUND_UNITS, 2, addAircraft);
+        }
+        if (needAircraftTwins) {
+            int addTwins = Math.min(4 * aircraft - aircraftTwins, DefenceSupport.stock(active, TWIN_LASER_GUN));
+            return new GameCommand.AdjustGroupAttachment(
+                    strike.id(), FleetEquipmentCategory.GROUND_UNITS, 2, 1, addTwins);
+        }
+        int addAirMissiles = Math.min(aircraft - aircraftMissiles, DefenceSupport.stock(active, MISSILE));
         return new GameCommand.AdjustGroupAttachment(
-                strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, 2, addMissiles);
+                strike.id(), FleetEquipmentCategory.GROUND_UNITS, 2, 2, addAirMissiles);
     }
 
     private GameCommand manufactureStrikeLateKit(
             CampaignView.Active active, NavigationScreen screen, PlayerFleetView strike) {
         int targetMl = targetMissileLaunchers();
+        int targetAir = targetAircraft(active);
         int missileBatch = qualificationMode ? 24 : 12;
         int cruisersHave = DefenceSupport.fleetUnitCount(strike, 0, 3)
                 + DefenceSupport.stock(active, CRUISER)
@@ -863,6 +913,9 @@ public final class RigelToEarthPolicy {
         int mlHave = DefenceSupport.fleetUnitCount(strike, 1, 3)
                 + DefenceSupport.stock(active, MISSILE_LAUNCHER)
                 + DefenceSupport.queue(active, MISSILE_LAUNCHER);
+        int airHave = DefenceSupport.fleetUnitCount(strike, 1, 2)
+                + DefenceSupport.stock(active, AIRCRAFT)
+                + DefenceSupport.queue(active, AIRCRAFT);
 
         if (cruisersHave < TARGET_CRUISERS) {
             if (DefenceSupport.stock(active, SPACE_STATION) == 0 && DefenceSupport.queue(active, SPACE_STATION) == 0) {
@@ -899,9 +952,33 @@ public final class RigelToEarthPolicy {
                     active, screen, MISSILE_LAUNCHER, Math.min(10, mlNeeded), 26_000L);
         }
 
-        int missilesNeeded = (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(targetMl, mlHave))
+        if (targetAir > 0) {
+            int airNeeded = targetAir - airHave;
+            if (airNeeded > 0
+                    && DefenceSupport.queue(active, AIRCRAFT) == 0
+                    && PaidIntelligencePolicy.hasResources(active, 17_000L, 700, 2_455, 1_455, 500, 200, 200)) {
+                return PaidIntelligencePolicy.manufactureItem(
+                        active, screen, AIRCRAFT, Math.min(10, airNeeded), 17_000L);
+            }
+            int twinsNeeded = (4 * Math.max(targetAir, airHave))
+                    - (DefenceSupport.fleetAttachmentCount(strike, 1, 2, 1)
+                            + DefenceSupport.stock(active, TWIN_LASER_GUN)
+                            + DefenceSupport.queue(active, TWIN_LASER_GUN));
+            if (twinsNeeded > 0
+                    && DefenceSupport.done(active, TWIN_LASER_GUN)
+                    && DefenceSupport.queue(active, TWIN_LASER_GUN) == 0
+                    && PaidIntelligencePolicy.hasResources(active, 2_650L, 85, 75, 35, 25, 118, 0)) {
+                return PaidIntelligencePolicy.manufactureItem(
+                        active, screen, TWIN_LASER_GUN, Math.min(24, twinsNeeded), 2_650L);
+            }
+        }
+
+        int missilesNeeded = (6 * Math.max(TARGET_CRUISERS, cruisersHave)
+                        + 5 * Math.max(targetMl, mlHave)
+                        + (targetAir > 0 ? Math.max(targetAir, airHave) : 0))
                 - (DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2)
                         + DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2)
+                        + (targetAir > 0 ? DefenceSupport.fleetAttachmentCount(strike, 1, 2, 2) : 0)
                         + DefenceSupport.stock(active, MISSILE)
                         + DefenceSupport.queue(active, MISSILE));
         if (missilesNeeded > 0
@@ -917,6 +994,7 @@ public final class RigelToEarthPolicy {
     private GameCommand finishManufacturingEditor(
             CampaignView.Active active, ActiveManufacturingEditorView.Open editor) {
         int targetMl = targetMissileLaunchers();
+        int targetAir = targetAircraft(active);
         int missileBatch = qualificationMode ? 24 : 12;
         PlayerFleetView strike = DefenceSupport.findFleet(active, STRIKE).orElse(null);
         PlayerFleetView pathfinder =
@@ -928,6 +1006,9 @@ public final class RigelToEarthPolicy {
         int mlHave = (strike != null ? DefenceSupport.fleetUnitCount(strike, 1, 3) : 0)
                 + DefenceSupport.stock(active, MISSILE_LAUNCHER)
                 + DefenceSupport.queue(active, MISSILE_LAUNCHER);
+        int airHave = (strike != null ? DefenceSupport.fleetUnitCount(strike, 1, 2) : 0)
+                + DefenceSupport.stock(active, AIRCRAFT)
+                + DefenceSupport.queue(active, AIRCRAFT);
 
         int desiredDelta = switch (editor.recipeId()) {
             case SPACE_STATION -> 1 - DefenceSupport.stock(active, SPACE_STATION) - editor.existingQueue();
@@ -945,13 +1026,28 @@ public final class RigelToEarthPolicy {
                                 + DefenceSupport.stock(active, PLASMA_GUN)
                                 + editor.existingQueue());
             case MISSILE_LAUNCHER -> Math.min(10, targetMl - mlHave);
+            case AIRCRAFT -> targetAir > 0 ? Math.min(10, targetAir - airHave) : -1;
+            case TWIN_LASER_GUN ->
+                targetAir > 0
+                        ? Math.min(
+                                24,
+                                (4 * Math.max(targetAir, airHave))
+                                        - ((strike != null ? DefenceSupport.fleetAttachmentCount(strike, 1, 2, 1) : 0)
+                                                + DefenceSupport.stock(active, TWIN_LASER_GUN)
+                                                + editor.existingQueue()))
+                        : -1;
             case MISSILE ->
                 Math.min(
                         missileBatch,
-                        (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(targetMl, mlHave))
+                        (6 * Math.max(TARGET_CRUISERS, cruisersHave)
+                                        + 5 * Math.max(targetMl, mlHave)
+                                        + (targetAir > 0 ? Math.max(targetAir, airHave) : 0))
                                 - ((strike != null
                                                 ? DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2)
                                                         + DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2)
+                                                        + (targetAir > 0
+                                                                ? DefenceSupport.fleetAttachmentCount(strike, 1, 2, 2)
+                                                                : 0)
                                                 : 0)
                                         + DefenceSupport.stock(active, MISSILE)
                                         + editor.existingQueue()));
@@ -1068,7 +1164,7 @@ public final class RigelToEarthPolicy {
         }
         if (isSolRevealed(active)) {
             PlayerFleetView strike = DefenceSupport.findFleet(active, STRIKE).orElse(null);
-            if (strike != null && !isStrikeLateKitComplete(strike)) {
+            if (strike != null && !isStrikeLateKitComplete(active, strike)) {
                 int cruisersHave = DefenceSupport.fleetUnitCount(strike, 0, 3)
                         + DefenceSupport.stock(active, CRUISER)
                         + DefenceSupport.queue(active, CRUISER);
