@@ -35,6 +35,7 @@ import org.openreunion.testing.bundled.InMemorySaveStorage;
 class QualificationPolicyRegressionTest {
     private static final MediaRecipe REAL_MEDIA_RECIPE = MediaManifestLoader.loadDefault();
     private static final long RETIRED_OUTCLASSED_SEED = 0xAF60CD40L;
+    private static final long RETIRED_CARRIER_CAPACITY_SEED = 0x2FB6BE82L;
     private static final long RETIRED_DETERMINISM_SEED = 0x5E1F393AL;
     private static final long RETIRED_LOADSAVE_SEED = 0x246BA5C5L;
     private static final int DETERMINISM_STEP_BUDGET = 25_000;
@@ -86,6 +87,21 @@ class QualificationPolicyRegressionTest {
 
         assertThat(snapshot.unexpectedRejections())
                 .as("Unexpected rejections on retired seed 0xAF60CD40: %s", snapshot.rejectionDetail())
+                .isZero();
+        assertThat(snapshot.observerClean())
+                .as("SessionInvariantObserver violations: %s", snapshot.violations())
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName(
+            "Classic qualification mode eliminates Carrier payload capacity exceeded rejection on retired seed 0x2FB6BE82")
+    void carrierPayloadCapacityGuardOnRetiredSeed() {
+        RunSnapshot snapshot =
+                runBounded(ProfileKind.CLASSIC, RETIRED_CARRIER_CAPACITY_SEED, 60_000, true, "carrier-cap");
+
+        assertThat(snapshot.unexpectedRejections())
+                .as("Unexpected rejections on retired seed 0x2FB6BE82: %s", snapshot.rejectionDetail())
                 .isZero();
         assertThat(snapshot.observerClean())
                 .as("SessionInvariantObserver violations: %s", snapshot.violations())

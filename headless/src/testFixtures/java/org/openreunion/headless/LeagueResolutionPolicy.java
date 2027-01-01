@@ -520,14 +520,19 @@ public final class LeagueResolutionPolicy {
             }
         }
 
+        boolean savingForCourses =
+                qualificationMode && tracker != null && tracker.isSavingForConcurrentCourses(projection, active);
+
         GameCommand reconCmd = manageLeagueSpyRecon(active, screen);
         if (reconCmd != null) {
             return reconCmd;
         }
 
-        GameCommand assaultCmd = manageStrikeRefitAndInvasion(active, screen);
-        if (assaultCmd != null) {
-            return assaultCmd;
+        if (!savingForCourses) {
+            GameCommand assaultCmd = manageStrikeRefitAndInvasion(active, screen);
+            if (assaultCmd != null) {
+                return assaultCmd;
+            }
         }
 
         GameCommand haulerCmd = haulApolloEnergon(active, screen);
@@ -538,6 +543,9 @@ public final class LeagueResolutionPolicy {
         long infraReserve = active.resources().credits() >= 320_000L && !FIGHTER_HIGH.equals(fighterAppointment(active))
                 ? FIGHTER_HIGH_COST
                 : 30_000L;
+        if (savingForCourses) {
+            infraReserve = Math.max(infraReserve, 200_000L);
+        }
         GameCommand infra = infraHelper.maintainColonyInfrastructureWithoutCarrier(
                 projection, active, screen, infraReserve, TARGET_HOME_HUNTERS);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);

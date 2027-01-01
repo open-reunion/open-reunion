@@ -1248,9 +1248,18 @@ public final class PaidIntelligencePolicy {
             }
         }
 
-        boolean shouldLoadSpySat =
-                needSpySatDeploy && carriedSpySat == 0 && DefenceSupport.stock(active, SPY_SATELLITE) > 0;
-        boolean shouldLoadSpyShip = needSpyShipDeploy
+        int carriers = DefenceSupport.fleetUnitCount(pathfinder, 0, 0);
+        int totalCarriedPayloads = DefenceSupport.fleetAttachmentCount(pathfinder, 0, 0, 0)
+                + carriedSpySat
+                + carriedSpyShip
+                + DefenceSupport.fleetAttachmentCount(pathfinder, 0, 0, 3);
+        boolean hasPayloadRoom = !qualificationMode || totalCarriedPayloads < carriers;
+        boolean shouldLoadSpySat = hasPayloadRoom
+                && needSpySatDeploy
+                && carriedSpySat == 0
+                && DefenceSupport.stock(active, SPY_SATELLITE) > 0;
+        boolean shouldLoadSpyShip = hasPayloadRoom
+                && needSpyShipDeploy
                 && carriedSpyShip == 0
                 && DefenceSupport.stock(active, SPY_SHIP) > 0
                 && (!needSpySatDeploy || carriedSpySat > 0 || !HOME.equals(pathfinder.targetBodyId()));

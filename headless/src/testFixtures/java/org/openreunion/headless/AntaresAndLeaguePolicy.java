@@ -417,7 +417,7 @@ public final class AntaresAndLeaguePolicy {
             }
         }
 
-        long infraReserve = resolveInfraReserve(active);
+        long infraReserve = resolveInfraReserve(projection, active);
         if (qualificationMode
                 && tracker != null
                 && isAntaresWarned(active)
@@ -433,12 +433,19 @@ public final class AntaresAndLeaguePolicy {
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);
     }
 
-    private long resolveInfraReserve(CampaignView.Active active) {
+    private long resolveInfraReserve(SessionProjection projection, CampaignView.Active active) {
         if (!isAntaresWarned(active)) {
             return 180_000L;
         }
         String appointedPilot = active.economy().personnel().appointments().get(StaffRole.PILOT);
-        return PILOT_THREE.equals(appointedPilot) ? 20_000L : 125_000L;
+        long baseReserve = PILOT_THREE.equals(appointedPilot) ? 20_000L : 125_000L;
+        if (qualificationMode
+                && tracker != null
+                && PILOT_THREE.equals(appointedPilot)
+                && tracker.isSavingForConcurrentCourses(projection, active)) {
+            return Math.max(baseReserve, 200_000L);
+        }
+        return baseReserve;
     }
 
     private GameCommand driveAntaresExplorationAndWarning(CampaignView.Active active, NavigationScreen screen) {

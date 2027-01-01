@@ -554,6 +554,21 @@ final class EnhancedExerciseTracker {
         return DefenceSupport.navigateToGroupComposition(active, screen, hauler.id());
     }
 
+    boolean isSavingForConcurrentCourses(SessionProjection projection, CampaignView.Active active) {
+        if (!projection.improvementSelections().isEnabled(Improvement.UNIVERSITY_COURSES)
+                || maxConcurrentUniversityCourses >= 2
+                || universityExhausted
+                || universityAttempts >= MAX_ATTEMPTS) {
+            return false;
+        }
+        if (countFinishedPoweredUniversities(active) < 2) {
+            return true;
+        }
+        int activeCourses = active.economy().personnel().courses().size();
+        List<CourseChoice> eligible = listEligibleCoursesCheapestFirst(projection, active);
+        return (activeCourses == 0 && eligible.size() >= 2) || (activeCourses == 1 && !eligible.isEmpty());
+    }
+
     GameCommand maybeRunConcurrentUniversityCourse(
             SessionProjection projection, CampaignView.Active active, NavigationScreen screen, long buildMinCredits) {
         if (!projection.improvementSelections().isEnabled(Improvement.UNIVERSITY_COURSES)
