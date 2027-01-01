@@ -24,7 +24,7 @@ final class SessionCommandSupport {
                 state.activeScreen(NavigationScreen.ALIEN_SCENE);
                 yield true;
             }
-            case HourSequence.PendingScreenTransition.EnterSpaceCombat(PendingSpaceEncounter _) -> {
+            case HourSequence.PendingScreenTransition.EnterSpaceCombat _ -> {
                 state.clearSuspendedInteractionScreen();
                 state.activeScreen(
                         campaign.hasActiveSpaceResult()

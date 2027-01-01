@@ -91,6 +91,9 @@ import org.openreunion.session.projection.MainComputerView.MainComputerRowView;
 import org.openreunion.session.projection.NavigationScreen;
 import org.openreunion.session.projection.PendingNoticeView;
 import org.openreunion.session.projection.ResearchView.ResearchProjectView;
+import org.openreunion.session.projection.SpaceCombatView.PendingSpaceEncounterView;
+import org.openreunion.session.projection.SpaceCombatView.SpaceCombatResultView;
+import org.openreunion.session.projection.SpaceCombatView.SpaceEncounterSourceKind;
 import org.openreunion.spacelocal.SpaceLocalState;
 import org.openreunion.stores.OreStock;
 import org.openreunion.stores.StorageAlertState;
@@ -1682,6 +1685,426 @@ class WarPreparationCoreTest {
                         && g.source() instanceof SourceRef.BodyGarrison(var body, var _)
                         && JADE_M1.equals(body)
                         && g.count() == 491);
+    }
+
+    @Test
+    @DisplayName(
+            "Defensive space encounter collects same-hour arriving hostile force on combat entry without phantom losses")
+    void defensiveSpaceEncounterCollectsSameHourArrivingHostileForceOnScreenEntry() {
+        DefinitionCatalogue catalogue = warCatalogue();
+
+        // Armed battle sub-case: morgrul#4 triggers a defensive attack while kall#2 arrives at HOME in the same hour.
+        PlayerFleet armedHomeGuard = new PlayerFleet(
+                "Home Guard",
+                FleetKind.ARMY,
+                FleetStatus.ORBITING,
+                HOME,
+                0,
+                0,
+                0,
+                FleetComposition.empty().withSlot(0, 0, new FleetUnitSlot(40, 0, 0, 40, 0)),
+                FleetCargo.empty());
+        TestRig armedRig = buildSameHourArrivalRig(catalogue, armedHomeGuard, new ReunionLcg32(1201L));
+
+        advanceHourWaitNoAck(armedRig);
+        PendingNoticeView morgrulAlert = active(armedRig).pendingNotice();
+        assertThat(morgrulAlert).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("FOREIGN_ATTACK");
+            assertThat(alert.factionId()).isEqualTo("morgrul");
+        });
+        assertApplied(armedRig, new GameCommand.AcknowledgeNotice(noticeIdOf(morgrulAlert)));
+
+        PendingNoticeView kallAlert = active(armedRig).pendingNotice();
+        assertThat(kallAlert).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("ENEMY_APPROACHING");
+            assertThat(alert.factionId()).isEqualTo("kall");
+        });
+        assertApplied(armedRig, new GameCommand.AcknowledgeNotice(noticeIdOf(kallAlert)));
+
+        assertThat(screenOf(armedRig)).isEqualTo(NavigationScreen.SPACE_COMBAT);
+        PendingSpaceEncounterView armedEncounter =
+                active(armedRig).economy().spaceCombat().pendingEncounter();
+        assertThat(armedEncounter.battlePlanetId()).isEqualTo("amnesty.p5");
+        assertThat(armedEncounter.attackerFactionId()).isEqualTo("morgrul");
+        assertThat(armedEncounter.fighterGrade()).isEqualTo(2);
+        assertThat(armedEncounter.defenderShipCount()).isEqualTo(65);
+        assertThat(armedEncounter.groups())
+                .anyMatch(g -> g.side() == BattleSide.DEFENDER
+                        && g.sourceKind() == SpaceEncounterSourceKind.FOREIGN_FORCE
+                        && g.sourceId().equals("morgrul#4")
+                        && g.unitClass() == UnitClass.HUNTER
+                        && g.count() == 40)
+                .anyMatch(g -> g.side() == BattleSide.DEFENDER
+                        && g.sourceKind() == SpaceEncounterSourceKind.FOREIGN_FORCE
+                        && g.sourceId().equals("kall#2")
+                        && g.unitClass() == UnitClass.HUNTER
+                        && g.count() == 25);
+
+        int steps = 0;
+        while (screenOf(armedRig) == NavigationScreen.SPACE_COMBAT && steps < 5000) {
+            assertApplied(armedRig, new GameCommand.StepSpaceCombat(4));
+            steps++;
+        }
+        assertThat(screenOf(armedRig)).isEqualTo(NavigationScreen.SPACE_COMBAT_RESULT);
+
+        SpaceCombatResultView armedResult =
+                active(armedRig).economy().spaceCombat().result();
+        int armedHostileLoss =
+                armedResult.hostileLosses().stream().mapToInt(Integer::intValue).sum();
+        assertThat(armedHostileLoss).isGreaterThan(0).isLessThanOrEqualTo(65);
+
+        Forces armedPostBattleForces = armedRig.lock.supplyLocked(armedRig.campaign::forces);
+        int morgrulAfter = foreignHunterCount(armedPostBattleForces, MORGRUL, 1);
+        int kallAfter = foreignHunterCount(armedPostBattleForces, KALL, 1);
+        assertThat(morgrulAfter).isBetween(0, 40);
+        assertThat(kallAfter).isBetween(0, 25);
+        assertThat(morgrulAfter + kallAfter + armedHostileLoss).isEqualTo(65);
+
+        assertApplied(armedRig, new GameCommand.EndSpaceBattle(armedResult.battleId(), armedResult.resultId()));
+        assertThat(screenOf(armedRig)).isEqualTo(NavigationScreen.COMMAND_ROOM);
+
+        // Retreat sub-case: unarmed defenders deal zero damage, so retreating must book zero phantom losses on kall#2.
+        PlayerFleet unarmedHomeGuard = new PlayerFleet(
+                "Unarmed Guard",
+                FleetKind.ARMY,
+                FleetStatus.ORBITING,
+                HOME,
+                0,
+                0,
+                0,
+                FleetComposition.empty().withSlot(0, 0, new FleetUnitSlot(40, 0, 0, 0, 0)),
+                FleetCargo.empty());
+        TestRig retreatRig = buildSameHourArrivalRig(catalogue, unarmedHomeGuard, new ReunionLcg32(1202L));
+
+        advanceHourWaitNoAck(retreatRig);
+        PendingNoticeView firstAlert = active(retreatRig).pendingNotice();
+        assertThat(firstAlert).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("FOREIGN_ATTACK");
+            assertThat(alert.factionId()).isEqualTo("morgrul");
+        });
+        assertApplied(retreatRig, new GameCommand.AcknowledgeNotice(noticeIdOf(firstAlert)));
+
+        PendingNoticeView secondAlert = active(retreatRig).pendingNotice();
+        assertThat(secondAlert).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("ENEMY_APPROACHING");
+            assertThat(alert.factionId()).isEqualTo("kall");
+        });
+        assertApplied(retreatRig, new GameCommand.AcknowledgeNotice(noticeIdOf(secondAlert)));
+
+        assertThat(screenOf(retreatRig)).isEqualTo(NavigationScreen.SPACE_COMBAT);
+        PendingSpaceEncounterView retreatEncounter =
+                active(retreatRig).economy().spaceCombat().pendingEncounter();
+        assertThat(retreatEncounter.defenderShipCount()).isEqualTo(65);
+        assertApplied(retreatRig, new GameCommand.RetreatFromSpaceCombat());
+        assertThat(screenOf(retreatRig)).isEqualTo(NavigationScreen.SPACE_COMBAT_RESULT);
+
+        SpaceCombatResultView retreatResult =
+                active(retreatRig).economy().spaceCombat().result();
+        assertThat(retreatResult.retreated()).isTrue();
+        int retreatHostileLoss = retreatResult.hostileLosses().stream()
+                .mapToInt(Integer::intValue)
+                .sum();
+        assertThat(retreatHostileLoss).isZero();
+
+        Forces retreatPostBattleForces = retreatRig.lock.supplyLocked(retreatRig.campaign::forces);
+        assertThat(foreignHunterCount(retreatPostBattleForces, MORGRUL, 1)).isEqualTo(40);
+        assertThat(foreignHunterCount(retreatPostBattleForces, KALL, 1)).isEqualTo(25);
+
+        assertApplied(retreatRig, new GameCommand.EndSpaceBattle(retreatResult.battleId(), retreatResult.resultId()));
+        assertThat(screenOf(retreatRig)).isEqualTo(NavigationScreen.COMMAND_ROOM);
+    }
+
+    @Test
+    @DisplayName(
+            "Back-to-back same-hour defensive attacks re-collect live post-battle forces while ordinary defensive and offensive entries preserve behaviour")
+    void backToBackSameHourDefensiveAttacksAndOffensiveEntriesUseLiveForces() {
+        DefinitionCatalogue catalogue = warCatalogue();
+
+        // Sub-case A: two stationed hostile forces trigger defensive attacks in the same hour at HOME.
+        PlayerFleet strongHomeGuard = new PlayerFleet(
+                "Strong Home Guard",
+                FleetKind.ARMY,
+                FleetStatus.ORBITING,
+                HOME,
+                0,
+                0,
+                0,
+                FleetComposition.empty().withSlot(0, 0, new FleetUnitSlot(40, 0, 0, 40, 0)),
+                FleetCargo.empty());
+        TestRig backToBackRig = buildRig(
+                catalogue,
+                Map.of(AMNESTY, SystemKnowledge.EXPLORED),
+                null,
+                "kyle-douglas",
+                Map.of(),
+                List.of(new IndexedPlayerFleet(1L, strongHomeGuard)),
+                List.of(),
+                List.of(),
+                List.of(),
+                defaultFactions(0, 2, 2, 4),
+                StoryClockState.empty(),
+                Map.of(),
+                0L,
+                new ReunionLcg32(1301L),
+                List.of(
+                        new IndexedForeignForce(
+                                "morgrul",
+                                1L,
+                                new ForeignForce(
+                                        Optional.of(HOME),
+                                        ForeignForceMission.ASSAULT,
+                                        ForeignForceActivity.STATIONED,
+                                        ForeignForceMission.HIGH_SPACE_ATTACK,
+                                        0,
+                                        1,
+                                        unitCounts(UnitClass.HUNTER, 15))),
+                        new IndexedForeignForce(
+                                "kall",
+                                1L,
+                                new ForeignForce(
+                                        Optional.of(HOME),
+                                        ForeignForceMission.ASSAULT,
+                                        ForeignForceActivity.STATIONED,
+                                        ForeignForceMission.HIGH_SPACE_ATTACK,
+                                        0,
+                                        1,
+                                        unitCounts(UnitClass.HUNTER, 10)))));
+
+        advanceHourWaitNoAck(backToBackRig);
+        PendingNoticeView firstAttack = active(backToBackRig).pendingNotice();
+        assertThat(firstAttack).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("FOREIGN_ATTACK");
+            assertThat(alert.factionId()).isEqualTo("morgrul");
+        });
+        assertApplied(backToBackRig, new GameCommand.AcknowledgeNotice(noticeIdOf(firstAttack)));
+
+        PendingNoticeView secondAttack = active(backToBackRig).pendingNotice();
+        assertThat(secondAttack).isInstanceOfSatisfying(PendingNoticeView.CampaignAlert.class, alert -> {
+            assertThat(alert.kind()).isEqualTo("FOREIGN_ATTACK");
+            assertThat(alert.factionId()).isEqualTo("kall");
+        });
+        assertApplied(backToBackRig, new GameCommand.AcknowledgeNotice(noticeIdOf(secondAttack)));
+
+        assertThat(screenOf(backToBackRig)).isEqualTo(NavigationScreen.SPACE_COMBAT);
+        PendingSpaceEncounterView battle1View =
+                active(backToBackRig).economy().spaceCombat().pendingEncounter();
+        assertThat(battle1View.attackerFactionId()).isEqualTo("morgrul");
+        assertThat(battle1View.defenderShipCount()).isEqualTo(25);
+
+        int steps1 = 0;
+        while (screenOf(backToBackRig) == NavigationScreen.SPACE_COMBAT && steps1 < 5000) {
+            assertApplied(backToBackRig, new GameCommand.StepSpaceCombat(4));
+            steps1++;
+        }
+        assertThat(screenOf(backToBackRig)).isEqualTo(NavigationScreen.SPACE_COMBAT_RESULT);
+        SpaceCombatResultView result1 =
+                active(backToBackRig).economy().spaceCombat().result();
+        int loss1 = result1.hostileLosses().stream().mapToInt(Integer::intValue).sum();
+        assertThat(loss1).isGreaterThan(0).isLessThanOrEqualTo(25);
+
+        Forces forcesAfterBattle1 = backToBackRig.lock.supplyLocked(backToBackRig.campaign::forces);
+        int morgrulAfterBattle1 = foreignHunterCount(forcesAfterBattle1, MORGRUL, 1);
+        int kallAfterBattle1 = foreignHunterCount(forcesAfterBattle1, KALL, 1);
+        int liveAfterBattle1 = morgrulAfterBattle1 + kallAfterBattle1;
+        assertThat(liveAfterBattle1 + loss1).isEqualTo(25);
+
+        assertApplied(backToBackRig, new GameCommand.EndSpaceBattle(result1.battleId(), result1.resultId()));
+
+        // Battle 2 enters immediately and re-collects only live post-battle-1 forces (not the stale pre-battle-1 25).
+        assertThat(screenOf(backToBackRig)).isIn(NavigationScreen.SPACE_COMBAT, NavigationScreen.SPACE_COMBAT_RESULT);
+        if (screenOf(backToBackRig) == NavigationScreen.SPACE_COMBAT) {
+            PendingSpaceEncounterView battle2View =
+                    active(backToBackRig).economy().spaceCombat().pendingEncounter();
+            assertThat(battle2View.attackerFactionId()).isEqualTo("kall");
+            assertThat(battle2View.defenderShipCount()).isEqualTo(liveAfterBattle1);
+            int steps2 = 0;
+            while (screenOf(backToBackRig) == NavigationScreen.SPACE_COMBAT && steps2 < 5000) {
+                assertApplied(backToBackRig, new GameCommand.StepSpaceCombat(4));
+                steps2++;
+            }
+        }
+        assertThat(screenOf(backToBackRig)).isEqualTo(NavigationScreen.SPACE_COMBAT_RESULT);
+        SpaceCombatResultView result2 =
+                active(backToBackRig).economy().spaceCombat().result();
+        int loss2 = result2.hostileLosses().stream().mapToInt(Integer::intValue).sum();
+        assertThat(loss2).isBetween(0, liveAfterBattle1);
+
+        Forces forcesAfterBattle2 = backToBackRig.lock.supplyLocked(backToBackRig.campaign::forces);
+        int morgrulAfterBattle2 = foreignHunterCount(forcesAfterBattle2, MORGRUL, 1);
+        int kallAfterBattle2 = foreignHunterCount(forcesAfterBattle2, KALL, 1);
+        assertThat(morgrulAfterBattle2 + kallAfterBattle2 + loss2).isEqualTo(liveAfterBattle1);
+
+        assertApplied(backToBackRig, new GameCommand.EndSpaceBattle(result2.battleId(), result2.resultId()));
+        assertThat(screenOf(backToBackRig)).isEqualTo(NavigationScreen.COMMAND_ROOM);
+
+        // Sub-case B: ordinary single-force defensive attack preserves exact count and conservation.
+        PlayerFleet singleDefGuard = new PlayerFleet(
+                "Single Guard",
+                FleetKind.ARMY,
+                FleetStatus.ORBITING,
+                HOME,
+                0,
+                0,
+                0,
+                FleetComposition.empty().withSlot(0, 0, new FleetUnitSlot(20, 0, 0, 20, 0)),
+                FleetCargo.empty());
+        TestRig singleDefRig = buildRig(
+                catalogue,
+                Map.of(AMNESTY, SystemKnowledge.EXPLORED),
+                null,
+                "kyle-douglas",
+                Map.of(),
+                List.of(new IndexedPlayerFleet(1L, singleDefGuard)),
+                List.of(),
+                List.of(),
+                List.of(),
+                defaultFactions(0, 2, 4, 4),
+                StoryClockState.empty(),
+                Map.of(),
+                0L,
+                new ReunionLcg32(1302L),
+                List.of(new IndexedForeignForce(
+                        "morgrul",
+                        1L,
+                        new ForeignForce(
+                                Optional.of(HOME),
+                                ForeignForceMission.ASSAULT,
+                                ForeignForceActivity.STATIONED,
+                                ForeignForceMission.HIGH_SPACE_ATTACK,
+                                0,
+                                1,
+                                unitCounts(UnitClass.HUNTER, 12)))));
+        advanceHourWaitNoAck(singleDefRig);
+        PendingNoticeView singleAlert = active(singleDefRig).pendingNotice();
+        assertApplied(singleDefRig, new GameCommand.AcknowledgeNotice(noticeIdOf(singleAlert)));
+        assertThat(screenOf(singleDefRig)).isEqualTo(NavigationScreen.SPACE_COMBAT);
+        PendingSpaceEncounterView singleView =
+                active(singleDefRig).economy().spaceCombat().pendingEncounter();
+        assertThat(singleView.fighterGrade()).isEqualTo(2);
+        assertThat(singleView.defenderShipCount()).isEqualTo(12);
+        int singleSteps = 0;
+        while (screenOf(singleDefRig) == NavigationScreen.SPACE_COMBAT && singleSteps < 5000) {
+            assertApplied(singleDefRig, new GameCommand.StepSpaceCombat(4));
+            singleSteps++;
+        }
+        SpaceCombatResultView singleResult =
+                active(singleDefRig).economy().spaceCombat().result();
+        int singleLoss = singleResult.hostileLosses().stream()
+                .mapToInt(Integer::intValue)
+                .sum();
+        int singleAfter = foreignHunterCount(singleRigForces(singleDefRig), MORGRUL, 1);
+        assertThat(singleAfter + singleLoss).isEqualTo(12);
+        assertApplied(singleDefRig, new GameCommand.EndSpaceBattle(singleResult.battleId(), singleResult.resultId()));
+        assertThat(screenOf(singleDefRig)).isEqualTo(NavigationScreen.COMMAND_ROOM);
+
+        // Sub-case C: offensive InitiateSpaceAttack collects live forces immediately and conserves losses.
+        PlayerFleet strikeFleet = new PlayerFleet(
+                "Jade Strike",
+                FleetKind.ARMY,
+                FleetStatus.ORBITING,
+                JADE,
+                0,
+                0,
+                0,
+                FleetComposition.empty().withSlot(0, 0, new FleetUnitSlot(20, 0, 0, 20, 0)),
+                FleetCargo.empty());
+        TestRig offensiveRig = buildRig(
+                catalogue,
+                Map.of(AMNESTY, SystemKnowledge.EXPLORED),
+                null,
+                "kyle-douglas",
+                Map.of(),
+                List.of(new IndexedPlayerFleet(1L, strikeFleet)),
+                List.of(),
+                List.of(new Politics.Holding(JADE, new Politics.Foreign(MORGRUL), true)),
+                List.of(),
+                defaultFactions(0, 2, 4, 4),
+                StoryClockState.empty(),
+                Map.of(JADE, 45),
+                0L,
+                new ReunionLcg32(1303L),
+                List.of(new IndexedForeignForce(
+                        "morgrul",
+                        1L,
+                        new ForeignForce(
+                                Optional.of(JADE),
+                                ForeignForceMission.ASSAULT,
+                                ForeignForceActivity.STATIONED,
+                                ForeignForceMission.NONE,
+                                0,
+                                0,
+                                unitCounts(UnitClass.HUNTER, 14)))));
+        assertApplied(offensiveRig, new GameCommand.OpenStarMap());
+        assertApplied(offensiveRig, new GameCommand.InitiateSpaceAttack("amnesty.p7", "morgrul", 1));
+        assertThat(screenOf(offensiveRig)).isEqualTo(NavigationScreen.SPACE_COMBAT);
+        PendingSpaceEncounterView offView =
+                active(offensiveRig).economy().spaceCombat().pendingEncounter();
+        assertThat(offView.defenderShipCount()).isEqualTo(14);
+        int offSteps = 0;
+        while (screenOf(offensiveRig) == NavigationScreen.SPACE_COMBAT && offSteps < 5000) {
+            assertApplied(offensiveRig, new GameCommand.StepSpaceCombat(4));
+            offSteps++;
+        }
+        SpaceCombatResultView offResult =
+                active(offensiveRig).economy().spaceCombat().result();
+        int offLoss =
+                offResult.hostileLosses().stream().mapToInt(Integer::intValue).sum();
+        int offAfter = foreignHunterCount(singleRigForces(offensiveRig), MORGRUL, 1);
+        assertThat(offAfter + offLoss).isEqualTo(14);
+        assertApplied(offensiveRig, new GameCommand.EndSpaceBattle(offResult.battleId(), offResult.resultId()));
+        assertThat(screenOf(offensiveRig)).isEqualTo(NavigationScreen.COMMAND_ROOM);
+    }
+
+    private static TestRig buildSameHourArrivalRig(
+            DefinitionCatalogue catalogue, PlayerFleet homeGuard, SemanticRandom random) {
+        return buildRig(
+                catalogue,
+                Map.of(AMNESTY, SystemKnowledge.EXPLORED),
+                null,
+                "kyle-douglas",
+                Map.of(),
+                List.of(new IndexedPlayerFleet(1L, homeGuard)),
+                List.of(),
+                List.of(),
+                List.of(),
+                defaultFactions(0, 2, 2, 4),
+                StoryClockState.empty(),
+                Map.of(),
+                0L,
+                random,
+                List.of(
+                        new IndexedForeignForce(
+                                "morgrul",
+                                4L,
+                                new ForeignForce(
+                                        Optional.of(HOME),
+                                        ForeignForceMission.ASSAULT,
+                                        ForeignForceActivity.STATIONED,
+                                        ForeignForceMission.HIGH_SPACE_ATTACK,
+                                        0,
+                                        1,
+                                        unitCounts(UnitClass.HUNTER, 40))),
+                        new IndexedForeignForce(
+                                "kall",
+                                2L,
+                                new ForeignForce(
+                                        Optional.of(HOME),
+                                        ForeignForceMission.ASSAULT,
+                                        ForeignForceActivity.IN_TRANSIT,
+                                        ForeignForceMission.NONE,
+                                        1,
+                                        0,
+                                        unitCounts(UnitClass.HUNTER, 25)))));
+    }
+
+    private static Forces singleRigForces(TestRig rig) {
+        return rig.lock.supplyLocked(rig.campaign::forces);
+    }
+
+    private static int foreignHunterCount(Forces forces, FactionId factionId, int forceNumber) {
+        return forces.foreignForceEntry(factionId, forceNumber)
+                .map(entry -> entry.value().units().counts().getOrDefault(UnitClass.HUNTER, 0))
+                .orElse(0);
     }
 
     private static DefinitionCatalogue warCatalogue() {
