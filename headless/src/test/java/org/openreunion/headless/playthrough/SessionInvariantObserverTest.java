@@ -2,6 +2,7 @@ package org.openreunion.headless.playthrough;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -169,7 +170,7 @@ class SessionInvariantObserverTest {
                 10,
                 List.of(
                         new SpaceEncounterGroupView(
-                                BattleSide.DEFENDER,
+                                BattleSide.ATTACKER,
                                 SpaceEncounterSourceKind.PLAYER_MOBILE_FLEET,
                                 "f1",
                                 UnitClass.HUNTER,
@@ -178,7 +179,7 @@ class SessionInvariantObserverTest {
                                 1,
                                 false),
                         new SpaceEncounterGroupView(
-                                BattleSide.ATTACKER,
+                                BattleSide.DEFENDER,
                                 SpaceEncounterSourceKind.FOREIGN_FORCE,
                                 "hostile-1",
                                 UnitClass.HUNTER,
@@ -252,8 +253,8 @@ class SessionInvariantObserverTest {
         SessionProjection before =
                 withLocalForces(base, NavigationScreen.STAR_MAP, List.of(preHomeForce), GroundCombatView.inactive());
 
-        var defenderUnit = new GroundUnitView(
-                BattleSide.DEFENDER,
+        var playerUnit = new GroundUnitView(
+                BattleSide.ATTACKER,
                 1,
                 GroundUnitType.TROOPER,
                 8,
@@ -273,8 +274,8 @@ class SessionInvariantObserverTest {
                 0,
                 false,
                 10);
-        var attackerUnit = new GroundUnitView(
-                BattleSide.ATTACKER,
+        var hostileUnit = new GroundUnitView(
+                BattleSide.DEFENDER,
                 1,
                 GroundUnitType.TROOPER,
                 5,
@@ -306,7 +307,7 @@ class SessionInvariantObserverTest {
                 1,
                 0,
                 true,
-                List.of(defenderUnit, attackerUnit),
+                List.of(playerUnit, hostileUnit),
                 List.of(),
                 List.of(),
                 List.of(0, 0, 0, 0));
@@ -433,6 +434,438 @@ class SessionInvariantObserverTest {
         assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.EXITED);
     }
 
+    @Test
+    @DisplayName(
+            "onReload clears temporal course trackers so rewinding to an earlier HOUR_READY save stays clean while subsequent regressions still fail")
+    void onReloadClearsTemporalCourseTrackerWithoutSuppressingPostReloadRegression() {
+        var obs = new SessionInvariantObserver();
+        SessionProjection hour10 = withCourses(projection(10, 50.0, 10_000, new PendingNoticeView.None(), 100L), 20);
+        SessionProjection hour11 = withCourses(projection(11, 50.0, 10_000, new PendingNoticeView.None(), 100L), 19);
+        obs.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), hour10, applied(hour11), false);
+        assertThat(obs.isClean()).isTrue();
+
+        // Simulate rolling AUTOSAVE reload rewinding from hour 11 (19h left) back to hour 10 (20h left).
+        obs.onReload(hour10);
+        assertThat(obs.isClean())
+                .as("Rewind reload must not trigger false ENHANCED_UNIVERSITY_COURSE_PROGRESS violation")
+                .isTrue();
+
+        // Post-reload progression that increases remainingHours on a later hour must still be caught.
+        SessionProjection hour12Regressed =
+                withCourses(projection(12, 50.0, 10_000, new PendingNoticeView.None(), 100L), 21);
+        obs.onCommandExecuted(
+                new GameCommand.AdvanceOpportunity(Phase.WAITING), hour10, applied(hour12Regressed), false);
+        assertThat(obs.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .containsExactly("ENHANCED_UNIVERSITY_COURSE_PROGRESS");
+    }
+
+    @Test
+    @DisplayName(
+            "Fog-of-war unowned foreign colony with founded=true and masked population=0 does not trip CIVIL_FOUNDED_POSITIVE_POP while owned colonies still do")
+    void unownedForeignMaskedPopulationIsAllowedWhileOwnedZeroPopFails() {
+        var obs = new SessionInvariantObserver();
+        SessionProjection before = projection(10, 50.0, 10_000, new PendingNoticeView.None(), 100L);
+        CampaignView.Active baseActive = (CampaignView.Active) before.campaign();
+        var foreignMasked = BodyEconomyView.builder("mirach.p3", new CampaignResources(0, 0, 0, 0, 0, 0, 0, 0))
+                .ownedByPlayer(false)
+                .founded(true)
+                .population(0)
+                .morale(0.0)
+                .build();
+        var bodies = new ArrayList<>(baseActive.economy().bodies());
+        bodies.add(foreignMasked);
+        SessionProjection afterForeign = replaceActive(
+                before, 11, baseActive.economy().toBuilder().bodies(bodies).build());
+        obs.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), before, applied(afterForeign), false);
+        assertThat(obs.isClean())
+                .as(
+                        "Foreign colony masked population=0 must not trigger CIVIL_FOUNDED_POSITIVE_POP: %s",
+                        obs.violations())
+                .isTrue();
+
+        SessionProjection afterOwnedZero = projection(12, 50.0, 0, new PendingNoticeView.None(), 100L);
+        obs.onCommandExecuted(
+                new GameCommand.AdvanceOpportunity(Phase.WAITING), afterForeign, applied(afterOwnedZero), false);
+        assertThat(obs.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .containsExactly("CIVIL_FOUNDED_POSITIVE_POP");
+    }
+
+    @Test
+    @DisplayName(
+            "Space combat with allied FOREIGN_FORCE on ATTACKER side allows player delta <= playerLoss while rejecting delta > playerLoss")
+    void alliedForeignForceSpaceConservationBounds() {
+        var obs = new SessionInvariantObserver();
+        var preFleet = PlayerFleetView.builder(
+                        "f1",
+                        "Vanguard",
+                        FleetKind.ARMY,
+                        FleetStatus.ORBITING,
+                        new CampaignResources(0, 0, 0, 0, 0, 0, 0, 0))
+                .targetBodyId("amnesty.p5")
+                .slots(List.of(new FleetSlotRowView(0, 1, 10, List.of(0, 0, 0, 0))))
+                .build();
+        var base = projection(50, 50.0, 10_000, new PendingNoticeView.None(), 1_000L);
+        var enc = new PendingSpaceEncounterView(
+                true,
+                21L,
+                0,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                LocalisedText.NONE,
+                1,
+                false,
+                false,
+                1,
+                15,
+                6,
+                15,
+                6,
+                List.of(
+                        new SpaceEncounterGroupView(
+                                BattleSide.ATTACKER,
+                                SpaceEncounterSourceKind.PLAYER_MOBILE_FLEET,
+                                "f1",
+                                UnitClass.HUNTER,
+                                10,
+                                1,
+                                10,
+                                false),
+                        new SpaceEncounterGroupView(
+                                BattleSide.ATTACKER,
+                                SpaceEncounterSourceKind.FOREIGN_FORCE,
+                                "eran#1",
+                                UnitClass.HUNTER,
+                                5,
+                                1,
+                                10,
+                                false),
+                        new SpaceEncounterGroupView(
+                                BattleSide.DEFENDER,
+                                SpaceEncounterSourceKind.FOREIGN_FORCE,
+                                "morgrul#1",
+                                UnitClass.HUNTER,
+                                6,
+                                1,
+                                10,
+                                true)),
+                List.of());
+        SessionProjection inSpace = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT,
+                List.of(preFleet),
+                new SpaceCombatView(enc, SpaceCombatResultView.inactive()));
+        obs.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inSpace), false);
+
+        // Player loses 0, allied foreign loses 2 -> result.playerLosses = 2, delta = 0 <= 2 -> clean.
+        var okResult = new SpaceCombatResultView(
+                true,
+                21L,
+                1L,
+                true,
+                false,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(0, 2, 0, 0),
+                List.of(0, 6, 0, 0));
+        SessionProjection resultOk = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(preFleet),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), okResult));
+        obs.onCommandExecuted(new GameCommand.StepSpaceCombat(1), inSpace, applied(resultOk), false);
+        assertThat(obs.isClean()).as("Violations: %s", obs.violations()).isTrue();
+
+        // Now player loses 3 > playerLoss 2 -> violation SPACE_COMBAT_CONSERVATION.
+        var obsBad = new SessionInvariantObserver();
+        obsBad.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inSpace), false);
+        var postFleetBad = PlayerFleetView.builder(
+                        "f1",
+                        "Vanguard",
+                        FleetKind.ARMY,
+                        FleetStatus.ORBITING,
+                        new CampaignResources(0, 0, 0, 0, 0, 0, 0, 0))
+                .targetBodyId("amnesty.p5")
+                .slots(List.of(new FleetSlotRowView(0, 1, 7, List.of(0, 0, 0, 0))))
+                .build();
+        SessionProjection resultBad = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(postFleetBad),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), okResult));
+        obsBad.onCommandExecuted(new GameCommand.StepSpaceCombat(1), inSpace, applied(resultBad), false);
+        assertThat(obsBad.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .containsExactly("SPACE_COMBAT_CONSERVATION");
+    }
+
+    @Test
+    @DisplayName(
+            "Home space defeat EndSpaceBattle allows stationary fleet disbandment while victory still flags rescale")
+    void homeDefeatEndSpaceBattleAllowsDisbandmentWhileVictoryFlagsRescale() {
+        var preFleet = PlayerFleetView.builder(
+                        "f1",
+                        "Vanguard",
+                        FleetKind.ARMY,
+                        FleetStatus.ORBITING,
+                        new CampaignResources(0, 0, 0, 0, 0, 0, 0, 0))
+                .targetBodyId("amnesty.p5")
+                .slots(List.of(new FleetSlotRowView(0, 1, 9, List.of(0, 0, 0, 0))))
+                .build();
+        var base = projection(50, 50.0, 10_000, new PendingNoticeView.None(), 1_000L);
+        var enc = new PendingSpaceEncounterView(
+                true,
+                31L,
+                0,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                LocalisedText.NONE,
+                1,
+                false,
+                false,
+                1,
+                9,
+                10,
+                9,
+                10,
+                List.of(
+                        new SpaceEncounterGroupView(
+                                BattleSide.ATTACKER,
+                                SpaceEncounterSourceKind.PLAYER_MOBILE_FLEET,
+                                "f1",
+                                UnitClass.HUNTER,
+                                9,
+                                1,
+                                10,
+                                false),
+                        new SpaceEncounterGroupView(
+                                BattleSide.DEFENDER,
+                                SpaceEncounterSourceKind.FOREIGN_FORCE,
+                                "morgrul#1",
+                                UnitClass.HUNTER,
+                                10,
+                                1,
+                                10,
+                                true)),
+                List.of());
+        SessionProjection inSpace = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT,
+                List.of(preFleet),
+                new SpaceCombatView(enc, SpaceCombatResultView.inactive()));
+
+        // Defeat at Home disbands f1 cleanly on EndSpaceBattle.
+        var obsDefeat = new SessionInvariantObserver();
+        obsDefeat.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inSpace), false);
+        var defeatResult = new SpaceCombatResultView(
+                true,
+                31L,
+                1L,
+                false,
+                false,
+                true,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(0, 0, 0, 0),
+                List.of(0, 1, 0, 0));
+        SessionProjection defeatResultProj = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(preFleet),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), defeatResult));
+        obsDefeat.onCommandExecuted(new GameCommand.StepSpaceCombat(1), inSpace, applied(defeatResultProj), false);
+        SessionProjection disbanded =
+                withFleetsAndSpace(base, NavigationScreen.GROUND_ASSIGNMENT, List.of(), SpaceCombatView.inactive());
+        obsDefeat.onCommandExecuted(
+                new GameCommand.EndSpaceBattle(31L, 1L), defeatResultProj, applied(disbanded), false);
+        assertThat(obsDefeat.isClean())
+                .as("Violations: %s", obsDefeat.violations())
+                .isTrue();
+
+        // Victory at Home must NEVER drop fleet ships on EndSpaceBattle.
+        var obsWin = new SessionInvariantObserver();
+        obsWin.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inSpace), false);
+        var winResult = new SpaceCombatResultView(
+                true,
+                31L,
+                1L,
+                true,
+                false,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(0, 0, 0, 0),
+                List.of(0, 10, 0, 0));
+        SessionProjection winResultProj = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(preFleet),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), winResult));
+        obsWin.onCommandExecuted(new GameCommand.StepSpaceCombat(1), inSpace, applied(winResultProj), false);
+        SessionProjection droppedOnWin =
+                withFleetsAndSpace(base, NavigationScreen.STAR_MAP, List.of(), SpaceCombatView.inactive());
+        obsWin.onCommandExecuted(new GameCommand.EndSpaceBattle(31L, 1L), winResultProj, applied(droppedOnWin), false);
+        assertThat(obsWin.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .containsExactly("SPACE_COMBAT_END_NO_RESCALE");
+    }
+
+    @Test
+    @DisplayName(
+            "Defensive ground battle keeps player side on ATTACKER (160) vs hostile DEFENDER (70) so playerLoss=80 passes and playerLoss=161 fails")
+    void defensiveGroundBattleUsesAttackerSideForPlayer() {
+        var preHomeForce = new LocalForceView(
+                "local-home",
+                "amnesty.p5",
+                "Home",
+                10,
+                UnmodifiableEnumMap.of(UnitClass.TROOPER, 160),
+                UnmodifiableEnumMap.empty(UnitClass.class),
+                LocalForceView.ZERO_ITEMS);
+        var base = projection(120, 50.0, 10_000, new PendingNoticeView.None(), 1_000L);
+        var enc = new PendingGroundEncounterView(
+                true,
+                41L,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                LocalisedText.NONE,
+                false,
+                false,
+                1,
+                0,
+                true,
+                List.of(
+                        new GroundUnitView(
+                                BattleSide.ATTACKER,
+                                1,
+                                GroundUnitType.TROOPER,
+                                160,
+                                10,
+                                1,
+                                1,
+                                CardinalDirection.NORTH,
+                                0,
+                                GroundUnitMode.HOLD,
+                                1,
+                                1,
+                                0,
+                                0,
+                                0,
+                                GroundCombatEffect.NONE,
+                                0,
+                                0,
+                                false,
+                                10),
+                        new GroundUnitView(
+                                BattleSide.DEFENDER,
+                                1,
+                                GroundUnitType.TROOPER,
+                                70,
+                                10,
+                                2,
+                                2,
+                                CardinalDirection.SOUTH,
+                                0,
+                                GroundUnitMode.HOLD,
+                                2,
+                                2,
+                                0,
+                                0,
+                                0,
+                                GroundCombatEffect.NONE,
+                                0,
+                                0,
+                                false,
+                                10)),
+                List.of(),
+                List.of(),
+                List.of(0, 0, 0, 0));
+        SessionProjection inGround = withLocalForces(
+                base,
+                NavigationScreen.GROUND_COMBAT,
+                List.of(preHomeForce),
+                new GroundCombatView(PendingGroundAssignmentView.inactive(), enc, GroundCombatResultView.inactive()));
+
+        var obsOk = new SessionInvariantObserver();
+        obsOk.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inGround), false);
+        var postHomeForce = new LocalForceView(
+                "local-home",
+                "amnesty.p5",
+                "Home",
+                10,
+                UnmodifiableEnumMap.of(UnitClass.TROOPER, 80),
+                UnmodifiableEnumMap.empty(UnitClass.class),
+                LocalForceView.ZERO_ITEMS);
+        var okResult = new GroundCombatResultView(
+                true,
+                41L,
+                1L,
+                false,
+                true,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(80, 0, 0, 0),
+                List.of(70, 0, 0, 0));
+        SessionProjection okProj = withLocalForces(
+                base,
+                NavigationScreen.GROUND_COMBAT_RESULT,
+                List.of(postHomeForce),
+                new GroundCombatView(
+                        PendingGroundAssignmentView.inactive(), PendingGroundEncounterView.inactive(), okResult));
+        obsOk.onCommandExecuted(new GameCommand.StepGroundCombat(1), inGround, applied(okProj), false);
+        assertThat(obsOk.isClean()).as("Violations: %s", obsOk.violations()).isTrue();
+
+        var obsOver = new SessionInvariantObserver();
+        obsOver.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inGround), false);
+        var overResult = new GroundCombatResultView(
+                true,
+                41L,
+                1L,
+                false,
+                false,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(161, 0, 0, 0),
+                List.of(0, 0, 0, 0));
+        SessionProjection overProj = withLocalForces(
+                base,
+                NavigationScreen.GROUND_COMBAT_RESULT,
+                List.of(postHomeForce),
+                new GroundCombatView(
+                        PendingGroundAssignmentView.inactive(), PendingGroundEncounterView.inactive(), overResult));
+        obsOver.onCommandExecuted(new GameCommand.StepGroundCombat(1), inGround, applied(overProj), false);
+        assertThat(obsOver.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .contains("GROUND_COMBAT_PLAYER_LOSS_BOUNDS");
+    }
+
+    private static SessionProjection withCourses(SessionProjection base, int remainingHours) {
+        CampaignView.Active active = (CampaignView.Active) base.campaign();
+        var economy = active.economy().toBuilder()
+                .personnel(new PersonnelView(
+                        UnmodifiableEnumMap.empty(StaffRole.class),
+                        UnmodifiableEnumMap.empty(StaffRole.class),
+                        UnmodifiableEnumMap.empty(ResearchDiscipline.class),
+                        List.of(new CourseSlotView(StaffRole.BUILDER, remainingHours, 0)),
+                        new PersonnelView.ActiveCourseQuoteView.None(),
+                        List.of(),
+                        0))
+                .build();
+        return replaceActive(base, active.elapsedHours(), economy);
+    }
+
     private static CommandOutcome applied(SessionProjection after) {
         return new CommandOutcome(
                 CommandStatus.APPLIED,
@@ -507,6 +940,36 @@ class SessionInvariantObserverTest {
                 .spaceCombat(combat)
                 .build();
         var next = replaceActive(base, elapsedHours, economy);
+        return new SessionProjection(
+                next.sessionId(),
+                next.revision(),
+                next.health(),
+                screen,
+                next.campaignCreated(),
+                next.mediaState(),
+                next.improvementSelections(),
+                next.campaign(),
+                next.saveRequestStatus(),
+                next.legalNextCommands());
+    }
+
+    private static SessionProjection withFleetsAndSpace(
+            SessionProjection base, NavigationScreen screen, List<PlayerFleetView> fleets, SpaceCombatView combat) {
+        CampaignView.Active active = (CampaignView.Active) base.campaign();
+        var economy = active.economy().toBuilder()
+                .fleets(new FleetRosterView(
+                        true,
+                        List.of(true, true, true, true),
+                        FleetListMode.MOBILE,
+                        "",
+                        "",
+                        fleets,
+                        new FleetRosterView.NewFleetEditorView.None(),
+                        new FleetRosterView.DestinationPickerView.None(),
+                        false))
+                .spaceCombat(combat)
+                .build();
+        var next = replaceActive(base, active.elapsedHours(), economy);
         return new SessionProjection(
                 next.sessionId(),
                 next.revision(),

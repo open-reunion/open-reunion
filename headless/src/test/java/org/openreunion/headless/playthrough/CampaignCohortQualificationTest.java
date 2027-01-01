@@ -409,9 +409,11 @@ class CampaignCohortQualificationTest {
                 .append(manifest.developmentPrefixSize())
                 .append('\n');
         sb.append("- Profile selection: `").append(requestedProfile.name()).append("`\n");
-        sb.append("- Excluded Gate A/B seeds: `")
-                .append(EXCLUDED_SEEDS.stream().sorted().toList())
-                .append("`\n");
+        sb.append("- Excluded exposed seeds: ")
+                .append(EXCLUDED_SEEDS.size())
+                .append(" (sha256=")
+                .append(ExposedSeedsRegistry.sha256().substring(0, 16))
+                .append("...)\n");
         sb.append("- Concurrency setting: `")
                 .append(report.concurrencySetting())
                 .append("` (workers=")
@@ -844,27 +846,50 @@ class CampaignCohortQualificationTest {
 
         @Override
         public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
-            SaveStorage saveStorage =
-                    profile == ScenarioProfile.ENHANCED ? new InMemorySaveStorage() : SaveStorage.unavailable();
+            boolean stratifiedLoadSave = CohortLoadSaveDriver.isStratifiedSeed(entry.index());
+            SaveStorage saveStorage = stratifiedLoadSave
+                    ? context.createIsolatedSaveStorage("cohort-loadsaves")
+                    : (profile == ScenarioProfile.ENHANCED ? new InMemorySaveStorage() : SaveStorage.unavailable());
             PlaySession session = context.createBoundSession(
                     improvements, REAL_MEDIA_RECIPE, entry.seed(), saveStorage, () -> entry.seed());
             var policy = new LiberationPolicy(policyConfig);
             var collector = new CampaignDiagnosticCollector();
             var observer = new SessionInvariantObserver();
             var hook = PolicyRunHook.bounded(collector.andThen(observer));
+            int loadSaveRoundTrips = 0;
 
             RunResult result;
             try {
-                // Do not pause on DEFEAT_ENDING: policies halt cleanly on defeat while collector retains pre-wipe
-                // state.
-                result = policy.advanceUntil(
-                        session, LiberationLandmark.VICTORY_ENDING, _ -> false, MAX_STEP_BUDGET, hook);
+                if (stratifiedLoadSave) {
+                    CohortLoadSaveDriver.DriverResult driven = CohortLoadSaveDriver.runWithLoadSaves(
+                            session,
+                            policy,
+                            context,
+                            REAL_MEDIA_RECIPE,
+                            improvements,
+                            profile == ScenarioProfile.ENHANCED,
+                            entry.seed(),
+                            saveStorage,
+                            hook,
+                            observer,
+                            MAX_STEP_BUDGET);
+                    session = driven.session();
+                    policy = driven.policy();
+                    result = driven.finalRun();
+                    loadSaveRoundTrips = driven.roundTripsVerified();
+                } else {
+                    // Do not pause on DEFEAT_ENDING: policies halt cleanly on defeat while collector retains pre-wipe
+                    // state.
+                    result = policy.advanceUntil(
+                            session, LiberationLandmark.VICTORY_ENDING, _ -> false, MAX_STEP_BUDGET, hook);
+                }
             } catch (AssertionError | RuntimeException error) {
                 String detail = buildErrorDetail(error, session, hook, collector);
                 return recordFailure(
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
                         0,
+                        loadSaveRoundTrips,
                         session,
                         null,
                         hook,
@@ -882,6 +907,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
                         0,
+                        loadSaveRoundTrips,
                         session,
                         result.projection(),
                         hook,
@@ -915,6 +941,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.DEFEAT,
                         adj,
                         0,
+                        loadSaveRoundTrips,
                         session,
                         result.projection(),
                         hook,
@@ -922,6 +949,21 @@ class CampaignCohortQualificationTest {
                         observer,
                         "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
                         detail);
+            }
+
+            if (!observer.isClean()) {
+                return recordFailure(
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
+                        0,
+                        loadSaveRoundTrips,
+                        session,
+                        result.projection(),
+                        hook,
+                        collector,
+                        observer,
+                        "Invariant violation during " + profile + " cohort run",
+                        observer.violations().toString());
             }
 
             if (!result.stopped()) {
@@ -932,6 +974,7 @@ class CampaignCohortQualificationTest {
                             ExecutionOutcome.PREMATURE_EXIT,
                             observer.isClean() ? RunAdjudication.UNADJUDICATED_ANOMALY : RunAdjudication.ENGINE_DEFECT,
                             0,
+                            loadSaveRoundTrips,
                             session,
                             result.projection(),
                             hook,
@@ -948,6 +991,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.BUDGET_EXHAUSTED,
                         observer.isClean() ? RunAdjudication.UNADJUDICATED_ANOMALY : RunAdjudication.ENGINE_DEFECT,
                         0,
+                        loadSaveRoundTrips,
                         session,
                         result.projection(),
                         hook,
@@ -965,6 +1009,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
                         1,
+                        loadSaveRoundTrips,
                         session,
                         result.projection(),
                         hook,
@@ -980,6 +1025,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
                         1,
+                        loadSaveRoundTrips,
                         session,
                         session.gateway().readProjection(),
                         hook,
@@ -994,6 +1040,7 @@ class CampaignCohortQualificationTest {
                         ExecutionOutcome.BUDGET_EXHAUSTED,
                         RunAdjudication.UNADJUDICATED_ANOMALY,
                         1,
+                        loadSaveRoundTrips,
                         session,
                         session.gateway().readProjection(),
                         hook,
@@ -1015,6 +1062,9 @@ class CampaignCohortQualificationTest {
                     policyConfig.policyId(),
                     totalCommands,
                     elapsedHours);
+            if (loadSaveRoundTrips > 0) {
+                summary += " [loadSaves=" + loadSaveRoundTrips + "]";
+            }
             if (profile == ScenarioProfile.ENHANCED) {
                 EnhancedExerciseEvidence evidence = policy.enhancedEvidence();
                 boolean rollingSaved = saveStorage.read(new SaveSlot.RollingSlot(), context.catalogue())
@@ -1035,19 +1085,20 @@ class CampaignCohortQualificationTest {
             recordV2Entry(
                     ExecutionOutcome.VICTORY,
                     RunAdjudication.VERIFIED_VICTORY,
-                    0,
+                    loadSaveRoundTrips,
                     session,
                     result.projection(),
                     hook,
                     collector,
                     observer);
-            return PlaythroughScenarioResult.verifiedVictory(this, totalCommands, 2, summary);
+            return PlaythroughScenarioResult.verifiedVictory(this, totalCommands, 2 + loadSaveRoundTrips, summary);
         }
 
         private PlaythroughScenarioResult recordFailure(
                 ExecutionOutcome outcome,
                 RunAdjudication adjudication,
                 int checkpoints,
+                int loadSaveRoundTrips,
                 PlaySession session,
                 SessionProjection projection,
                 PolicyRunHook hook,
@@ -1055,7 +1106,8 @@ class CampaignCohortQualificationTest {
                 SessionInvariantObserver observer,
                 String summary,
                 String detail) {
-            ScenarioEntry v2 = recordV2Entry(outcome, adjudication, 0, session, projection, hook, collector, observer);
+            ScenarioEntry v2 = recordV2Entry(
+                    outcome, adjudication, loadSaveRoundTrips, session, projection, hook, collector, observer);
             String profileSegment = profile == ScenarioProfile.CLASSIC ? "classic" : "enhanced";
             FailureDiagnosticsStore.writeFailure(
                     failuresDir,

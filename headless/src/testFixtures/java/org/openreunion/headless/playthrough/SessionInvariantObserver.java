@@ -11,6 +11,8 @@ import java.util.Set;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.headless.PolicyRunHook;
 import org.openreunion.model.BattleSide;
+import org.openreunion.model.FleetKind;
+import org.openreunion.model.FleetStatus;
 import org.openreunion.model.StaffRole;
 import org.openreunion.model.UnitClass;
 import org.openreunion.persistence.SaveSlot;
@@ -84,6 +86,9 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
 
     private record SpaceBattleEntry(
             long battleId,
+            String battlePlanet,
+            boolean hasAlliedForeignOnPlayerSide,
+            boolean playerWon,
             int preBattlePlayerShips,
             int preBattleHostileShips,
             Map<String, Integer> participatingFleetShips,
@@ -94,10 +99,11 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
     private record GroundBattleEntry(
             long battleId,
             String bodyId,
-            boolean playerAttack,
+            boolean hostileSlotCapped,
             int preBattlePlayerGround,
             int preBattleHostileGround,
-            int preStrategicPlayerGround) {}
+            int preStrategicPlayerGround,
+            int playerSourceCount) {}
 
     @Override
     public void onCommandExecuted(
@@ -120,8 +126,8 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         boolean enteringGroundResult = after.activeScreen() == NavigationScreen.GROUND_COMBAT_RESULT
                 && before.activeScreen() != NavigationScreen.GROUND_COMBAT_RESULT;
 
-        if (enteringSpaceCombat && beforeActive != null) {
-            recordSpaceBattleEntry(beforeActive, afterActive);
+        if (enteringSpaceCombat) {
+            recordSpaceBattleEntry(afterActive);
         }
         if (enteringSpaceResult) {
             checkSpaceBattleResult(afterActive);
@@ -131,8 +137,8 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
                 && after.activeScreen() != NavigationScreen.DEFEAT_ENDING) {
             checkSpaceBattleEndNoRescale(afterActive);
         }
-        if ((enteringGroundAssign || enteringGroundCombat) && beforeActive != null) {
-            recordGroundBattleEntry(beforeActive, afterActive);
+        if (enteringGroundAssign || enteringGroundCombat) {
+            recordGroundBattleEntry(afterActive);
         }
         if (enteringGroundResult) {
             checkGroundBattleResult(afterActive);
@@ -176,6 +182,11 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             return;
         }
         verifiedInvariants.add("RELOAD_ACTIVE_CAMPAIGN");
+        // Rewinding to an earlier saved hour (such as Act-4 rolling AUTOSAVE HOUR_READY) resets temporal trackers
+        // so legitimate pre-reload course hours and cleared battles do not trigger false monotonicity violations.
+        previousCourseHours.clear();
+        activeSpaceBattle = null;
+        activeGroundBattle = null;
         checkEconomyNonNegative(active);
         checkCivilBounds(active, reloadedProjection.activeScreen());
         checkEnhancedFeatureInvariants(active);
@@ -401,7 +412,9 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             meteorBodyId = civil.bodyId();
         }
         for (BodyEconomyView body : active.economy().bodies()) {
-            if (!body.founded()) {
+            // Foreign colonies expose founded=true at infoLevel > 30 while masking population=0 and morale=0.0 until
+            // infoLevel >= 40 (ColonyAndFacilityProjector); civil bounds apply strictly to owned player colonies.
+            if (!body.ownedByPlayer() || !body.founded()) {
                 continue;
             }
             double morale = body.morale();
@@ -440,22 +453,28 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         }
     }
 
-    private void recordSpaceBattleEntry(CampaignView.Active before, CampaignView.Active after) {
+    private void recordSpaceBattleEntry(CampaignView.Active after) {
         PendingSpaceEncounterView enc = after.economy().spaceCombat().pendingEncounter();
         if (!enc.active()) {
             return;
         }
         int playerShips = 0;
         int hostileShips = 0;
+        boolean hasAlliedForeignOnPlayerSide = false;
         var fleetShips = new HashMap<String, Integer>();
         var localShips = new HashMap<String, Integer>();
         for (SpaceEncounterGroupView group : enc.groups()) {
+            // Match SpaceBattleBooker: player fleets/local forces always feed playerLosses regardless of side; foreign
+            // forces and garrisons feed playerLosses when ATTACKER and hostileLosses when DEFENDER.
             if (group.sourceKind() == SpaceEncounterSourceKind.PLAYER_MOBILE_FLEET) {
                 playerShips += group.count();
-                fleetShips.putIfAbsent(group.sourceId(), playerFleetSpaceShips(before, group.sourceId()));
+                fleetShips.putIfAbsent(group.sourceId(), playerFleetSpaceShips(after, group.sourceId()));
             } else if (group.sourceKind() == SpaceEncounterSourceKind.PLAYER_LOCAL_FORCE) {
                 playerShips += group.count();
-                localShips.putIfAbsent(group.sourceId(), localForceSpaceShips(before, group.sourceId()));
+                localShips.putIfAbsent(group.sourceId(), localForceSpaceShips(after, group.sourceId()));
+            } else if (group.side() == BattleSide.ATTACKER) {
+                playerShips += group.count();
+                hasAlliedForeignOnPlayerSide = true;
             } else {
                 hostileShips += group.count();
             }
@@ -465,7 +484,16 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             hostileShips = enc.attackerShipCount();
         }
         activeSpaceBattle = new SpaceBattleEntry(
-                enc.battleId(), playerShips, hostileShips, fleetShips, localShips, Map.of(), Map.of());
+                enc.battleId(),
+                enc.battlePlanetId(),
+                hasAlliedForeignOnPlayerSide,
+                false,
+                playerShips,
+                hostileShips,
+                fleetShips,
+                localShips,
+                Map.of(),
+                Map.of());
     }
 
     private void checkSpaceBattleResult(CampaignView.Active after) {
@@ -509,22 +537,41 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
                 postTotal += count;
             }
             int delta = preTotal - postTotal;
-            if (delta != playerLoss) {
+            boolean conserved = activeSpaceBattle.hasAlliedForeignOnPlayerSide()
+                    ? (delta >= 0 && delta <= playerLoss)
+                    : (delta == playerLoss);
+            if (!conserved) {
                 recordViolation(
                         "SPACE_COMBAT_CONSERVATION",
                         hour,
-                        "battle#" + result.battleId() + " strategic delta=" + delta + " != playerLoss=" + playerLoss);
+                        "battle#" + result.battleId() + " strategic delta=" + delta + " != playerLoss=" + playerLoss
+                                + (activeSpaceBattle.hasAlliedForeignOnPlayerSide() ? " (allied present)" : ""));
             } else {
                 verifiedInvariants.add("SPACE_COMBAT_CONSERVATION");
             }
             activeSpaceBattle = new SpaceBattleEntry(
                     activeSpaceBattle.battleId(),
+                    activeSpaceBattle.battlePlanet(),
+                    activeSpaceBattle.hasAlliedForeignOnPlayerSide(),
+                    result.playerWon(),
                     activeSpaceBattle.preBattlePlayerShips(),
                     activeSpaceBattle.preBattleHostileShips(),
                     activeSpaceBattle.participatingFleetShips(),
                     activeSpaceBattle.participatingLocalShips(),
                     Map.copyOf(postFleets),
                     Map.copyOf(postLocals));
+        } else {
+            activeSpaceBattle = new SpaceBattleEntry(
+                    activeSpaceBattle.battleId(),
+                    activeSpaceBattle.battlePlanet(),
+                    activeSpaceBattle.hasAlliedForeignOnPlayerSide(),
+                    result.playerWon(),
+                    activeSpaceBattle.preBattlePlayerShips(),
+                    activeSpaceBattle.preBattleHostileShips(),
+                    activeSpaceBattle.participatingFleetShips(),
+                    activeSpaceBattle.participatingLocalShips(),
+                    Map.of(),
+                    Map.of());
         }
     }
 
@@ -532,56 +579,69 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         if (activeSpaceBattle == null) {
             return;
         }
-        if (!activeSpaceBattle.postResultFleetShips().isEmpty()
-                || !activeSpaceBattle.postResultLocalShips().isEmpty()) {
-            int resultTotal =
-                    sumMap(activeSpaceBattle.postResultFleetShips()) + sumMap(activeSpaceBattle.postResultLocalShips());
-            int endTotal = 0;
-            for (String fleetId : activeSpaceBattle.postResultFleetShips().keySet()) {
-                endTotal += playerFleetSpaceShips(after, fleetId);
-            }
-            for (String forceId : activeSpaceBattle.postResultLocalShips().keySet()) {
-                endTotal += localForceSpaceShips(after, forceId);
-            }
-            if (endTotal < resultTotal) {
-                recordViolation(
-                        "SPACE_COMBAT_END_NO_RESCALE",
-                        after.elapsedHours(),
-                        "battle#" + activeSpaceBattle.battleId() + " EndSpaceBattle reduced player ships from "
-                                + resultTotal + " to " + endTotal);
-            } else {
-                verifiedInvariants.add("SPACE_COMBAT_END_NO_RESCALE");
-            }
+        int resultLocalTotal = sumMap(activeSpaceBattle.postResultLocalShips());
+        int endLocalTotal = 0;
+        for (String forceId : activeSpaceBattle.postResultLocalShips().keySet()) {
+            endLocalTotal += localForceSpaceShips(after, forceId);
+        }
+        int resultFleetTotal = sumMap(activeSpaceBattle.postResultFleetShips());
+        int endFleetTotal = 0;
+        for (String fleetId : activeSpaceBattle.postResultFleetShips().keySet()) {
+            endFleetTotal += playerFleetSpaceShips(after, fleetId);
+        }
+        // Forces.applySpaceBattleEndReactions explicitly disbands stationary fleets at New Earth on a space defeat;
+        // local forces must never drop and mobile fleets must never drop on a win or away from Home.
+        boolean homeDefeatDisbandment =
+                !activeSpaceBattle.playerWon() && HOME_BODY_ID.equals(activeSpaceBattle.battlePlanet());
+        boolean localDropped = endLocalTotal < resultLocalTotal;
+        boolean fleetDropped = !homeDefeatDisbandment && endFleetTotal < resultFleetTotal;
+        if (localDropped || fleetDropped) {
+            recordViolation(
+                    "SPACE_COMBAT_END_NO_RESCALE",
+                    after.elapsedHours(),
+                    "battle#" + activeSpaceBattle.battleId() + " EndSpaceBattle reduced player ships"
+                            + " (local " + resultLocalTotal + "->" + endLocalTotal
+                            + ", fleet " + resultFleetTotal + "->" + endFleetTotal + ")");
+        } else if (resultLocalTotal > 0 || resultFleetTotal > 0) {
+            verifiedInvariants.add("SPACE_COMBAT_END_NO_RESCALE");
         }
         activeSpaceBattle = null;
     }
 
-    private void recordGroundBattleEntry(CampaignView.Active before, CampaignView.Active after) {
+    private void recordGroundBattleEntry(CampaignView.Active after) {
         PendingGroundAssignmentView assign = after.economy().groundCombat().pendingAssignment();
         PendingGroundEncounterView enc = after.economy().groundCombat().pendingEncounter();
         long battleId = assign.active() ? assign.battleId() : enc.battleId();
         if (battleId <= 0L || (activeGroundBattle != null && activeGroundBattle.battleId() == battleId)) {
             return;
         }
-        boolean playerAttack = assign.active() ? assign.playerAttack() : enc.playerAttack();
         String bodyId = assign.active() ? assign.battleBodyId() : enc.battleBodyId();
+        // In GroundEncounterCollector/GroundBattleBooker/CombatProjector, ATTACKER is always the player-allied side
+        // and DEFENDER is always the hostile side regardless of playerAttack.
         int playerGround;
         int hostileGround;
+        boolean hostileSlotCapped;
         if (assign.active()) {
-            int attackerTotal = sumSlots(assign.attackerSlots()) + sumInts(assign.attackerPool());
-            int defenderTotal = sumSlots(assign.defenderSlots());
-            playerGround = playerAttack ? attackerTotal : defenderTotal;
-            hostileGround = playerAttack ? defenderTotal : attackerTotal;
+            playerGround = sumSlots(assign.attackerSlots()) + sumInts(assign.attackerPool());
+            hostileGround = sumSlots(assign.defenderSlots());
+            hostileSlotCapped = assign.defenderSlots().size() >= 20;
         } else {
-            int attackerTotal = sumGroundUnits(enc.units(), BattleSide.ATTACKER) + sumInts(enc.attackerPool());
-            int defenderTotal = sumGroundUnits(enc.units(), BattleSide.DEFENDER);
-            playerGround = playerAttack ? attackerTotal : defenderTotal;
-            hostileGround = playerAttack ? defenderTotal : attackerTotal;
+            playerGround = sumGroundUnits(enc.units(), BattleSide.ATTACKER) + sumInts(enc.attackerPool());
+            hostileGround = sumGroundUnits(enc.units(), BattleSide.DEFENDER);
+            hostileSlotCapped = countSideUnits(enc.units(), BattleSide.DEFENDER) >= 20;
         }
-        int strategicPlayerGround =
-                playerAttack ? fleetGroundAtBody(before, bodyId) : localForceGroundAtBody(before, bodyId);
+        int fleetGround = fleetGroundAtBody(after, bodyId);
+        int localGround = localForceGroundAtBody(after, bodyId);
+        int preStrategicPlayerGround = fleetGround + localGround;
+        int playerSourceCount = countStationaryArmySources(after, bodyId) + (localGround > 0 ? 1 : 0);
         activeGroundBattle = new GroundBattleEntry(
-                battleId, bodyId, playerAttack, playerGround, hostileGround, strategicPlayerGround);
+                battleId,
+                bodyId,
+                hostileSlotCapped,
+                playerGround,
+                hostileGround,
+                preStrategicPlayerGround,
+                playerSourceCount);
     }
 
     private void checkGroundBattleResult(CampaignView.Active after) {
@@ -600,24 +660,39 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
                     "battle#" + result.battleId() + " playerLoss=" + playerLoss + " pre="
                             + activeGroundBattle.preBattlePlayerGround());
         }
-        if (activeGroundBattle.preBattleHostileGround() > 0
-                && (hostileLoss < 0 || hostileLoss > activeGroundBattle.preBattleHostileGround())) {
+        if (hostileLoss < 0
+                || (!activeGroundBattle.hostileSlotCapped()
+                        && activeGroundBattle.preBattleHostileGround() > 0
+                        && hostileLoss > activeGroundBattle.preBattleHostileGround())) {
             recordViolation(
                     "GROUND_COMBAT_HOSTILE_LOSS_BOUNDS",
                     hour,
                     "battle#" + result.battleId() + " hostileLoss=" + hostileLoss + " pre="
                             + activeGroundBattle.preBattleHostileGround());
         }
-        if (activeGroundBattle.preStrategicPlayerGround() > 0) {
-            int postStrategic = activeGroundBattle.playerAttack()
-                    ? fleetGroundAtBody(after, activeGroundBattle.bodyId())
-                    : localForceGroundAtBody(after, activeGroundBattle.bodyId());
-            int delta = activeGroundBattle.preStrategicPlayerGround() - postStrategic;
-            if (delta != playerLoss) {
+        int preStrategic = activeGroundBattle.preStrategicPlayerGround();
+        if (preStrategic > 0) {
+            int postStrategic = fleetGroundAtBody(after, activeGroundBattle.bodyId())
+                    + localForceGroundAtBody(after, activeGroundBattle.bodyId());
+            int delta = preStrategic - postStrategic;
+            int sources = activeGroundBattle.playerSourceCount();
+            boolean conserved;
+            if (preStrategic == activeGroundBattle.preBattlePlayerGround()) {
+                // Pure player side: integer-division floor truncation can add at most 1 extra lost unit per unit type
+                // per additional source beyond the first.
+                int maxDelta = sources <= 1 ? playerLoss : Math.min(preStrategic, playerLoss + 4 * (sources - 1));
+                conserved = delta >= playerLoss && delta <= maxDelta;
+            } else {
+                // Allied foreign/garrison ground units also participated on ATTACKER side.
+                conserved = delta >= 0 && delta <= preStrategic && delta <= playerLoss + 4 * sources;
+            }
+            if (!conserved) {
                 recordViolation(
                         "GROUND_COMBAT_CONSERVATION",
                         hour,
-                        "battle#" + result.battleId() + " strategic delta=" + delta + " != playerLoss=" + playerLoss);
+                        "battle#" + result.battleId() + " strategic delta=" + delta + " != playerLoss=" + playerLoss
+                                + " (preStrategic=" + preStrategic + ", preSide="
+                                + activeGroundBattle.preBattlePlayerGround() + ", sources=" + sources + ")");
             } else {
                 verifiedInvariants.add("GROUND_COMBAT_CONSERVATION");
             }
@@ -721,9 +796,10 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         return 0;
     }
 
-    private static int localForceSpaceShips(CampaignView.Active active, String forceId) {
+    private static int localForceSpaceShips(CampaignView.Active active, String bodyId) {
         for (LocalForceView lf : active.localForces()) {
-            if (forceId.equals(lf.id())) {
+            // CombatProjector emits local-force sourceId as the body's tagged key.
+            if (bodyId.equals(lf.bodyId())) {
                 int sum = 0;
                 for (Map.Entry<UnitClass, Integer> entry : lf.units().entrySet()) {
                     if (entry.getKey().domain() == UnitClass.Domain.SPACE) {
@@ -754,7 +830,11 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
     private static int fleetGroundAtBody(CampaignView.Active active, String bodyId) {
         int sum = 0;
         for (PlayerFleetView fleet : active.economy().fleets().playerFleets()) {
-            if (bodyId.equals(fleet.targetBodyId())) {
+            if (fleet.kind() == FleetKind.ARMY
+                    && fleet.status() != FleetStatus.IN_TRANSIT
+                    && fleet.status() != FleetStatus.HYPERSPACE_JUMP
+                    && fleet.status() != FleetStatus.APPROACHING_JUMP
+                    && bodyId.equals(fleet.targetBodyId())) {
                 for (FleetSlotRowView slot : fleet.slots()) {
                     if (slot.row() == 1) {
                         sum += slot.count();
@@ -763,6 +843,36 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             }
         }
         return sum;
+    }
+
+    private static int countStationaryArmySources(CampaignView.Active active, String bodyId) {
+        int sources = 0;
+        for (PlayerFleetView fleet : active.economy().fleets().playerFleets()) {
+            if (fleet.kind() == FleetKind.ARMY
+                    && !fleet.status().isTravelling()
+                    && bodyId.equals(fleet.targetBodyId())) {
+                int count = 0;
+                for (FleetSlotRowView slot : fleet.slots()) {
+                    if (slot.row() == 1) {
+                        count += slot.count();
+                    }
+                }
+                if (count > 0) {
+                    sources++;
+                }
+            }
+        }
+        return sources;
+    }
+
+    private static int countSideUnits(List<GroundUnitView> units, BattleSide side) {
+        int count = 0;
+        for (GroundUnitView unit : units) {
+            if (unit.side() == side) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static int sumSlots(List<GroundSlotView> slots) {
