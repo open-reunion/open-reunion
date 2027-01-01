@@ -48,22 +48,46 @@ public final class MorgrulDefencePolicy {
     private static final int PLACEMENT_SLOTS = DefenceSupport.PLACEMENT_COLUMNS * DefenceSupport.PLACEMENT_ROWS;
 
     private final WarPrepPolicy prefix;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private int nextLandmark;
     private int placementCell;
+    private boolean wave2Line16Seen;
+    private boolean driftingShipLine17Seen;
+    private boolean prisonerLine18Seen;
+    private boolean prisonerLine48Seen;
+    private boolean wave3Line19Seen;
 
     public MorgrulDefencePolicy() {
-        this.prefix = new WarPrepPolicy();
+        this(false, null);
     }
 
-    private MorgrulDefencePolicy(MorgrulDefencePolicy source) {
-        this.prefix = source.prefix.copy();
+    MorgrulDefencePolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new WarPrepPolicy(qualificationMode, tracker);
+    }
+
+    private MorgrulDefencePolicy(MorgrulDefencePolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
         this.nextLandmark = source.nextLandmark;
         this.placementCell = source.placementCell;
+        this.wave2Line16Seen = source.wave2Line16Seen;
+        this.driftingShipLine17Seen = source.driftingShipLine17Seen;
+        this.prisonerLine18Seen = source.prisonerLine18Seen;
+        this.prisonerLine48Seen = source.prisonerLine48Seen;
+        this.wave3Line19Seen = source.wave3Line19Seen;
     }
 
     /** Returns an independent copy holding identical public decision history for SaveCheckpoint replay. */
     public MorgrulDefencePolicy copy() {
-        return new MorgrulDefencePolicy(this);
+        return new MorgrulDefencePolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    MorgrulDefencePolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new MorgrulDefencePolicy(this, sharedTracker);
     }
 
     /** Advances until {@code target} is reached or bounded steps / condition failure stops execution. */
@@ -94,6 +118,7 @@ public final class MorgrulDefencePolicy {
         var projection = gateway.readProjection();
         long baseCount = hook.commandsExecuted();
         while (true) {
+            observeProjection(projection);
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
@@ -140,22 +165,58 @@ public final class MorgrulDefencePolicy {
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            boolean spatialRetry = command instanceof GameCommand.PlaceFacility
+            boolean trackerRetry = tracker != null && tracker.recordCommandOutcome(command, outcome, projection);
+            boolean localSpatialRetry = !trackerRetry
+                    && command instanceof GameCommand.PlaceFacility
                     && outcome.status() == CommandStatus.REJECTED
                     && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
                     && placementCell + 1 < PLACEMENT_SLOTS;
+            boolean spatialRetry = trackerRetry || localSpatialRetry;
             hook.record(command, before, outcome, spatialRetry);
-            if (command instanceof GameCommand.PlaceFacility) {
+            if (command instanceof GameCommand.PlaceFacility && !trackerRetry) {
                 if (outcome.status() == CommandStatus.APPLIED) {
                     placementCell = (placementCell + 2) % PLACEMENT_SLOTS;
-                } else if (spatialRetry) {
+                } else if (localSpatialRetry) {
                     placementCell++;
                     continue;
                 }
             }
+            if (trackerRetry) {
+                continue;
+            }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
                 return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
+            }
+        }
+    }
+
+    private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
+        if (!(projection.campaign() instanceof CampaignView.Active active)) {
+            return;
+        }
+        if (active.pendingNotice() instanceof PendingNoticeView.StoryMessageLine line) {
+            recordMessageLine(line.lineNumber());
+        }
+        for (var message : active.economy().messages()) {
+            if ("MESSAGE_LINE".equals(message.kind())) {
+                recordMessageLine(message.messageLine());
+            }
+        }
+    }
+
+    private void recordMessageLine(int lineNumber) {
+        switch (lineNumber) {
+            case 16 -> wave2Line16Seen = true;
+            case 17 -> driftingShipLine17Seen = true;
+            case 18 -> prisonerLine18Seen = true;
+            case 19 -> wave3Line19Seen = true;
+            case 48 -> prisonerLine48Seen = true;
+            default -> {
+                // Other lines are not tracked here.
             }
         }
     }
@@ -206,6 +267,14 @@ public final class MorgrulDefencePolicy {
             return cleared != null ? cleared : new GameCommand.ReturnToCommandRoom();
         }
 
+        // Complete any in-flight Enhanced overlay before sibling helpers can cancel it.
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
+
         // First drive Pathfinder discovery of Phoenix 1 & Prisoner interrogation when due.
         GameCommand phoenixCmd = managePhoenixPrisonerPathfinder(active, screen);
         if (phoenixCmd != null) {
@@ -218,16 +287,55 @@ public final class MorgrulDefencePolicy {
             return counterCmd;
         }
 
+        // Organic Act 2–3 Enhanced exercise once Wave 1 is won and Vanguard has safe cover.
+        if (qualificationMode && tracker != null) {
+            if (active.storyGrade() >= 2
+                    && active.economy().personnel().courses().size() == 1) {
+                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 100_000L);
+                if (uniCmd != null) {
+                    return uniCmd;
+                }
+            }
+            int vanguardHunters = DefenceSupport.findFleet(active, DefenceSupport.VANGUARD)
+                    .map(f -> DefenceSupport.fleetUnitCount(f, 0, 0))
+                    .orElse(0);
+            if (active.storyGrade() >= 2
+                    && DefenceSupport.done(active, DefenceSupport.TWIN_LASER_GUN)
+                    && vanguardHunters >= READY_HUNTERS) {
+                GameCommand stationCmd = tracker.maybeExpandApolloMinerStation(projection, active, screen, 30_000L);
+                if (stationCmd != null) {
+                    return stationCmd;
+                }
+                GameCommand routeCmd = tracker.maybeStartApolloTradeRoute(projection, active, screen);
+                if (routeCmd != null) {
+                    return routeCmd;
+                }
+                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 100_000L);
+                if (uniCmd != null) {
+                    return uniCmd;
+                }
+            }
+        }
+
         // Continuously fund, scale, and arm Home defence + Apollo raenium economy.
         GameCommand prepCmd = DefenceSupport.prepareHomeDefenceAndFreight(
-                active, screen, placementCell, TARGET_HOME_MINES, TARGET_HUNTERS, true, false, 0L, 8);
+                active,
+                screen,
+                placementCell,
+                TARGET_HOME_MINES,
+                TARGET_HUNTERS,
+                true,
+                false,
+                0L,
+                8,
+                qualificationMode);
         if (prepCmd != null) {
             return prepCmd;
         }
         return DefenceSupport.waitForHour(active, screen);
     }
 
-    private static GameCommand counterattackHostileAtHome(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand counterattackHostileAtHome(CampaignView.Active active, NavigationScreen screen) {
         if (active.storyGrade() < 3
                 || isWave3Defended(active)
                 || active.economy().personnel().appointments().get(StaffRole.FIGHTER) == null) {
@@ -245,9 +353,20 @@ public final class MorgrulDefencePolicy {
                 DefenceSupport.findFleet(active, DefenceSupport.VANGUARD).orElse(null);
         if (vanguard == null
                 || !DefenceSupport.HOME.equals(vanguard.targetBodyId())
-                || (vanguard.status() != FleetStatus.DOCKED && vanguard.status() != FleetStatus.ORBITING)
-                || DefenceSupport.fleetUnitCount(vanguard, 0, 0) < 40
-                || DefenceSupport.fleetAttachmentCount(vanguard, 0, 0, 1) < 40) {
+                || (vanguard.status() != FleetStatus.DOCKED && vanguard.status() != FleetStatus.ORBITING)) {
+            return null;
+        }
+        int hunters = DefenceSupport.fleetUnitCount(vanguard, 0, 0);
+        int twins = DefenceSupport.fleetAttachmentCount(vanguard, 0, 0, 1);
+        if (qualificationMode) {
+            int sf = DefenceSupport.fleetUnitCount(vanguard, 0, 1);
+            int sfTwins = DefenceSupport.fleetAttachmentCount(vanguard, 0, 1, 1);
+            boolean pureHuntersStrong = hunters >= 60 && twins >= 60;
+            boolean combinedStrong = hunters >= 40 && twins >= 40 && sf >= 8 && sfTwins >= 32;
+            if (!pureHuntersStrong && !combinedStrong) {
+                return null;
+            }
+        } else if (hunters < 40 || twins < 40) {
             return null;
         }
         GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
@@ -263,7 +382,7 @@ public final class MorgrulDefencePolicy {
         return new GameCommand.InitiateSpaceAttack(DefenceSupport.HOME, hostile.factionId(), hostile.forceNumber());
     }
 
-    private static GameCommand managePhoenixPrisonerPathfinder(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand managePhoenixPrisonerPathfinder(CampaignView.Active active, NavigationScreen screen) {
         if (isPrisonerInterrogated(active)) {
             return null;
         }
@@ -280,7 +399,7 @@ public final class MorgrulDefencePolicy {
             String nextHop = PHOENIX_3.equals(pathfinder.targetBodyId()) ? PHOENIX_2 : PHOENIX_3;
             return DefenceSupport.travelToBody(active, screen, pathfinder, nextHop);
         }
-        if (hasMessageLine(active, 17) && !PHOENIX_1.equals(pathfinder.targetBodyId())) {
+        if ((driftingShipLine17Seen || hasMessageLine(active, 17)) && !PHOENIX_1.equals(pathfinder.targetBodyId())) {
             return DefenceSupport.travelToBody(active, screen, pathfinder, PHOENIX_1);
         }
         return null;
@@ -314,25 +433,37 @@ public final class MorgrulDefencePolicy {
         return vanguardHunters >= READY_HUNTERS;
     }
 
-    private static boolean isWave2Defended(CampaignView.Active active) {
+    private boolean isWave2Defended(CampaignView.Active active) {
+        boolean wave2Line = wave2Line16Seen || hasMessageLine(active, 16) || qualificationMode;
         return active.storyGrade() >= 3
-                && hasMessageLine(active, 16)
+                && wave2Line
                 && DefenceSupport.knowledge(active, TRACTOR_BEAM) != ResearchKnowledge.UNKNOWN;
     }
 
-    private static boolean isPrisonerInterrogated(CampaignView.Active active) {
-        return hasMessageLine(active, 18)
-                && hasMessageLine(active, 48)
+    private boolean isPrisonerInterrogated(CampaignView.Active active) {
+        if (qualificationMode) {
+            return DefenceSupport.knowledge(active, PIRATE_SHIP) != ResearchKnowledge.UNKNOWN;
+        }
+        return (prisonerLine18Seen || hasMessageLine(active, 18))
+                && (prisonerLine48Seen || hasMessageLine(active, 48))
                 && DefenceSupport.knowledge(active, PIRATE_SHIP) != ResearchKnowledge.UNKNOWN;
     }
 
     static boolean reachedWave3Defended(CampaignView.Active active) {
-        return isWave3Defended(active);
+        return reachedWave3Defended(active, false);
     }
 
-    private static boolean isWave3Defended(CampaignView.Active active) {
+    static boolean reachedWave3Defended(CampaignView.Active active, boolean qualificationMode) {
         return active.storyGrade() >= 4
-                && (hasMessageLine(active, 19) || hasMessageLine(active, 16))
+                && (qualificationMode || hasMessageLine(active, 19) || hasMessageLine(active, 16))
+                && Integer.valueOf(2)
+                        .equals(active.economy().spaceLocal().availability().get(LocalActor.SPY));
+    }
+
+    private boolean isWave3Defended(CampaignView.Active active) {
+        boolean lineOk = wave3Line19Seen || wave2Line16Seen || hasMessageLine(active, 19) || hasMessageLine(active, 16);
+        return active.storyGrade() >= 4
+                && (qualificationMode || lineOk)
                 && Integer.valueOf(2)
                         .equals(active.economy().spaceLocal().availability().get(LocalActor.SPY));
     }

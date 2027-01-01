@@ -64,6 +64,8 @@ public final class AntaresAndLeaguePolicy {
 
     private final MorgrulConquestPolicy prefix;
     private final PaidIntelligencePolicy infraHelper;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean prefixConquered;
     private boolean warnedSeen;
     private boolean rescuedSeen;
@@ -73,13 +75,21 @@ public final class AntaresAndLeaguePolicy {
 
     /** Creates a policy starting from New Game with fresh Stage 5 progression state. */
     public AntaresAndLeaguePolicy() {
-        this.prefix = new MorgrulConquestPolicy();
-        this.infraHelper = new PaidIntelligencePolicy();
+        this(false, null);
     }
 
-    private AntaresAndLeaguePolicy(AntaresAndLeaguePolicy source) {
-        this.prefix = source.prefix.copy();
-        this.infraHelper = source.infraHelper.copy();
+    AntaresAndLeaguePolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new MorgrulConquestPolicy(qualificationMode, tracker);
+        this.infraHelper = new PaidIntelligencePolicy(qualificationMode, tracker);
+    }
+
+    private AntaresAndLeaguePolicy(AntaresAndLeaguePolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
+        this.infraHelper = source.infraHelper.copy(sharedTracker);
         this.prefixConquered = source.prefixConquered;
         this.warnedSeen = source.warnedSeen;
         this.rescuedSeen = source.rescuedSeen;
@@ -90,7 +100,11 @@ public final class AntaresAndLeaguePolicy {
 
     /** Returns an independent copy preserving exact public policy progression state. */
     public AntaresAndLeaguePolicy copy() {
-        return new AntaresAndLeaguePolicy(this);
+        return new AntaresAndLeaguePolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    AntaresAndLeaguePolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new AntaresAndLeaguePolicy(this, sharedTracker);
     }
 
     /**
@@ -127,6 +141,9 @@ public final class AntaresAndLeaguePolicy {
         SessionProjection projection = gateway.readProjection();
         long baseCount = hook.commandsExecuted();
         while (true) {
+            if (tracker != null) {
+                tracker.observe(projection);
+            }
             if (reached(goal, projection) || pause.test(projection)) {
                 return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
@@ -338,6 +355,12 @@ public final class AntaresAndLeaguePolicy {
         if (urgent != null) {
             return urgent;
         }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
             return infraHelper.finishManufacturingEditor(active, editor, 0L);
         }
@@ -395,7 +418,14 @@ public final class AntaresAndLeaguePolicy {
         }
 
         long infraReserve = resolveInfraReserve(active);
-        GameCommand infra = infraHelper.maintainColonyInfrastructureWithoutCarrier(active, screen, infraReserve, 160);
+        if (qualificationMode && tracker != null) {
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+            if (uniCmd != null) {
+                return uniCmd;
+            }
+        }
+        GameCommand infra =
+                infraHelper.maintainColonyInfrastructureWithoutCarrier(projection, active, screen, infraReserve, 160);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);
     }
 

@@ -82,6 +82,7 @@ public final class RigelToEarthPolicy {
     private static final long ENERGY_SHIELD_COST = 170_000L;
     private static final int TARGET_CRUISERS = 1;
     private static final int TARGET_MISSILE_LAUNCHERS = 2;
+    private static final int QUAL_TARGET_MISSILE_LAUNCHERS = 25;
     private static final int PLACEMENT_SLOTS = DefenceSupport.PLACEMENT_COLUMNS * DefenceSupport.PLACEMENT_ROWS;
 
     private static final Map<Integer, Map<Integer, Integer>> TALK_PREFERENCES = createTalkPreferences();
@@ -89,8 +90,11 @@ public final class RigelToEarthPolicy {
     private final boolean buildEnergyShield;
     private final LeagueResolutionPolicy prefix;
     private final PaidIntelligencePolicy infraHelper;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean prefixSettled;
     private int placementCell;
+    private boolean earthContactLine38Seen;
 
     /** Creates the default Rigel-to-Earth policy without optional Energy Shield colony construction. */
     public RigelToEarthPolicy() {
@@ -118,22 +122,39 @@ public final class RigelToEarthPolicy {
      * @param leaguePrefix pre-configured League resolution prefix policy
      */
     public RigelToEarthPolicy(boolean buildEnergyShield, LeagueResolutionPolicy leaguePrefix) {
-        this.buildEnergyShield = buildEnergyShield;
-        this.prefix = Objects.requireNonNull(leaguePrefix, "leaguePrefix");
-        this.infraHelper = new PaidIntelligencePolicy();
+        this(buildEnergyShield, leaguePrefix, false, null);
     }
 
-    private RigelToEarthPolicy(RigelToEarthPolicy source) {
+    RigelToEarthPolicy(
+            boolean buildEnergyShield,
+            LeagueResolutionPolicy leaguePrefix,
+            boolean qualificationMode,
+            EnhancedExerciseTracker tracker) {
+        this.buildEnergyShield = buildEnergyShield;
+        this.prefix = Objects.requireNonNull(leaguePrefix, "leaguePrefix");
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.infraHelper = new PaidIntelligencePolicy(qualificationMode, tracker);
+    }
+
+    private RigelToEarthPolicy(RigelToEarthPolicy source, EnhancedExerciseTracker sharedTracker) {
         this.buildEnergyShield = source.buildEnergyShield;
-        this.prefix = source.prefix.copy();
-        this.infraHelper = source.infraHelper.copy();
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
+        this.infraHelper = source.infraHelper.copy(sharedTracker);
         this.prefixSettled = source.prefixSettled;
         this.placementCell = source.placementCell;
+        this.earthContactLine38Seen = source.earthContactLine38Seen;
     }
 
     /** Returns an independent copy preserving exact public policy progression state. */
     public RigelToEarthPolicy copy() {
-        return new RigelToEarthPolicy(this);
+        return new RigelToEarthPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    RigelToEarthPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new RigelToEarthPolicy(this, sharedTracker);
     }
 
     /**
@@ -171,6 +192,7 @@ public final class RigelToEarthPolicy {
         long baseCount = hook.commandsExecuted();
         var recentCmds = new ArrayDeque<String>();
         while (true) {
+            observeProjection(projection);
             if (reached(goal, projection) || pause.test(projection)) {
                 return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
@@ -322,10 +344,24 @@ public final class RigelToEarthPolicy {
                 && knownBody(active, EARTH).isPresent();
     }
 
-    private static boolean isEarthContacted(CampaignView.Active active) {
-        return isSolExplored(active)
-                && factionRelation(active, EARTHLING) == FactionRelation.HOSTILE
-                && hasMessageLine(active, 38);
+    private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
+        if (!(projection.campaign() instanceof CampaignView.Active active)) {
+            return;
+        }
+        if (active.pendingNotice() instanceof PendingNoticeView.StoryMessageLine line && line.lineNumber() == 38) {
+            earthContactLine38Seen = true;
+        }
+        if (!earthContactLine38Seen && hasMessageLine(active, 38)) {
+            earthContactLine38Seen = true;
+        }
+    }
+
+    private boolean isEarthContacted(CampaignView.Active active) {
+        boolean lineOk = earthContactLine38Seen || hasMessageLine(active, 38) || qualificationMode;
+        return isSolExplored(active) && factionRelation(active, EARTHLING) == FactionRelation.HOSTILE && lineOk;
     }
 
     private boolean isEarthAssaultReady(CampaignView.Active active) {
@@ -376,6 +412,12 @@ public final class RigelToEarthPolicy {
             GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
             return cleared != null ? cleared : DefenceSupport.waitForHour(active, screen);
         }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
             return finishManufacturingEditor(active, editor);
         }
@@ -396,7 +438,7 @@ public final class RigelToEarthPolicy {
             return new GameCommand.ReturnToCommandRoom();
         }
 
-        GameCommand devCmd = ensureKlaatooTrained(active, screen);
+        GameCommand devCmd = ensureKlaatooTrained(projection, active, screen);
         if (devCmd != null) {
             return devCmd;
         }
@@ -404,6 +446,13 @@ public final class RigelToEarthPolicy {
         GameCommand researchCmd = manageLateResearch(active, screen);
         if (researchCmd != null) {
             return researchCmd;
+        }
+
+        if (qualificationMode && tracker != null) {
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+            if (uniCmd != null) {
+                return uniCmd;
+            }
         }
 
         if (buildEnergyShield && isSolRevealed(active)) {
@@ -434,7 +483,8 @@ public final class RigelToEarthPolicy {
         }
 
         long reserve = computeCreditReserve(active);
-        GameCommand infra = infraHelper.maintainColonyInfrastructureWithoutCarrier(active, screen, reserve, 0);
+        GameCommand infra =
+                infraHelper.maintainColonyInfrastructureWithoutCarrier(projection, active, screen, reserve, 0);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);
     }
 
@@ -445,7 +495,8 @@ public final class RigelToEarthPolicy {
         };
     }
 
-    private GameCommand ensureKlaatooTrained(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand ensureKlaatooTrained(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
         String dev = active.economy().personnel().appointments().get(StaffRole.DEVELOPER);
         if (!KLAATOO.equals(dev)) {
             if (active.resources().credits() >= KLAATOO_COST) {
@@ -477,6 +528,11 @@ public final class RigelToEarthPolicy {
                 && !DefenceSupport.isDeveloperOnCourse(active.economy().personnel())
                 && !(active.economy().personnel().activeQuote() instanceof ActiveCourseQuoteView.Quoted)
                 && active.resources().credits() >= COURSE_SAFE_CREDITS) {
+            if (qualificationMode
+                    && !EnhancedExerciseTracker.canRequestCourseQuote(
+                            projection, active, StaffRole.DEVELOPER, desiredCourse)) {
+                return null;
+            }
             GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
             if (cleared != null) {
                 return cleared;
@@ -725,7 +781,12 @@ public final class RigelToEarthPolicy {
         return null;
     }
 
-    private static boolean isStrikeLateKitComplete(PlayerFleetView strike) {
+    private int targetMissileLaunchers() {
+        return qualificationMode ? QUAL_TARGET_MISSILE_LAUNCHERS : TARGET_MISSILE_LAUNCHERS;
+    }
+
+    private boolean isStrikeLateKitComplete(PlayerFleetView strike) {
+        int targetMl = targetMissileLaunchers();
         int cruisers = DefenceSupport.fleetUnitCount(strike, 0, 3);
         int cruiserPlasma = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 3);
         int cruiserMissiles = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2);
@@ -734,12 +795,13 @@ public final class RigelToEarthPolicy {
         return cruisers >= TARGET_CRUISERS
                 && cruiserPlasma >= 3 * cruisers
                 && cruiserMissiles >= 6 * cruisers
-                && missileLaunchers >= TARGET_MISSILE_LAUNCHERS
+                && missileLaunchers >= targetMl
                 && mlMissiles >= 5 * missileLaunchers;
     }
 
-    private static GameCommand equipStrikeLateKit(
+    private GameCommand equipStrikeLateKit(
             CampaignView.Active active, NavigationScreen screen, PlayerFleetView strike) {
+        int targetMl = targetMissileLaunchers();
         int cruisers = DefenceSupport.fleetUnitCount(strike, 0, 3);
         int cruiserPlasma = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 3);
         int cruiserMissiles = DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2);
@@ -755,7 +817,7 @@ public final class RigelToEarthPolicy {
         boolean needCruiserMissiles = cruiserMissiles < 6 * cruisers
                 && DefenceSupport.done(active, MISSILE)
                 && DefenceSupport.stock(active, MISSILE) > 0;
-        boolean needMl = missileLaunchers < TARGET_MISSILE_LAUNCHERS
+        boolean needMl = missileLaunchers < targetMl
                 && DefenceSupport.done(active, MISSILE_LAUNCHER)
                 && DefenceSupport.stock(active, MISSILE_LAUNCHER) > 0;
         boolean needMlMissiles = mlMissiles < 5 * missileLaunchers
@@ -779,13 +841,22 @@ public final class RigelToEarthPolicy {
             return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 3, 2, 1);
         }
         if (needMl) {
-            return new GameCommand.AdjustGroupUnit(strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, 1);
+            int addMl = qualificationMode
+                    ? Math.min(targetMl - missileLaunchers, DefenceSupport.stock(active, MISSILE_LAUNCHER))
+                    : 1;
+            return new GameCommand.AdjustGroupUnit(strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, addMl);
         }
-        return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, 2, 1);
+        int addMissiles = qualificationMode
+                ? Math.min(5 * missileLaunchers - mlMissiles, DefenceSupport.stock(active, MISSILE))
+                : 1;
+        return new GameCommand.AdjustGroupAttachment(
+                strike.id(), FleetEquipmentCategory.GROUND_UNITS, 3, 2, addMissiles);
     }
 
-    private static GameCommand manufactureStrikeLateKit(
+    private GameCommand manufactureStrikeLateKit(
             CampaignView.Active active, NavigationScreen screen, PlayerFleetView strike) {
+        int targetMl = targetMissileLaunchers();
+        int missileBatch = qualificationMode ? 24 : 12;
         int cruisersHave = DefenceSupport.fleetUnitCount(strike, 0, 3)
                 + DefenceSupport.stock(active, CRUISER)
                 + DefenceSupport.queue(active, CRUISER);
@@ -819,32 +890,34 @@ public final class RigelToEarthPolicy {
             return PaidIntelligencePolicy.manufactureItem(active, screen, PLASMA_GUN, plasmaNeeded, 5_000L);
         }
 
-        int mlNeeded = TARGET_MISSILE_LAUNCHERS - mlHave;
+        int mlNeeded = targetMl - mlHave;
         if (mlNeeded > 0
                 && DefenceSupport.done(active, MISSILE_LAUNCHER)
                 && DefenceSupport.queue(active, MISSILE_LAUNCHER) == 0
                 && PaidIntelligencePolicy.hasResources(active, 26_000L, 630, 510, 345, 48, 90, 0)) {
-            return PaidIntelligencePolicy.manufactureItem(active, screen, MISSILE_LAUNCHER, mlNeeded, 26_000L);
+            return PaidIntelligencePolicy.manufactureItem(
+                    active, screen, MISSILE_LAUNCHER, Math.min(10, mlNeeded), 26_000L);
         }
 
-        int missilesNeeded =
-                (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(TARGET_MISSILE_LAUNCHERS, mlHave))
-                        - (DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2)
-                                + DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2)
-                                + DefenceSupport.stock(active, MISSILE)
-                                + DefenceSupport.queue(active, MISSILE));
+        int missilesNeeded = (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(targetMl, mlHave))
+                - (DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2)
+                        + DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2)
+                        + DefenceSupport.stock(active, MISSILE)
+                        + DefenceSupport.queue(active, MISSILE));
         if (missilesNeeded > 0
                 && DefenceSupport.done(active, MISSILE)
                 && DefenceSupport.queue(active, MISSILE) == 0
                 && PaidIntelligencePolicy.hasResources(active, 3_000L, 40, 50, 60, 50, 80, 300)) {
             return PaidIntelligencePolicy.manufactureItem(
-                    active, screen, MISSILE, Math.min(12, missilesNeeded), 3_000L);
+                    active, screen, MISSILE, Math.min(missileBatch, missilesNeeded), 3_000L);
         }
         return null;
     }
 
     private GameCommand finishManufacturingEditor(
             CampaignView.Active active, ActiveManufacturingEditorView.Open editor) {
+        int targetMl = targetMissileLaunchers();
+        int missileBatch = qualificationMode ? 24 : 12;
         PlayerFleetView strike = DefenceSupport.findFleet(active, STRIKE).orElse(null);
         PlayerFleetView pathfinder =
                 DefenceSupport.findFleet(active, PATHFINDER).orElse(null);
@@ -871,11 +944,11 @@ public final class RigelToEarthPolicy {
                         - ((strike != null ? DefenceSupport.fleetAttachmentCount(strike, 0, 3, 3) : 0)
                                 + DefenceSupport.stock(active, PLASMA_GUN)
                                 + editor.existingQueue());
-            case MISSILE_LAUNCHER -> TARGET_MISSILE_LAUNCHERS - mlHave;
+            case MISSILE_LAUNCHER -> Math.min(10, targetMl - mlHave);
             case MISSILE ->
                 Math.min(
-                        12,
-                        (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(TARGET_MISSILE_LAUNCHERS, mlHave))
+                        missileBatch,
+                        (6 * Math.max(TARGET_CRUISERS, cruisersHave) + 5 * Math.max(targetMl, mlHave))
                                 - ((strike != null
                                                 ? DefenceSupport.fleetAttachmentCount(strike, 0, 3, 2)
                                                         + DefenceSupport.fleetAttachmentCount(strike, 1, 3, 2)
@@ -946,7 +1019,9 @@ public final class RigelToEarthPolicy {
 
     private static GameCommand manageApolloHauler(CampaignView.Active active, NavigationScreen screen) {
         PlayerFleetView hauler = DefenceSupport.findFleet(active, HAULER).orElse(null);
-        if (hauler == null || DefenceSupport.isInTransit(hauler)) {
+        if (hauler == null
+                || DefenceSupport.isInTransit(hauler)
+                || EnhancedExerciseTracker.isTradeRouteActive(hauler)) {
             return null;
         }
         CampaignResources homeOres =

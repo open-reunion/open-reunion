@@ -385,6 +385,39 @@ public final class PairedSeedManifest {
         }
     }
 
+    /**
+     * Generates a Schema v2 manifest outside {@link ExposedSeedsRegistry} locked to live policy sources.
+     *
+     * <p>Arguments: {@code <totalSeeds> <developmentPrefixSize> <generatorSeedHex> <policyId> <outputPath>}
+     */
+    public static void main(String[] args) {
+        if (args.length != 5) {
+            throw new IllegalArgumentException(
+                    "Usage: PairedSeedManifest <totalSeeds> <developmentPrefixSize> <generatorSeedHex> <policyId> <outputPath>");
+        }
+        int totalSeeds = Integer.parseInt(args[0].trim());
+        int developmentPrefixSize = Integer.parseInt(args[1].trim());
+        String rawSeed = args[2].trim();
+        String hexDigits = rawSeed.startsWith("0x") || rawSeed.startsWith("0X") ? rawSeed.substring(2) : rawSeed;
+        long generatorSeed = Long.parseUnsignedLong(hexDigits.replace("_", ""), 16);
+        String policyId = args[3].trim();
+        Path outputPath = Path.of(args[4].trim());
+        Set<Long> exposed = ExposedSeedsRegistry.allExposedSeeds();
+        String policySha = PolicySourceHasher.computeCurrentSha256();
+        PairedSeedManifest manifest =
+                generate(totalSeeds, developmentPrefixSize, generatorSeed, exposed, policyId, policySha);
+        manifest.writeTo(outputPath);
+        System.out.println("manifestPath=" + outputPath);
+        System.out.println("totalSeeds=" + totalSeeds);
+        System.out.println("developmentPrefixSize=" + developmentPrefixSize);
+        System.out.println("generatorSeedHex=" + manifest.generatorSeedHex());
+        System.out.println("exposedSeedsCount=" + manifest.exposedSeedsCount());
+        System.out.println("exposedSeedsSha256=" + manifest.exposedSeedsSha256());
+        System.out.println("policyId=" + manifest.policyId());
+        System.out.println("policySourceSha256=" + manifest.policySourceSha256());
+        System.out.println("manifestSha256=" + manifest.sha256());
+    }
+
     private static String hashSeedSet(Set<Long> seeds) {
         List<Long> sorted = seeds.stream().sorted().toList();
         var canonical = new StringBuilder();

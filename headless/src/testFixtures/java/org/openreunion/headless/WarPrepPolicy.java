@@ -13,6 +13,7 @@ import org.openreunion.model.ResearchKnowledge;
 import org.openreunion.model.SatelliteState;
 import org.openreunion.model.StaffRole;
 import org.openreunion.model.SystemKnowledge;
+import org.openreunion.preferences.Improvement;
 import org.openreunion.session.PlaySession;
 import org.openreunion.session.command.CommandEnvelope;
 import org.openreunion.session.command.CommandSource;
@@ -68,16 +69,26 @@ public final class WarPrepPolicy {
     private static final int WAR_PREP_TARGET_HUNTERS = 60;
 
     private final CampaignPlaythroughPolicy prefix;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private int nextLandmark;
     private int placementCell;
     private boolean needUniversity;
 
     public WarPrepPolicy() {
-        prefix = new CampaignPlaythroughPolicy();
+        this(false, null);
     }
 
-    private WarPrepPolicy(WarPrepPolicy source) {
-        prefix = source.prefix.copy();
+    WarPrepPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new CampaignPlaythroughPolicy(qualificationMode, tracker);
+    }
+
+    private WarPrepPolicy(WarPrepPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
         nextLandmark = source.nextLandmark;
         placementCell = source.placementCell;
         needUniversity = source.needUniversity;
@@ -85,7 +96,11 @@ public final class WarPrepPolicy {
 
     /** Returns an independent policy holding the same retained public history, for continuing from a checkpoint. */
     public WarPrepPolicy copy() {
-        return new WarPrepPolicy(this);
+        return new WarPrepPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    WarPrepPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new WarPrepPolicy(this, sharedTracker);
     }
 
     /** Advances through the requested landmark or reports the visible condition that prevented reaching it. */
@@ -116,6 +131,9 @@ public final class WarPrepPolicy {
         var projection = gateway.readProjection();
         long baseCount = hook.commandsExecuted();
         while (true) {
+            if (tracker != null) {
+                tracker.observe(projection);
+            }
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
@@ -155,20 +173,27 @@ public final class WarPrepPolicy {
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            boolean spatialRetry = command instanceof GameCommand.PlaceFacility
+            boolean trackerRetry = tracker != null && tracker.recordCommandOutcome(command, outcome, projection);
+            boolean localSpatialRetry = !trackerRetry
+                    && command instanceof GameCommand.PlaceFacility
                     && outcome.status() == CommandStatus.REJECTED
                     && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
                     && placementCell + 1 < PLACEMENT_COLUMNS * PLACEMENT_ROWS;
+            boolean spatialRetry = trackerRetry || localSpatialRetry;
             hook.record(command, before, outcome, spatialRetry);
-            if (command instanceof GameCommand.PlaceFacility) {
+            if (command instanceof GameCommand.PlaceFacility && !trackerRetry) {
                 if (outcome.status() == CommandStatus.APPLIED) {
                     placementCell = 0;
-                } else if (spatialRetry) {
+                } else if (localSpatialRetry) {
                     placementCell++;
                     continue;
                 }
             }
-            if (command instanceof GameCommand.RequestCourseQuote
+            if (trackerRetry) {
+                continue;
+            }
+            if (!qualificationMode
+                    && command instanceof GameCommand.RequestCourseQuote
                     && outcome.status() == CommandStatus.REJECTED
                     && outcome.detail().contains("NO_UNIVERSITY")) {
                 needUniversity = true;
@@ -237,9 +262,33 @@ public final class WarPrepPolicy {
         if (urgent != null) {
             return urgent;
         }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+            if (active.storyGrade() >= 2
+                    && (goal == WarPrepLandmark.GALLEON_AND_CARRIER_READY
+                            || goal == WarPrepLandmark.PHOENIX_EXPLORED)) {
+                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+                if (uniCmd != null) {
+                    return uniCmd;
+                }
+            }
+        }
         return switch (goal) {
             case JAANOSIAN_FELL, DEVICE_REVEALED -> {
-                long reserve = goal == WarPrepLandmark.DEVICE_REVEALED ? 65_000L : 5_000L;
+                long reserve = 5_000L;
+                if (goal == WarPrepLandmark.DEVICE_REVEALED) {
+                    int equippedHunters = DefenceSupport.findFleet(active, DefenceSupport.VANGUARD)
+                            .map(f -> DefenceSupport.fleetUnitCount(f, 0, 0))
+                            .orElse(0);
+                    if (qualificationMode) {
+                        reserve = equippedHunters < 20 ? 0L : 5_000L;
+                    } else {
+                        reserve = 65_000L;
+                    }
+                }
                 GameCommand prep = DefenceSupport.prepareHomeDefenceAndFreight(
                         active,
                         screen,
@@ -249,11 +298,12 @@ public final class WarPrepPolicy {
                         true,
                         false,
                         reserve,
-                        4);
+                        4,
+                        qualificationMode);
                 yield prep != null ? prep : waitForHour(active, screen);
             }
             case JADE_MORGRUL_CONTACTED -> dockJadeForRadioOrPrepare(active, screen);
-            case GALLEON_AND_CARRIER_READY -> prepareOutboundAndMilitary(active, screen);
+            case GALLEON_AND_CARRIER_READY -> prepareOutboundAndMilitary(projection, active, screen);
             case PHOENIX_EXPLORED -> explorePhoenixOrPrepare(active, screen);
             case CLEAN_EXIT -> exitFrom(active, screen);
             case JAANOSIAN_DISTRESS_ANSWERED -> throw new AssertionError(goal);
@@ -280,7 +330,8 @@ public final class WarPrepPolicy {
                     true,
                     false,
                     5_000L,
-                    4);
+                    4,
+                    qualificationMode);
             return prep != null ? prep : waitForHour(active, screen);
         }
         return dockJadeForRadio(active, screen);
@@ -337,7 +388,8 @@ public final class WarPrepPolicy {
                 : new GameCommand.OpenDestinationPicker();
     }
 
-    private GameCommand prepareOutboundAndMilitary(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand prepareOutboundAndMilitary(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
         var skills = active.economy().personnel().developerSkills();
         int maths = skills.getOrDefault(ResearchDiscipline.MATHEMATICS, 0);
         int phys = skills.getOrDefault(ResearchDiscipline.PHYSICS, 0);
@@ -365,7 +417,7 @@ public final class WarPrepPolicy {
             }
         }
         if (maths < 5 || phys < 5 || elec < 4) {
-            return trainDeveloperForOutbound(active, screen, maths);
+            return trainDeveloperForOutbound(projection, active, screen, maths);
         }
         if (!done(active, HYPERSPACE_DRIVE)) {
             return research(active, screen, HYPERSPACE_DRIVE, 5_000L);
@@ -422,8 +474,14 @@ public final class WarPrepPolicy {
         return prepareHomeOrWait(active, screen, 5_000L);
     }
 
-    private GameCommand trainDeveloperForOutbound(CampaignView.Active active, NavigationScreen screen, int maths) {
+    private GameCommand trainDeveloperForOutbound(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen, int maths) {
         var personnel = active.economy().personnel();
+        if (qualificationMode
+                && projection.improvementSelections().isEnabled(Improvement.UNIVERSITY_COURSES)
+                && EnhancedExerciseTracker.countFinishedPoweredUniversities(active) == 0) {
+            needUniversity = true;
+        }
         long reserve = needUniversity && !hasFacility(active, UNIVERSITY) ? 65_000L : 15_000L;
         if (DefenceSupport.isDeveloperOnCourse(personnel)) {
             return prepareHomeOrWait(active, screen, reserve);
@@ -460,6 +518,11 @@ public final class WarPrepPolicy {
             return screen == NavigationScreen.PERSONNEL
                     ? new GameCommand.ConfirmCourseQuote()
                     : new GameCommand.OpenPersonnel();
+        }
+        if (qualificationMode
+                && !EnhancedExerciseTracker.canRequestCourseQuote(
+                        projection, active, StaffRole.DEVELOPER, desiredCourse)) {
+            return prepareHomeOrWait(active, screen, reserve);
         }
         return screen == NavigationScreen.PERSONNEL
                 ? new GameCommand.RequestCourseQuote(StaffRole.DEVELOPER, desiredCourse)
@@ -567,7 +630,8 @@ public final class WarPrepPolicy {
                 true,
                 false,
                 reserveCredits,
-                4);
+                4,
+                qualificationMode);
         return prep != null ? prep : waitForHour(active, screen);
     }
 

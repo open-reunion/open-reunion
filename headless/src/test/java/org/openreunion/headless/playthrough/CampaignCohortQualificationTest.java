@@ -74,7 +74,7 @@ class CampaignCohortQualificationTest {
     private static final String MANIFEST_PROPERTY = "openreunion.cohort.manifest";
     private static final int DEFAULT_SEED_COUNT = 50;
     private static final String DEFAULT_REPORT_DIR = "build/reports/qualification";
-    private static final String POLICY_ID = "LiberationPolicy-v1";
+    private static final String POLICY_ID = "LiberationPolicy-v1.1-qual";
     private static final MediaRecipe REAL_MEDIA_RECIPE = MediaManifestLoader.loadDefault();
     private static final long EXPECTED_PRIMARY_SEED = 808L;
     private static final Set<Long> EXCLUDED_SEEDS = ExposedSeedsRegistry.allExposedSeeds();
@@ -133,6 +133,7 @@ class CampaignCohortQualificationTest {
         }
 
         var v2Entries = new ConcurrentHashMap<String, ScenarioEntry>();
+        var enhancedMetrics = new ConcurrentHashMap<String, EnhancedCohortMetrics>();
         List<PlaythroughScenario> scenarios = new ArrayList<>();
         Map<String, ScenarioMeta> metaById = new LinkedHashMap<>();
         for (PairedSeedManifest.Entry entry : manifest.entries()) {
@@ -146,7 +147,8 @@ class CampaignCohortQualificationTest {
                         manifestSha256,
                         livePolicySourceSha256,
                         failuresDir,
-                        v2Entries));
+                        v2Entries,
+                        enhancedMetrics));
                 metaById.put(
                         id, new ScenarioMeta(ScenarioProfile.CLASSIC, entry.role(), entry.index(), entry.seedHex()));
             }
@@ -160,7 +162,8 @@ class CampaignCohortQualificationTest {
                         manifestSha256,
                         livePolicySourceSha256,
                         failuresDir,
-                        v2Entries));
+                        v2Entries,
+                        enhancedMetrics));
                 metaById.put(
                         id, new ScenarioMeta(ScenarioProfile.ENHANCED, entry.role(), entry.index(), entry.seedHex()));
             }
@@ -237,8 +240,8 @@ class CampaignCohortQualificationTest {
         QualificationReportV2 reportV2 = QualificationReportV2.build(provenance, execution, finalEntries);
         reportV2.writeTo(reportDir, "cohort-report");
 
-        String statisticalSummary =
-                buildStatisticalSummary(manifest, requestedProfile, mediaMode, seedCount, report, metaById, reportDir);
+        String statisticalSummary = buildStatisticalSummary(
+                manifest, requestedProfile, mediaMode, seedCount, report, metaById, reportDir, enhancedMetrics);
         Path reportMdPath = reportDir.resolve("cohort-report.md");
         Path summaryMdPath = reportDir.resolve("cohort-summary.md");
         writeText(summaryMdPath, statisticalSummary);
@@ -373,6 +376,19 @@ class CampaignCohortQualificationTest {
             PlaythroughAssessmentReport report,
             Map<String, ScenarioMeta> metaById,
             Path reportDir) {
+        return buildStatisticalSummary(
+                manifest, requestedProfile, mediaMode, seedCount, report, metaById, reportDir, Map.of());
+    }
+
+    static String buildStatisticalSummary(
+            PairedSeedManifest manifest,
+            CohortProfile requestedProfile,
+            PlaythroughMediaMode mediaMode,
+            int seedCount,
+            PlaythroughAssessmentReport report,
+            Map<String, ScenarioMeta> metaById,
+            Path reportDir,
+            Map<String, EnhancedCohortMetrics> enhancedMetrics) {
         var sb = new StringBuilder();
         sb.append("## Gate C Cohort Statistical Summary\n\n");
         sb.append("- Policy ID: `").append(POLICY_ID).append("`\n");
@@ -475,6 +491,37 @@ class CampaignCohortQualificationTest {
                                 report.wallClockMillis(),
                                 false));
             }
+        }
+
+        if (requestedProfile.includesEnhanced() && !enhancedMetrics.isEmpty()) {
+            long totalEnh = enhancedMetrics.size();
+            long autosaveEnabledCount = enhancedMetrics.values().stream()
+                    .filter(m -> m.evidence().autosaveEnabled())
+                    .count();
+            long rollingDecodedCount = enhancedMetrics.values().stream()
+                    .filter(EnhancedCohortMetrics::rollingAutosaveDecoded)
+                    .count();
+            long storageAlertCount = enhancedMetrics.values().stream()
+                    .filter(m -> m.evidence().storageAlertObserved())
+                    .count();
+            long stationExpCount = enhancedMetrics.values().stream()
+                    .filter(m -> m.evidence().maxMinerStationsOnOutpost() >= 2)
+                    .count();
+            long tradeRouteCount = enhancedMetrics.values().stream()
+                    .filter(m -> m.evidence().automatedTradeRouteTransferred())
+                    .count();
+            long uniConcurrentCount = enhancedMetrics.values().stream()
+                    .filter(m -> m.evidence().maxConcurrentUniversityCourses() >= 2)
+                    .count();
+            sb.append("\n### Enhanced Improvement Exposure Summary\n\n");
+            sb.append("| Improvement | Hit Count | Enhanced Runs | Exposure Rate |\n");
+            sb.append("| --- | --- | --- | --- |\n");
+            appendExposureRow(sb, "AUTOSAVE (enabled)", autosaveEnabledCount, totalEnh);
+            appendExposureRow(sb, "AUTOSAVE (rolling decoded)", rollingDecodedCount, totalEnh);
+            appendExposureRow(sb, "STORAGE_ALERTS", storageAlertCount, totalEnh);
+            appendExposureRow(sb, "STATION_EXPANSION (>=2 stations)", stationExpCount, totalEnh);
+            appendExposureRow(sb, "TRADE_ROUTES (live transfer)", tradeRouteCount, totalEnh);
+            appendExposureRow(sb, "UNIVERSITY_COURSES (>=2 concurrent)", uniConcurrentCount, totalEnh);
         }
 
         sb.append("\n### Statistical Qualification Notes\n\n");
@@ -726,6 +773,13 @@ class CampaignCohortQualificationTest {
         ENHANCED
     }
 
+    private static void appendExposureRow(StringBuilder sb, String label, long hit, long total) {
+        double pct = total > 0L ? (double) hit * 100.0 / total : 0.0;
+        sb.append(String.format(Locale.ROOT, "| %s | %d | %d | %.1f%% |\n", label, hit, total, pct));
+    }
+
+    record EnhancedCohortMetrics(EnhancedExerciseEvidence evidence, boolean rollingAutosaveDecoded) {}
+
     record ScenarioMeta(ScenarioProfile profile, CohortRole role, int entryIndex, String seedHex) {}
 
     private record ProfileStats(
@@ -830,6 +884,7 @@ class CampaignCohortQualificationTest {
         private final String policySourceSha256;
         private final Path failuresDir;
         private final Map<String, ScenarioEntry> v2Entries;
+        private final Map<String, EnhancedCohortMetrics> enhancedMetrics;
         private final ImprovementSelections improvements;
         private final LiberationPolicyConfig policyConfig;
 
@@ -841,7 +896,8 @@ class CampaignCohortQualificationTest {
                 String manifestSha256,
                 String policySourceSha256,
                 Path failuresDir,
-                Map<String, ScenarioEntry> v2Entries) {
+                Map<String, ScenarioEntry> v2Entries,
+                Map<String, EnhancedCohortMetrics> enhancedMetrics) {
             this.scenarioId = scenarioId;
             this.profile = profile;
             this.entry = entry;
@@ -850,12 +906,13 @@ class CampaignCohortQualificationTest {
             this.policySourceSha256 = policySourceSha256;
             this.failuresDir = failuresDir;
             this.v2Entries = v2Entries;
+            this.enhancedMetrics = enhancedMetrics;
             if (profile == ScenarioProfile.CLASSIC) {
                 this.improvements = ImprovementSelections.allOff();
-                this.policyConfig = LiberationPolicyConfig.classic(HeroId.HERO_ONE);
+                this.policyConfig = LiberationPolicyConfig.classicQualification(HeroId.HERO_ONE);
             } else {
                 this.improvements = ImprovementSelections.allOn();
-                this.policyConfig = LiberationPolicyConfig.enhanced(HeroId.HERO_ONE);
+                this.policyConfig = LiberationPolicyConfig.enhancedQualification(HeroId.HERO_ONE);
             }
         }
 
@@ -957,8 +1014,13 @@ class CampaignCohortQualificationTest {
                         detail);
             }
 
+            boolean rollingAutosaveDecoded = false;
             if (profile == ScenarioProfile.ENHANCED) {
                 observer.verifyRollingAutosaveDecodes(saveStorage, context.catalogue());
+                rollingAutosaveDecoded = saveStorage.read(new SaveSlot.RollingSlot(), context.catalogue())
+                        instanceof SaveStorage.LoadResult.Loaded;
+                enhancedMetrics.put(
+                        scenarioId, new EnhancedCohortMetrics(policy.enhancedEvidence(), rollingAutosaveDecoded));
             }
 
             boolean hasUnexpectedRejection = collector.totalUnexpectedRejections() > 0L;
@@ -1108,8 +1170,6 @@ class CampaignCohortQualificationTest {
             }
             if (profile == ScenarioProfile.ENHANCED) {
                 EnhancedExerciseEvidence evidence = policy.enhancedEvidence();
-                boolean rollingSaved = saveStorage.read(new SaveSlot.RollingSlot(), context.catalogue())
-                        instanceof SaveStorage.LoadResult.Loaded;
                 String bodySuffix =
                         evidence.stationExpansionBodyId().isEmpty() ? "" : "@" + evidence.stationExpansionBodyId();
                 summary += String.format(
@@ -1121,7 +1181,7 @@ class CampaignCohortQualificationTest {
                         evidence.automatedTradeRouteTransferred(),
                         evidence.storageAlertObserved(),
                         evidence.autosaveEnabled(),
-                        rollingSaved);
+                        rollingAutosaveDecoded);
             }
             recordV2Entry(
                     ExecutionOutcome.VICTORY,

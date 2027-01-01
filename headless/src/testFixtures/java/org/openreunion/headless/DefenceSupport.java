@@ -151,12 +151,38 @@ final class DefenceSupport {
             boolean allowApolloColony,
             long reserveCredits,
             int maxManufactureBatch) {
+        return prepareHomeDefenceAndFreight(
+                active,
+                screen,
+                placementCell,
+                targetHomeMines,
+                targetHunters,
+                enableTwinLaser,
+                allowApolloColony,
+                reserveCredits,
+                maxManufactureBatch,
+                false);
+    }
+
+    static GameCommand prepareHomeDefenceAndFreight(
+            CampaignView.Active active,
+            NavigationScreen screen,
+            int placementCell,
+            int targetHomeMines,
+            int targetHunters,
+            boolean enableTwinLaser,
+            boolean allowApolloColony,
+            long reserveCredits,
+            int maxManufactureBatch,
+            boolean qualificationMode) {
         // 0. Always complete any open manufacturing editor or active Hauler picker/cargo screen first.
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
-            return finishOpenManufacturingEditor(active, editor, targetHunters, maxManufactureBatch);
+            return finishOpenManufacturingEditor(
+                    active, editor, targetHunters, maxManufactureBatch, enableTwinLaser, qualificationMode);
         }
         PlayerFleetView activeHauler = findFleet(active, HAULER).orElse(null);
         if (activeHauler != null
+                && !EnhancedExerciseTracker.isTradeRouteActive(activeHauler)
                 && ((screen == NavigationScreen.DESTINATION_PICKER
                                 && active.economy().fleets().destinationPicker()
                                         instanceof DestinationPickerView.Open picker
@@ -244,14 +270,22 @@ final class DefenceSupport {
         }
 
         // 3. Home civil stability, power, mines, and miner droids.
-        GameCommand infraCmd =
-                maintainHomeMiningAndPower(active, screen, placementCell, targetHomeMines, effectiveReserve);
+        GameCommand infraCmd = maintainHomeMiningAndPower(
+                active,
+                screen,
+                placementCell,
+                targetHomeMines,
+                effectiveReserve,
+                targetHunters,
+                equippedHunters,
+                qualificationMode);
         if (infraCmd != null) {
             return infraCmd;
         }
 
         // 4. Advance idle research slots when affordable tech is waiting.
         if (active.economy().research().activeInventionId().isEmpty()
+                && (!qualificationMode || active.economy().research().developerAvailable())
                 && !isDeveloperOnCourse(active.economy().personnel())) {
             var devSkills = active.economy().personnel().developerSkills();
             int maths = devSkills.getOrDefault(ResearchDiscipline.MATHEMATICS, 0);
@@ -286,7 +320,8 @@ final class DefenceSupport {
 
         // 5. Ensure Vanguard exists and equip any manufactured Hunters / Twin Lasers / Laser Cannons immediately.
         if (targetHunters > 0) {
-            GameCommand equipCmd = ensureVanguardEquipped(active, screen, targetHunters);
+            GameCommand equipCmd =
+                    ensureVanguardEquipped(active, screen, targetHunters, enableTwinLaser, qualificationMode);
             if (equipCmd != null) {
                 return equipCmd;
             }
@@ -305,7 +340,13 @@ final class DefenceSupport {
             return null;
         }
         return manufactureCombatStock(
-                active, screen, targetHunters, enableTwinLaser, effectiveReserve, maxManufactureBatch);
+                active,
+                screen,
+                targetHunters,
+                enableTwinLaser,
+                effectiveReserve,
+                maxManufactureBatch,
+                qualificationMode);
     }
 
     private static GameCommand maintainApolloColony(
@@ -387,7 +428,10 @@ final class DefenceSupport {
             NavigationScreen screen,
             int placementCell,
             int targetHomeMines,
-            long reserveCredits) {
+            long reserveCredits,
+            int targetHunters,
+            int equippedHunters,
+            boolean qualificationMode) {
         BodyEconomyView home = body(active, HOME).orElse(null);
         if (home == null) {
             return null;
@@ -438,6 +482,10 @@ final class DefenceSupport {
                 && credits >= HOSPITAL_COST) {
             return placeHomeFacility(active, screen, HOSPITAL, placementCell);
         }
+        boolean deferOptionalCivic = qualificationMode
+                && targetHunters > 0
+                && equippedHunters < Math.min(targetHunters, 35)
+                && credits < 25_000L + reserveCredits;
         if (!anyUnpowered) {
             if (countFacilities(active, HOME, BUILDER_PLANT, false) == 0
                     && !inBuildNuclear
@@ -449,18 +497,21 @@ final class DefenceSupport {
                     && credits >= CHURCH_COST + reserveCredits) {
                 return placeHomeFacility(active, screen, CHURCH, placementCell);
             }
-            if (hasPoweredBuilderPlant
+            if (!deferOptionalCivic
+                    && hasPoweredBuilderPlant
                     && countFacilities(active, HOME, VEHICLE_PLANT, false) == 0
                     && !inBuildNuclear
                     && credits >= VEHICLE_PLANT_COST + reserveCredits) {
                 return placeHomeFacility(active, screen, VEHICLE_PLANT, placementCell);
             }
-            if (hasPoweredVehiclePlant
+            if (!deferOptionalCivic
+                    && hasPoweredVehiclePlant
                     && countFacilities(active, HOME, PARK, false) == 0
                     && credits >= PARK_COST + reserveCredits) {
                 return placeHomeFacility(active, screen, PARK, placementCell);
             }
-            if (hasPoweredBuilderPlant
+            if (!deferOptionalCivic
+                    && hasPoweredBuilderPlant
                     && hasPoweredVehiclePlant
                     && countFacilities(active, HOME, LEISURE_CENTRE, false) == 0
                     && !inBuildNuclear
@@ -508,7 +559,8 @@ final class DefenceSupport {
             return manufactureBatch(
                     active, screen, MINER_DROID, Math.min(2, neededDroids), 3_150, 10, 10, 5, 3, 0, reserveCredits);
         }
-        if (!anyUnpowered
+        if (!deferOptionalCivic
+                && !anyUnpowered
                 && !inBuildNuclear
                 && countFacilities(active, HOME, DERRICK, false) < TARGET_HOME_DERRICKS
                 && !hasFacilityQueuedOrBuilt(active, HOME, DERRICK, true)
@@ -518,8 +570,28 @@ final class DefenceSupport {
         return null;
     }
 
+    private static int targetLasersPerHunter(
+            CampaignView.Active active,
+            int huntersInScope,
+            int targetHunters,
+            boolean twinReady,
+            boolean qualificationMode) {
+        if (!qualificationMode) {
+            return 2;
+        }
+        long raenium = active.resources().raenium();
+        if (twinReady) {
+            return (huntersInScope >= targetHunters && raenium >= 4_000L) ? 2 : 0;
+        }
+        return (huntersInScope >= Math.min(targetHunters, 16) && raenium >= 2_000L) ? 2 : 1;
+    }
+
     private static GameCommand ensureVanguardEquipped(
-            CampaignView.Active active, NavigationScreen screen, int targetHunters) {
+            CampaignView.Active active,
+            NavigationScreen screen,
+            int targetHunters,
+            boolean enableTwinLaser,
+            boolean qualificationMode) {
         if (!Boolean.TRUE.equals(
                 active.economy().fleets().groupKindPermissions().getFirst())) {
             return null;
@@ -537,14 +609,24 @@ final class DefenceSupport {
         int currentTwins = fleetAttachmentCount(vanguard, 0, 0, 1);
         int currentStarfighters = fleetUnitCount(vanguard, 0, 1);
         int currentStarfighterTwins = fleetAttachmentCount(vanguard, 0, 1, 1);
+        boolean twinReady = enableTwinLaser && done(active, TWIN_LASER_GUN);
+        int lasersPerHunter =
+                targetLasersPerHunter(active, currentHunters, targetHunters, twinReady, qualificationMode);
 
         boolean needStarfighter =
                 knowledge(active, STARFIGHTER) != ResearchKnowledge.UNKNOWN && stock(active, STARFIGHTER) > 0;
         boolean needStarfighterTwin =
                 stock(active, TWIN_LASER_GUN) > 0 && currentStarfighterTwins < (4 * currentStarfighters);
-        boolean needHunter = stock(active, HUNTER) > 0 && currentHunters < targetHunters;
+        boolean needHunter = stock(active, HUNTER) > 0
+                && currentHunters < targetHunters
+                && (!qualificationMode
+                        || currentHunters
+                                < currentTwins
+                                        + currentLasers
+                                        + stock(active, TWIN_LASER_GUN)
+                                        + stock(active, LASER_CANNON));
         boolean needTwin = stock(active, TWIN_LASER_GUN) > 0 && currentTwins < currentHunters;
-        boolean needLaser = stock(active, LASER_CANNON) > 0 && currentLasers < (2 * currentHunters);
+        boolean needLaser = stock(active, LASER_CANNON) > 0 && currentLasers < (lasersPerHunter * currentHunters);
         if (!needStarfighter && !needStarfighterTwin && !needHunter && !needTwin && !needLaser) {
             return null;
         }
@@ -588,6 +670,9 @@ final class DefenceSupport {
         }
 
         PlayerFleetView hauler = haulerOpt.get();
+        if (EnhancedExerciseTracker.isTradeRouteActive(hauler)) {
+            return null;
+        }
         // Stage 1: Outfit Hauler with trade-ship + miner-station until Apollo is owned.
         if (!hauler.hasFlightCapableShip()) {
             if (stock(active, TRADE_SHIP) == 0) {
@@ -718,7 +803,8 @@ final class DefenceSupport {
             int targetHunters,
             boolean enableTwinLaser,
             long reserveCredits,
-            int maxBatch) {
+            int maxBatch,
+            boolean qualificationMode) {
         int equippedHunters =
                 findFleet(active, VANGUARD).map(f -> fleetUnitCount(f, 0, 0)).orElse(0);
         int equippedLasers = findFleet(active, VANGUARD)
@@ -782,10 +868,14 @@ final class DefenceSupport {
             }
         }
 
+        int lasersPerHunter =
+                targetLasersPerHunter(active, equippedHunters, targetHunters, twinReady, qualificationMode);
         int lasersInPipeline = equippedLasers + stock(active, LASER_CANNON) + queue(active, LASER_CANNON);
-        int neededLasers = (2 * committedHunters) - lasersInPipeline;
-        boolean spareRaeniumForLasers =
-                !twinReady || neededHunters <= 0 || active.resources().raenium() >= 400L;
+        int neededLasers = (lasersPerHunter * committedHunters) - lasersInPipeline;
+        boolean spareRaeniumForLasers = !twinReady
+                || neededHunters <= 0
+                || (!qualificationMode && active.resources().raenium() >= 400L)
+                || (qualificationMode && active.resources().raenium() >= 4_000L);
         if (spareRaeniumForLasers && neededLasers > 0) {
             GameCommand mfg = manufactureBatch(
                     active,
@@ -825,23 +915,22 @@ final class DefenceSupport {
             CampaignView.Active active,
             ActiveManufacturingEditorView.Open editor,
             int targetHunters,
-            int maxManufactureBatch) {
+            int maxManufactureBatch,
+            boolean enableTwinLaser,
+            boolean qualificationMode) {
         String recipeId = editor.recipeId();
         int existing = queue(active, recipeId);
+        int equippedHunters =
+                findFleet(active, VANGUARD).map(f -> fleetUnitCount(f, 0, 0)).orElse(0);
+        boolean twinReady = enableTwinLaser && done(active, TWIN_LASER_GUN);
+        int lasersPerHunter =
+                targetLasersPerHunter(active, equippedHunters, targetHunters, twinReady, qualificationMode);
         int desiredAdditional = switch (recipeId) {
-            case HUNTER ->
-                Math.max(
-                        0,
-                        targetHunters
-                                - (findFleet(active, VANGUARD)
-                                                .map(f -> fleetUnitCount(f, 0, 0))
-                                                .orElse(0)
-                                        + stock(active, HUNTER)
-                                        + existing));
+            case HUNTER -> Math.max(0, targetHunters - (equippedHunters + stock(active, HUNTER) + existing));
             case LASER_CANNON ->
                 Math.max(
                         0,
-                        (2 * targetHunters)
+                        (lasersPerHunter * targetHunters)
                                 - (findFleet(active, VANGUARD)
                                                 .map(f -> fleetAttachmentCount(f, 0, 0, 0))
                                                 .orElse(0)

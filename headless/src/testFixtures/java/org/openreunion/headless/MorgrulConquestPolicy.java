@@ -58,6 +58,8 @@ public final class MorgrulConquestPolicy {
 
     private final OffensiveSpaceRetryPolicy offensiveRetry;
     private final PaidIntelligencePolicy infraHelper;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean spaceLossRecalledAtHome;
     private boolean prefixAssignmentCompleted;
     private long groundLossBattleId;
@@ -67,6 +69,7 @@ public final class MorgrulConquestPolicy {
     private boolean paidTankOrderConfirmed;
     private boolean paidGroundWeaponOrderConfirmed;
     private boolean groundRetryDispatchedToMirach;
+    private boolean directQualificationAssaultAttempted;
     private boolean conquestSettled;
     private long formedRetryBattleId = -1L;
     private int initialRetryEnemyTanks;
@@ -76,13 +79,21 @@ public final class MorgrulConquestPolicy {
 
     /** Creates a policy starting from New Game / pre-reconnaissance with fresh conquest state. */
     public MorgrulConquestPolicy() {
-        this.offensiveRetry = new OffensiveSpaceRetryPolicy();
-        this.infraHelper = new PaidIntelligencePolicy();
+        this(false, null);
     }
 
-    private MorgrulConquestPolicy(MorgrulConquestPolicy source) {
-        this.offensiveRetry = source.offensiveRetry.copy();
-        this.infraHelper = source.infraHelper.copy();
+    MorgrulConquestPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.offensiveRetry = new OffensiveSpaceRetryPolicy(qualificationMode, tracker);
+        this.infraHelper = new PaidIntelligencePolicy(qualificationMode, tracker);
+    }
+
+    private MorgrulConquestPolicy(MorgrulConquestPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.offensiveRetry = source.offensiveRetry.copy(sharedTracker);
+        this.infraHelper = source.infraHelper.copy(sharedTracker);
         this.spaceLossRecalledAtHome = source.spaceLossRecalledAtHome;
         this.prefixAssignmentCompleted = source.prefixAssignmentCompleted;
         this.groundLossBattleId = source.groundLossBattleId;
@@ -92,6 +103,7 @@ public final class MorgrulConquestPolicy {
         this.paidTankOrderConfirmed = source.paidTankOrderConfirmed;
         this.paidGroundWeaponOrderConfirmed = source.paidGroundWeaponOrderConfirmed;
         this.groundRetryDispatchedToMirach = source.groundRetryDispatchedToMirach;
+        this.directQualificationAssaultAttempted = source.directQualificationAssaultAttempted;
         this.conquestSettled = source.conquestSettled;
         this.formedRetryBattleId = source.formedRetryBattleId;
         this.initialRetryEnemyTanks = source.initialRetryEnemyTanks;
@@ -102,7 +114,11 @@ public final class MorgrulConquestPolicy {
 
     /** Returns an independent copy preserving exact public policy progression state. */
     public MorgrulConquestPolicy copy() {
-        return new MorgrulConquestPolicy(this);
+        return new MorgrulConquestPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    MorgrulConquestPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new MorgrulConquestPolicy(this, sharedTracker);
     }
 
     /**
@@ -208,12 +224,19 @@ public final class MorgrulConquestPolicy {
                     && !groundLossResultObserved
                     && !groundLossEndedToStarMap
                     && groundLossBattleId == 0L) {
-                var prefixRun = offensiveRetry.advanceUntil(
-                        session,
-                        OffensiveSpaceRetryLandmark.RECALLED_AND_DOCKED_AT_HOME,
-                        pause,
-                        hook.remainingDelegateSteps(baseCount, maxSteps),
-                        hook);
+                RunResult prefixRun = qualificationMode
+                        ? infraHelper.advanceUntil(
+                                session,
+                                PaidIntelligenceLandmark.OFFENSIVE_ASSAULT_READY,
+                                p -> pause.test(p) || OffensiveSpaceRetryPolicy.isVanguardStagedAtHome(p),
+                                hook.remainingDelegateSteps(baseCount, maxSteps),
+                                hook)
+                        : offensiveRetry.advanceUntil(
+                                session,
+                                OffensiveSpaceRetryLandmark.RECALLED_AND_DOCKED_AT_HOME,
+                                pause,
+                                hook.remainingDelegateSteps(baseCount, maxSteps),
+                                hook);
                 projection = prefixRun.projection();
                 if (!prefixRun.stopped()) {
                     return hook.finish(false, baseCount, prefixRun.detail(), projection);
@@ -223,6 +246,13 @@ public final class MorgrulConquestPolicy {
                     return hook.finish(true, baseCount, "Paused before " + goal, projection);
                 }
                 spaceLossRecalledAtHome = true;
+                if (qualificationMode) {
+                    prefixAssignmentCompleted = true;
+                    groundLossEndedToStarMap = true;
+                    groundLossDockedAtHome = true;
+                    paidTankOrderConfirmed = true;
+                    paidGroundWeaponOrderConfirmed = true;
+                }
                 if (reached(goal, projection)) {
                     return hook.finish(true, baseCount, "Reached " + goal, projection);
                 }
@@ -250,6 +280,9 @@ public final class MorgrulConquestPolicy {
     }
 
     private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
         if (!(projection.campaign() instanceof CampaignView.Active active)) {
             return;
         }
@@ -319,6 +352,12 @@ public final class MorgrulConquestPolicy {
                     && strike.status() == FleetStatus.ORBITING) {
                 groundRetryDispatchedToMirach = true;
             }
+        }
+        if (screen == NavigationScreen.GROUND_COMBAT_RESULT
+                && qualificationMode
+                && active.economy().groundCombat().result().active()
+                && MIRACH_3.equals(active.economy().groundCombat().result().battleBodyId())) {
+            directQualificationAssaultAttempted = true;
         }
         if (isMirachConqueredSettled(active, screen)) {
             conquestSettled = true;
@@ -419,8 +458,20 @@ public final class MorgrulConquestPolicy {
         if (urgent != null) {
             return urgent;
         }
+        if (screen == NavigationScreen.GROUND_COMBAT_RESULT
+                && qualificationMode
+                && active.economy().groundCombat().result().active()
+                && MIRACH_3.equals(active.economy().groundCombat().result().battleBodyId())) {
+            directQualificationAssaultAttempted = true;
+        }
         if (isMirachConqueredSettled(active, screen)) {
             return DefenceSupport.waitForHour(active, screen);
+        }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
         }
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
             return finishGroundOrSupportEditor(active, editor);
@@ -475,8 +526,14 @@ public final class MorgrulConquestPolicy {
                     return apolloEnergonCmd;
                 }
             }
+            if (qualificationMode && tracker != null && !strikeOrbitingMirach) {
+                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+                if (uniCmd != null) {
+                    return uniCmd;
+                }
+            }
         }
-        GameCommand infra = infraHelper.maintainHomeAndColonyInfrastructure(active, screen, 45_000L, 0);
+        GameCommand infra = infraHelper.maintainHomeAndColonyInfrastructure(projection, active, screen, 45_000L, 0);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);
     }
 
@@ -602,7 +659,9 @@ public final class MorgrulConquestPolicy {
     private static GameCommand haulApolloEnergon(CampaignView.Active active, NavigationScreen screen) {
         PlayerFleetView hauler =
                 DefenceSupport.findFleet(active, DefenceSupport.HAULER).orElse(null);
-        if (hauler == null || DefenceSupport.isInTransit(hauler)) {
+        if (hauler == null
+                || DefenceSupport.isInTransit(hauler)
+                || EnhancedExerciseTracker.isTradeRouteActive(hauler)) {
             return null;
         }
         BodyEconomyView apollo =
@@ -1007,12 +1066,28 @@ public final class MorgrulConquestPolicy {
 
     private GameCommand manageGroundRefitAndConquest(CampaignView.Active active, NavigationScreen screen) {
         PlayerFleetView strike = DefenceSupport.findFleet(active, STRIKE).orElse(null);
-        if (strike == null || DefenceSupport.isInTransit(strike)) {
+        if (strike == null) {
+            return qualificationMode ? DefenceSupport.createFleetGroup(active, screen, "army", STRIKE) : null;
+        }
+        if (DefenceSupport.isInTransit(strike)) {
             return null;
         }
         if (HOME.equals(strike.targetBodyId()) && strike.status() == FleetStatus.DOCKED) {
             groundRetryDispatchedToMirach = false;
             formedRetryBattleId = -1L;
+            if (qualificationMode && !directQualificationAssaultAttempted) {
+                int destCount = DefenceSupport.fleetUnitCount(strike, 0, 2);
+                int sfCount = DefenceSupport.fleetUnitCount(strike, 0, 1);
+                boolean spaceShort = destCount + DefenceSupport.stock(active, DESTROYER) < TARGET_PRE_GROUND_DESTROYERS
+                        || sfCount + DefenceSupport.stock(active, DefenceSupport.STARFIGHTER)
+                                < TARGET_PRE_GROUND_STARFIGHTERS;
+                if (spaceShort) {
+                    GameCommand preOrder = manufacturePreGroundStock(active, screen, strike);
+                    if (preOrder != null) {
+                        return preOrder;
+                    }
+                }
+            }
             if (!paidTankOrderConfirmed || !isStrikeConquestReady(strike)) {
                 GameCommand orderCmd = manufactureGroundRetryStock(active, screen, strike);
                 if (orderCmd != null) {
@@ -1066,18 +1141,29 @@ public final class MorgrulConquestPolicy {
         int tanks = DefenceSupport.fleetUnitCount(strike, 1, 1);
         int tankLasers = DefenceSupport.fleetAttachmentCount(strike, 1, 1, 0);
         int tankTwins = DefenceSupport.fleetAttachmentCount(strike, 1, 1, 1);
+        int hunters = DefenceSupport.fleetUnitCount(strike, 0, 0);
+        int hunterTwins = DefenceSupport.fleetAttachmentCount(strike, 0, 0, 1);
+        boolean directQualPhase = qualificationMode && !directQualificationAssaultAttempted;
 
         boolean needTank = tanks < TARGET_GROUND_RETRY_TANKS && DefenceSupport.stock(active, BATTLE_TANK) > 0;
         boolean needTankTwin = tankTwins < tanks && DefenceSupport.stock(active, DefenceSupport.TWIN_LASER_GUN) > 0;
         boolean needTankLaser =
                 tankLasers < (3 * tanks) && DefenceSupport.stock(active, DefenceSupport.LASER_CANNON) > 0;
-        boolean needDest = !strike.hasFlightCapableShip() && DefenceSupport.stock(active, DESTROYER) > 0;
-        boolean needSf = !strike.hasFlightCapableShip() && DefenceSupport.stock(active, DefenceSupport.STARFIGHTER) > 0;
+        boolean needDest = (directQualPhase ? dest < TARGET_PRE_GROUND_DESTROYERS : !strike.hasFlightCapableShip())
+                && DefenceSupport.stock(active, DESTROYER) > 0;
+        boolean needSf = (directQualPhase ? sf < TARGET_PRE_GROUND_STARFIGHTERS : !strike.hasFlightCapableShip())
+                && DefenceSupport.stock(active, DefenceSupport.STARFIGHTER) > 0;
         boolean needDestTwin =
                 destTwins < (2 * dest) && DefenceSupport.stock(active, DefenceSupport.TWIN_LASER_GUN) > 0;
         boolean needDestMissile = destMissiles < (4 * dest) && DefenceSupport.stock(active, MISSILE) > 0;
         boolean needSfTwin = sfTwins < (4 * sf) && DefenceSupport.stock(active, DefenceSupport.TWIN_LASER_GUN) > 0;
         boolean needSfMissile = sfMissiles < sf && DefenceSupport.stock(active, MISSILE) > 0;
+        boolean needHunter = directQualPhase
+                && hunters < TARGET_PRE_GROUND_BONUS_HUNTERS
+                && DefenceSupport.stock(active, DefenceSupport.HUNTER) > 0;
+        boolean needHunterTwin = directQualPhase
+                && hunterTwins < hunters
+                && DefenceSupport.stock(active, DefenceSupport.TWIN_LASER_GUN) > 0;
 
         if (!needTank
                 && !needTankTwin
@@ -1087,7 +1173,35 @@ public final class MorgrulConquestPolicy {
                 && !needDestTwin
                 && !needDestMissile
                 && !needSfTwin
-                && !needSfMissile) {
+                && !needSfMissile
+                && !needHunter
+                && !needHunterTwin) {
+            if (qualificationMode) {
+                if (dest < TARGET_PRE_GROUND_DESTROYERS && DefenceSupport.stock(active, DESTROYER) == 0) {
+                    GameCommand pull = pullVanguardUnitIfDocked(active, screen, FleetEquipmentCategory.SPACE_SHIPS, 2);
+                    if (pull != null) {
+                        return pull;
+                    }
+                }
+                if (sf < TARGET_PRE_GROUND_STARFIGHTERS
+                        && DefenceSupport.stock(active, DefenceSupport.STARFIGHTER) == 0) {
+                    GameCommand pull = pullVanguardUnitIfDocked(active, screen, FleetEquipmentCategory.SPACE_SHIPS, 1);
+                    if (pull != null) {
+                        return pull;
+                    }
+                }
+                if (tanks < TARGET_GROUND_RETRY_TANKS && DefenceSupport.stock(active, BATTLE_TANK) == 0) {
+                    GameCommand pull = pullVanguardUnitIfDocked(active, screen, FleetEquipmentCategory.GROUND_UNITS, 1);
+                    if (pull != null) {
+                        return pull;
+                    }
+                }
+                if (directQualPhase
+                        && hunters < TARGET_PRE_GROUND_BONUS_HUNTERS
+                        && DefenceSupport.stock(active, DefenceSupport.HUNTER) == 0) {
+                    return pullVanguardUnitIfDocked(active, screen, FleetEquipmentCategory.SPACE_SHIPS, 0);
+                }
+            }
             return null;
         }
         GameCommand nav = DefenceSupport.navigateToGroupComposition(active, screen, strike.id());
@@ -1118,7 +1232,13 @@ public final class MorgrulConquestPolicy {
         if (needSfTwin) {
             return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 1, 1, 1);
         }
-        return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 1, 2, 1);
+        if (needSfMissile) {
+            return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 1, 2, 1);
+        }
+        if (needHunter) {
+            return new GameCommand.AdjustGroupUnit(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 0, 1);
+        }
+        return new GameCommand.AdjustGroupAttachment(strike.id(), FleetEquipmentCategory.SPACE_SHIPS, 0, 1, 1);
     }
 
     private GameCommand manufactureGroundRetryStock(
@@ -1181,7 +1301,10 @@ public final class MorgrulConquestPolicy {
         int tankTwins = strike != null ? DefenceSupport.fleetAttachmentCount(strike, 1, 1, 1) : 0;
         int tankLasers = strike != null ? DefenceSupport.fleetAttachmentCount(strike, 1, 1, 0) : 0;
         int desired;
-        if (!groundLossDockedAtHome) {
+        if (!groundLossDockedAtHome
+                || (qualificationMode
+                        && !directQualificationAssaultAttempted
+                        && !BATTLE_TANK.equals(editor.recipeId()))) {
             int sMissiles = strike != null
                     ? DefenceSupport.fleetAttachmentCount(strike, 0, 2, 2)
                             + DefenceSupport.fleetAttachmentCount(strike, 0, 1, 2)
@@ -1259,12 +1382,24 @@ public final class MorgrulConquestPolicy {
                 : new GameCommand.CancelManufacturingOrder();
     }
 
-    private static boolean isStrikeConquestReady(PlayerFleetView strike) {
+    private boolean isStrikeConquestReady(PlayerFleetView strike) {
         int tanks = DefenceSupport.fleetUnitCount(strike, 1, 1);
-        return strike.hasFlightCapableShip()
+        int dest = DefenceSupport.fleetUnitCount(strike, 0, 2);
+        int sf = DefenceSupport.fleetUnitCount(strike, 0, 1);
+        boolean baseReady = strike.hasFlightCapableShip()
                 && tanks >= TARGET_GROUND_RETRY_TANKS
                 && DefenceSupport.fleetAttachmentCount(strike, 1, 1, 1) >= tanks
                 && DefenceSupport.fleetAttachmentCount(strike, 1, 1, 0) >= (3 * tanks);
+        if (!qualificationMode || directQualificationAssaultAttempted) {
+            return baseReady;
+        }
+        return baseReady
+                && dest >= TARGET_PRE_GROUND_DESTROYERS
+                && sf >= TARGET_PRE_GROUND_STARFIGHTERS
+                && DefenceSupport.fleetAttachmentCount(strike, 0, 2, 1) >= (2 * dest)
+                && DefenceSupport.fleetAttachmentCount(strike, 0, 2, 2) >= (4 * dest)
+                && DefenceSupport.fleetAttachmentCount(strike, 0, 1, 1) >= (4 * sf)
+                && DefenceSupport.fleetAttachmentCount(strike, 0, 1, 2) >= sf;
     }
 
     private static GameCommand toggleDock(CampaignView.Active active, NavigationScreen screen, String fleetId) {

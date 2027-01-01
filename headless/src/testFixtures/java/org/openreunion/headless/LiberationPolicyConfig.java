@@ -15,6 +15,7 @@ public final class LiberationPolicyConfig {
     private final boolean eranAlliance;
     private final List<String> leagueConquestOrder;
     private final boolean exerciseEnhancedImprovements;
+    private final boolean qualificationMode;
     private final String policyId;
 
     private LiberationPolicyConfig(Builder builder) {
@@ -32,9 +33,15 @@ public final class LiberationPolicyConfig {
         this.buildEnergyShield = builder.buildEnergyShield;
         this.eranAlliance = builder.eranAlliance;
         this.exerciseEnhancedImprovements = builder.exerciseEnhancedImprovements;
+        this.qualificationMode = builder.qualificationMode;
         if (builder.policyId == null) {
             this.policyId = derivePolicyId(
-                    hero, buildEnergyShield, eranAlliance, leagueConquestOrder, exerciseEnhancedImprovements);
+                    hero,
+                    buildEnergyShield,
+                    eranAlliance,
+                    leagueConquestOrder,
+                    exerciseEnhancedImprovements,
+                    qualificationMode);
         } else {
             if (builder.policyId.isBlank()) {
                 throw new IllegalArgumentException("policyId must not be blank");
@@ -77,7 +84,39 @@ public final class LiberationPolicyConfig {
                 .eranAlliance(true)
                 .leagueConquestOrder(LeagueResolutionPolicy.DEFAULT_CONQUEST_ORDER)
                 .exerciseEnhancedImprovements(true)
+                .qualificationMode(false)
                 .policyId("enhanced-" + heroSlug(hero))
+                .build();
+    }
+
+    /** Returns a classic qualification policy ({@code v1.1-qual}) for {@code hero} with no enhanced exercises. */
+    public static LiberationPolicyConfig classicQualification(HeroId hero) {
+        Objects.requireNonNull(hero, "hero");
+        return builder()
+                .hero(hero)
+                .buildEnergyShield(false)
+                .eranAlliance(true)
+                .leagueConquestOrder(LeagueResolutionPolicy.DEFAULT_CONQUEST_ORDER)
+                .exerciseEnhancedImprovements(false)
+                .qualificationMode(true)
+                .policyId("classic-qual-" + heroSlug(hero))
+                .build();
+    }
+
+    /**
+     * Returns an enhanced qualification policy ({@code v1.1-qual}) for {@code hero} exercising active enhanced
+     * improvements organically across Acts 2–5.
+     */
+    public static LiberationPolicyConfig enhancedQualification(HeroId hero) {
+        Objects.requireNonNull(hero, "hero");
+        return builder()
+                .hero(hero)
+                .buildEnergyShield(false)
+                .eranAlliance(true)
+                .leagueConquestOrder(LeagueResolutionPolicy.DEFAULT_CONQUEST_ORDER)
+                .exerciseEnhancedImprovements(true)
+                .qualificationMode(true)
+                .policyId("enhanced-qual-" + heroSlug(hero))
                 .build();
     }
 
@@ -127,6 +166,11 @@ public final class LiberationPolicyConfig {
         return exerciseEnhancedImprovements;
     }
 
+    /** Returns whether {@code v1.1-qual} qualification-mode behaviours are enabled. */
+    public boolean qualificationMode() {
+        return qualificationMode;
+    }
+
     /** Returns the non-blank identifying label for this policy configuration. */
     public String policyId() {
         return policyId;
@@ -140,6 +184,7 @@ public final class LiberationPolicyConfig {
                         && buildEnergyShield == that.buildEnergyShield
                         && eranAlliance == that.eranAlliance
                         && exerciseEnhancedImprovements == that.exerciseEnhancedImprovements
+                        && qualificationMode == that.qualificationMode
                         && leagueConquestOrder.equals(that.leagueConquestOrder)
                         && policyId.equals(that.policyId));
     }
@@ -147,7 +192,13 @@ public final class LiberationPolicyConfig {
     @Override
     public int hashCode() {
         return Objects.hash(
-                hero, buildEnergyShield, eranAlliance, leagueConquestOrder, exerciseEnhancedImprovements, policyId);
+                hero,
+                buildEnergyShield,
+                eranAlliance,
+                leagueConquestOrder,
+                exerciseEnhancedImprovements,
+                qualificationMode,
+                policyId);
     }
 
     @Override
@@ -164,6 +215,8 @@ public final class LiberationPolicyConfig {
                 + leagueConquestOrder
                 + ", exerciseEnhancedImprovements="
                 + exerciseEnhancedImprovements
+                + ", qualificationMode="
+                + qualificationMode
                 + "]";
     }
 
@@ -172,7 +225,8 @@ public final class LiberationPolicyConfig {
             boolean buildEnergyShield,
             boolean eranAlliance,
             List<String> conquestOrder,
-            boolean exerciseEnhanced) {
+            boolean exerciseEnhanced,
+            boolean qualificationMode) {
         var sb = new StringBuilder();
         sb.append(exerciseEnhanced ? "enhanced" : "standard");
         if (!eranAlliance) {
@@ -185,6 +239,9 @@ public final class LiberationPolicyConfig {
             sb.append("-custom-league");
         } else if (!eranAlliance && !LeagueResolutionPolicy.DIRECT_WAR_CONQUEST_ORDER.equals(conquestOrder)) {
             sb.append("-custom-league");
+        }
+        if (qualificationMode) {
+            sb.append("-qual");
         }
         sb.append('-').append(heroSlug(hero));
         return sb.toString();
@@ -227,6 +284,7 @@ public final class LiberationPolicyConfig {
         private boolean eranAlliance = true;
         private List<String> leagueConquestOrder = LeagueResolutionPolicy.DEFAULT_CONQUEST_ORDER;
         private boolean exerciseEnhancedImprovements;
+        private boolean qualificationMode;
         private String policyId;
 
         private Builder() {}
@@ -258,6 +316,12 @@ public final class LiberationPolicyConfig {
         /** Sets whether enhanced improvements are actively exercised during late Act 5 build-up. */
         public Builder exerciseEnhancedImprovements(boolean exerciseEnhancedImprovements) {
             this.exerciseEnhancedImprovements = exerciseEnhancedImprovements;
+            return this;
+        }
+
+        /** Sets whether {@code v1.1-qual} qualification-mode behaviours are enabled. */
+        public Builder qualificationMode(boolean qualificationMode) {
+            this.qualificationMode = qualificationMode;
             return this;
         }
 

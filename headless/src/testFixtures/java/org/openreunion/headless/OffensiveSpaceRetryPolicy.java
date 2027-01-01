@@ -51,6 +51,8 @@ public final class OffensiveSpaceRetryPolicy {
     private static final int MIN_POST_LOSS_PAID_ORDERS = 2;
 
     private final PaidIntelligencePolicy paidIntel;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean mirachReconCompleted;
     private boolean homeInvasionStagingReady;
     private long activeMirachBattleId;
@@ -67,11 +69,19 @@ public final class OffensiveSpaceRetryPolicy {
 
     /** Creates a policy starting before initial spy reconnaissance with fresh internal progression state. */
     public OffensiveSpaceRetryPolicy() {
-        this.paidIntel = new PaidIntelligencePolicy();
+        this(false, null);
     }
 
-    private OffensiveSpaceRetryPolicy(OffensiveSpaceRetryPolicy source) {
-        this.paidIntel = source.paidIntel.copy();
+    OffensiveSpaceRetryPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.paidIntel = new PaidIntelligencePolicy(qualificationMode, tracker);
+    }
+
+    private OffensiveSpaceRetryPolicy(OffensiveSpaceRetryPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.paidIntel = source.paidIntel.copy(sharedTracker);
         this.mirachReconCompleted = source.mirachReconCompleted;
         this.homeInvasionStagingReady = source.homeInvasionStagingReady;
         this.activeMirachBattleId = source.activeMirachBattleId;
@@ -89,7 +99,11 @@ public final class OffensiveSpaceRetryPolicy {
 
     /** Returns an independent copy preserving exact public observation history. */
     public OffensiveSpaceRetryPolicy copy() {
-        return new OffensiveSpaceRetryPolicy(this);
+        return new OffensiveSpaceRetryPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    OffensiveSpaceRetryPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new OffensiveSpaceRetryPolicy(this, sharedTracker);
     }
 
     /**
@@ -245,6 +259,9 @@ public final class OffensiveSpaceRetryPolicy {
     }
 
     private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
         if (!(projection.campaign() instanceof CampaignView.Active active)) {
             return;
         }
@@ -421,9 +438,14 @@ public final class OffensiveSpaceRetryPolicy {
         }
 
         if (!battle1DefeatEndedToStarMap) {
-            GameCommand probeCmd = manageBattle1Probe(active, screen);
-            if (probeCmd != null) {
-                return probeCmd;
+            if (qualificationMode) {
+                battle1DefeatEndedToStarMap = true;
+                recalledAndDockedAtHome = true;
+            } else {
+                GameCommand probeCmd = manageBattle1Probe(active, screen);
+                if (probeCmd != null) {
+                    return probeCmd;
+                }
             }
         } else if (!recalledAndDockedAtHome) {
             GameCommand recallCmd = waitAndDockStrikeRecall(active, screen);
@@ -1086,7 +1108,7 @@ public final class OffensiveSpaceRetryPolicy {
         return "kyle-douglas".equals(fighter) || "mach".equals(fighter);
     }
 
-    private static boolean isVanguardStagedAtHome(SessionProjection projection) {
+    static boolean isVanguardStagedAtHome(SessionProjection projection) {
         if (!(projection.campaign() instanceof CampaignView.Active active)
                 || !(active.pendingNotice() instanceof PendingNoticeView.None)
                 || isBusyTransientScreen(projection.activeScreen(), active)

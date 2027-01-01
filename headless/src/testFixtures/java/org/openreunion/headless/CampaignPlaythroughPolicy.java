@@ -56,15 +56,26 @@ public final class CampaignPlaythroughPolicy {
     private static final int PLACEMENT_COLUMNS = 42;
     private static final int PLACEMENT_ROWS = 22;
 
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private int nextLandmark;
     private int placementCell;
     private Inspection inspection = Inspection.DOCK;
     private boolean loanAccepted;
     private boolean devicePurchased;
 
-    public CampaignPlaythroughPolicy() {}
+    public CampaignPlaythroughPolicy() {
+        this(false, null);
+    }
 
-    private CampaignPlaythroughPolicy(CampaignPlaythroughPolicy source) {
+    CampaignPlaythroughPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+    }
+
+    private CampaignPlaythroughPolicy(CampaignPlaythroughPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
         nextLandmark = source.nextLandmark;
         placementCell = source.placementCell;
         inspection = source.inspection;
@@ -74,7 +85,11 @@ public final class CampaignPlaythroughPolicy {
 
     /** Returns an independent policy holding the same retained public history, for continuing from a checkpoint. */
     public CampaignPlaythroughPolicy copy() {
-        return new CampaignPlaythroughPolicy(this);
+        return new CampaignPlaythroughPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    CampaignPlaythroughPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new CampaignPlaythroughPolicy(this, sharedTracker);
     }
 
     /** Outcome of a bounded run, including the last visible state and the exact number of command attempts. */
@@ -130,6 +145,9 @@ public final class CampaignPlaythroughPolicy {
         var projection = gateway.readProjection();
         long baseCount = hook.commandsExecuted();
         while (true) {
+            if (tracker != null) {
+                tracker.observe(projection);
+            }
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
@@ -281,14 +299,19 @@ public final class CampaignPlaythroughPolicy {
             return ApolloSurveyPolicy.acknowledgeNoticeCommand(active.pendingNotice());
         }
         return switch (goal) {
-            case FIRST_HOUR, JADE_DISCOVERED -> waitForHour(active, screen);
+            case FIRST_HOUR -> waitForHour(active, screen);
+            case JADE_DISCOVERED ->
+                qualificationMode ? prepareEarlyEconomy(active, screen, 5_000L) : waitForHour(active, screen);
             case PAID_HOME_ECONOMY -> developHome(active, screen);
             case APOLLO_SURVEY -> surveyApollo(active, screen);
             case LOCAL_FLIGHT_READY -> prepareLocalFlight(active, screen);
             case JADE_FIRST_CONTACT -> travelToJade(active, screen);
             case JADE_POST_CONTACT_INSPECTED -> inspectJade(active, screen);
             case COMMUNICATOR_RESEARCHED -> research(active, screen, COMMUNICATOR);
-            case DEVELOPER_LOANED, TRADE_SHIP_GRANTED, ALIEN_DEVICE_PURCHASED -> waitForHour(active, screen);
+            case DEVELOPER_LOANED, TRADE_SHIP_GRANTED ->
+                qualificationMode ? prepareEarlyEconomy(active, screen, 5_000L) : waitForHour(active, screen);
+            case ALIEN_DEVICE_PURCHASED ->
+                qualificationMode ? prepareEarlyEconomy(active, screen, 20_000L) : waitForHour(active, screen);
             case JAANOSIAN_DISTRESS_ANSWERED -> prepareBeforeDistress(active, screen);
             case CLEAN_EXIT -> exitFrom(active, screen);
         };
@@ -509,9 +532,15 @@ public final class CampaignPlaythroughPolicy {
         };
     }
 
+    private GameCommand prepareEarlyEconomy(CampaignView.Active active, NavigationScreen screen, long reserveCredits) {
+        GameCommand prep = DefenceSupport.prepareHomeDefenceAndFreight(
+                active, screen, placementCell, 7, 0, false, false, reserveCredits, 4, true);
+        return prep != null ? prep : waitForHour(active, screen);
+    }
+
     private GameCommand prepareBeforeDistress(CampaignView.Active active, NavigationScreen screen) {
         GameCommand prep = DefenceSupport.prepareHomeDefenceAndFreight(
-                active, screen, placementCell, 4, 0, false, false, 5_000L, 4);
+                active, screen, placementCell, 4, 0, false, false, 5_000L, 4, qualificationMode);
         return prep != null ? prep : waitForHour(active, screen);
     }
 
