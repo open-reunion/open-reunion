@@ -249,7 +249,7 @@ class CampaignWorkflowPlaythroughTest {
                                         PendingNoticeView.ResearchCompleted.class,
                                         rc -> assertThat(rc.inventionId()).isEqualTo("satellite")));
 
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 1, "Miner Droid & Satellite + course pause verified");
             }
         };
@@ -414,7 +414,7 @@ class CampaignWorkflowPlaythroughTest {
                 assertThat(findMfg(finished, "satellite").queue()).isZero();
                 assertThat(findMfg(finished, "satellite").pieceWork()).isZero();
 
-                return PlaythroughScenarioResult.passed(this, steps, 1, "Info-Buy editor + 5h build verified");
+                return PlaythroughScenarioResult.verifiedVictory(this, steps, 1, "Info-Buy editor + 5h build verified");
             }
         };
     }
@@ -569,7 +569,8 @@ class CampaignWorkflowPlaythroughTest {
                         })
                         .verify();
 
-                return PlaythroughScenarioResult.passed(this, steps, 1, "Apollo deploy & survey differential verified");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 1, "Apollo deploy & survey differential verified");
             }
         };
     }
@@ -727,7 +728,7 @@ class CampaignWorkflowPlaythroughTest {
                         .isIn(LocalisedText.plain("fifo-2"), LocalisedText.plain("fifo-3"));
                 assertThat(capped.getLast().kind()).isEqualTo("MANUFACTURING_COMPLETED");
 
-                return PlaythroughScenarioResult.passed(this, steps, 1, "Messages log & persistence verified");
+                return PlaythroughScenarioResult.verifiedVictory(this, steps, 1, "Messages log & persistence verified");
             }
         };
     }
@@ -799,7 +800,8 @@ class CampaignWorkflowPlaythroughTest {
                                 .isEqualTo("NewApollo"))
                         .verify();
 
-                return PlaythroughScenarioResult.passed(this, steps, 1, "Discovery deferral & custom naming verified");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 1, "Discovery deferral & custom naming verified");
             }
         };
     }

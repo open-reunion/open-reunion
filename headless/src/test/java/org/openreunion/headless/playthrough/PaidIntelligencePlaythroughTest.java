@@ -187,7 +187,7 @@ class PaidIntelligencePlaythroughTest {
                     int cdSteps = new NaturalJourney(
                                     edition(context, dual.englishCdRoot(), PlaythroughMediaMode.ENGLISH_CD))
                             .run();
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppySteps + cdSteps,
                             2,
@@ -195,7 +195,7 @@ class PaidIntelligencePlaythroughTest {
                                     + " cmds) reached offensive assault readiness");
                 }
                 int steps = new NaturalJourney(context).run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 2, "Synthetic campaign reached offensive assault readiness cleanly");
             }
         };
@@ -231,14 +231,14 @@ class PaidIntelligencePlaythroughTest {
                     int cdSteps = new ControlsJourney(
                                     edition(context, dual.englishCdRoot(), PlaythroughMediaMode.ENGLISH_CD))
                             .run();
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppySteps + cdSteps,
                             2,
                             "Floppy (" + floppySteps + ") & CD (" + cdSteps + ") intelligence controls passed");
                 }
                 int steps = new ControlsJourney(context).run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 2, "Synthetic paid intelligence bounded controls passed");
             }
         };

@@ -440,10 +440,11 @@ public final class PlaythroughSuiteRunner {
                         if (cause instanceof VirtualMachineError vmError) {
                             throw vmError;
                         }
-                        result = PlaythroughScenarioResult.failed(
+                        result = PlaythroughScenarioResult.adjudicated(
                                 scenario,
-                                PlaythroughClassification.GAME_DEFECT,
-                                0,
+                                ExecutionOutcome.FAULTED,
+                                RunAdjudication.ENGINE_DEFECT,
+                                0L,
                                 0,
                                 0L,
                                 "playthrough-coordinator",
@@ -451,7 +452,8 @@ public final class PlaythroughSuiteRunner {
                                 formatFailureDetail(cause),
                                 cause);
                     }
-                    if (result.status() == PlaythroughStatus.FAILED
+                    if (result.outcome() != ExecutionOutcome.VICTORY
+                            && result.outcome() != ExecutionOutcome.SKIPPED
                             && options.failureDiagnosticsDir().isPresent()) {
                         writeFailureDiagnostic(options.failureDiagnosticsDir().get(), result);
                     }
@@ -483,8 +485,8 @@ public final class PlaythroughSuiteRunner {
         var dto = new FailureDiagnosticDto(
                 result.scenarioId(),
                 result.description(),
-                result.status().name(),
-                result.classification().name(),
+                result.outcome().name(),
+                result.adjudication().name(),
                 result.mediaMode().name(),
                 result.seed(),
                 result.commandsExecuted(),
@@ -522,8 +524,8 @@ public final class PlaythroughSuiteRunner {
     private record FailureDiagnosticDto(
             String scenarioId,
             String description,
-            String status,
-            String classification,
+            String outcome,
+            String adjudication,
             String mediaMode,
             long seed,
             long commandsExecuted,
@@ -547,12 +549,7 @@ public final class PlaythroughSuiteRunner {
         long startNanos = System.nanoTime();
         Optional<String> missingReason = missingMediaReason(scenario.mediaMode(), mediaRoots);
         if (missingReason.isPresent()) {
-            return PlaythroughScenarioResult.skipped(
-                    scenario,
-                    PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE,
-                    0L,
-                    threadName,
-                    missingReason.get());
+            return PlaythroughScenarioResult.skipped(scenario, 0L, threadName, missingReason.get());
         }
         MediaBinding binding = createMediaBinding(scenario.mediaMode(), mediaRoots, catalogue, runRoot);
 
@@ -564,10 +561,11 @@ public final class PlaythroughSuiteRunner {
             Files.createDirectories(saveDir);
         } catch (IOException ex) {
             long elapsed = (System.nanoTime() - startNanos) / 1_000_000L;
-            return PlaythroughScenarioResult.failed(
+            return PlaythroughScenarioResult.adjudicated(
                     scenario,
-                    PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE,
-                    0,
+                    ExecutionOutcome.FAULTED,
+                    RunAdjudication.INFRASTRUCTURE_BLOCKED,
+                    0L,
                     0,
                     elapsed,
                     threadName,
@@ -584,10 +582,11 @@ public final class PlaythroughSuiteRunner {
             return result.withTimingAndThread(elapsed, threadName);
         } catch (InterruptedException ex) {
             long elapsed = (System.nanoTime() - startNanos) / 1_000_000L;
-            return PlaythroughScenarioResult.failed(
+            return PlaythroughScenarioResult.adjudicated(
                     scenario,
-                    PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE,
-                    0,
+                    ExecutionOutcome.FAULTED,
+                    RunAdjudication.INFRASTRUCTURE_BLOCKED,
+                    0L,
                     0,
                     elapsed,
                     threadName,
@@ -598,10 +597,11 @@ public final class PlaythroughSuiteRunner {
             long elapsed = (System.nanoTime() - startNanos) / 1_000_000L;
             String detail =
                     ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-            return PlaythroughScenarioResult.failed(
+            return PlaythroughScenarioResult.adjudicated(
                     scenario,
-                    PlaythroughClassification.GAME_DEFECT,
-                    0,
+                    ExecutionOutcome.FAULTED,
+                    RunAdjudication.ENGINE_DEFECT,
+                    0L,
                     0,
                     elapsed,
                     threadName,

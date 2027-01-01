@@ -208,8 +208,8 @@ class ExtendedCampaignPlaythroughTest {
         for (int i = 0; i < singleReport.results().size(); i++) {
             PlaythroughScenarioResult s = singleReport.results().get(i);
             PlaythroughScenarioResult q = quadReport.results().get(i);
-            assertThat(q.status()).isEqualTo(s.status());
-            assertThat(q.classification()).isEqualTo(s.classification());
+            assertThat(q.outcome()).isEqualTo(s.outcome());
+            assertThat(q.adjudication()).isEqualTo(s.adjudication());
             assertThat(q.stepsExecuted()).isEqualTo(s.stepsExecuted());
             assertThat(q.checkpointsVerified()).isEqualTo(s.checkpointsVerified());
             assertThat(q.summary()).isEqualTo(s.summary());
@@ -258,11 +258,11 @@ class ExtendedCampaignPlaythroughTest {
         assertThat(faultReport.passedCount()).isEqualTo(2L);
         assertThat(faultReport.failedCount()).isEqualTo(1L);
         assertThat(faultReport.results())
-                .extracting(PlaythroughScenarioResult::scenarioId, PlaythroughScenarioResult::status)
+                .extracting(PlaythroughScenarioResult::scenarioId, PlaythroughScenarioResult::outcome)
                 .containsExactly(
-                        tuple("alpha-pass", PlaythroughStatus.PASSED),
-                        tuple("beta-fault", PlaythroughStatus.FAILED),
-                        tuple("gamma-pass", PlaythroughStatus.PASSED));
+                        tuple("alpha-pass", ExecutionOutcome.VICTORY),
+                        tuple("beta-fault", ExecutionOutcome.FAULTED),
+                        tuple("gamma-pass", ExecutionOutcome.VICTORY));
     }
 
     private static PlaythroughScenario createNaturalSurveySeedScenario(int index, long seedValue) {
@@ -345,7 +345,7 @@ class ExtendedCampaignPlaythroughTest {
                         .doesNotContain("phoenix.p1")
                         .doesNotContain("randomState");
 
-                return PlaythroughScenarioResult.passed(this, steps, 0, "Survey reached Info 10 cleanly");
+                return PlaythroughScenarioResult.verifiedVictory(this, steps, 0, "Survey reached Info 10 cleanly");
             }
         };
     }
@@ -411,7 +411,7 @@ class ExtendedCampaignPlaythroughTest {
                                 .isEqualTo(beforeSave))
                         .verify();
 
-                return PlaythroughScenarioResult.passed(this, 12, 1, "Concurrent worker workload verified");
+                return PlaythroughScenarioResult.verifiedVictory(this, 12, 1, "Concurrent worker workload verified");
             }
         };
     }
@@ -556,7 +556,8 @@ class ExtendedCampaignPlaythroughTest {
                         .isEqualTo(cdState);
                 steps += 8;
 
-                return PlaythroughScenarioResult.passed(this, steps, 2, "Dual-edition parity & cross-load verified");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 2, "Dual-edition parity & cross-load verified");
             }
         };
     }
@@ -676,7 +677,8 @@ class ExtendedCampaignPlaythroughTest {
                                 "economy.research.commandRoomHologramVecOrdinal")
                         .isEqualTo(beforeCampaignLoad);
 
-                return PlaythroughScenarioResult.passed(this, steps, 2, "Rolling autosave & QuickSave verified");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 2, "Rolling autosave & QuickSave verified");
             }
         };
     }
@@ -877,7 +879,7 @@ class ExtendedCampaignPlaythroughTest {
                 steps += 5;
                 assertThat(ackedLocal.projection().saveRequestStatus()).isInstanceOf(SaveRequestStatus.Written.class);
 
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 1, "Economy, Droid 0-RNG, and IEEE-754 bits verified");
             }
         };
@@ -1066,7 +1068,8 @@ class ExtendedCampaignPlaythroughTest {
                     steps += 3;
                 }
 
-                return PlaythroughScenarioResult.passed(this, steps, 1, "Fault containment & recovery verified");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 1, "Fault containment & recovery verified");
             }
         };
     }
@@ -1284,7 +1287,7 @@ class ExtendedCampaignPlaythroughTest {
                         .isInstanceOf(SaveRequestStatus.Written.class);
                 steps += 2;
 
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 1, "All 11 screens & 5 deferred save boundaries verified");
             }
         };
@@ -1480,7 +1483,7 @@ class ExtendedCampaignPlaythroughTest {
                 String stderrText = Files.readString(stderrFile, StandardCharsets.UTF_8);
                 assertThat(stderrText).as("Unexpected stderr for %s", mediaMode).isEmpty();
 
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, totalSteps, 1, "CLI subprocess pipe suite & negative paths passed for " + mediaMode);
             }
         };

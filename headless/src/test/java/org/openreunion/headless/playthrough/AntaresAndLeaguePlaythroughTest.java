@@ -478,7 +478,7 @@ class AntaresAndLeaguePlaythroughTest {
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) throws Exception {
                 Objects.requireNonNull(context, "context");
                 int commands = runNaturalJourney(context);
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         commands,
                         3,

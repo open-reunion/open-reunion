@@ -148,7 +148,7 @@ class RemoteFreightPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             6,
@@ -156,7 +156,7 @@ class RemoteFreightPlaythroughTest {
                 }
                 var synthetic = new NaturalJourney(context);
                 synthetic.play();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         synthetic.steps,
                         3,
@@ -900,7 +900,7 @@ class RemoteFreightPlaythroughTest {
 
                 CampaignView.Active finished = CampaignPlaythroughStages.activeCampaign(session);
                 assertThat(finished.economy().fleets().playerFleets()).isEmpty();
-                return PlaythroughScenarioResult.passed(this, steps, 4, "Remote freight verified cleanly");
+                return PlaythroughScenarioResult.verifiedVictory(this, steps, 4, "Remote freight verified cleanly");
             }
         };
     }

@@ -108,12 +108,12 @@ class TradeRoutesPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus)")
                             .isEqualTo(floppy.finalSnapshot);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this, floppy.steps + cd.steps, 4, "Dual-edition automated trade route journey matched");
                 }
                 var runner = new Runner(context, tradeRoutesEnabled);
                 runner.play();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         runner.steps,
                         tradeRoutesEnabled ? 4 : 1,

@@ -176,17 +176,17 @@ class CanonicalProfilesPlaythroughTest {
         assertThat(report.allPassed()).as(report.toMarkdownSummary()).isTrue();
         assertThat(report.results()).hasSize(scenarios.size()).allSatisfy(result -> {
             if (result.mediaMode() == PlaythroughMediaMode.SYNTHETIC) {
-                assertThat(result.classification()).isEqualTo(PlaythroughClassification.VERIFIED);
+                assertThat(result.adjudication()).isEqualTo(RunAdjudication.VERIFIED_VICTORY);
                 assertThat(result.stepsExecuted()).isPositive();
             } else if (MediaEditionSupport.isAvailable(result.mediaMode())) {
-                assertThat(result.classification()).isEqualTo(PlaythroughClassification.VERIFIED);
+                assertThat(result.adjudication()).isEqualTo(RunAdjudication.VERIFIED_VICTORY);
                 assertThat(result.stepsExecuted()).isPositive();
             } else {
-                assertThat(result.status())
+                assertThat(result.outcome())
                         .as(
                                 "Real-media scenario %s must skip cleanly when media directory is unset",
                                 result.scenarioId())
-                        .isEqualTo(PlaythroughStatus.SKIPPED);
+                        .isEqualTo(ExecutionOutcome.SKIPPED);
             }
         });
     }
@@ -447,7 +447,7 @@ class CanonicalProfilesPlaythroughTest {
                     + ")";
             System.getLogger(CanonicalProfilesPlaythroughTest.class.getName())
                     .log(System.Logger.Level.INFO, "Gate A verified {0}: {1}", scenarioId, summary);
-            return PlaythroughScenarioResult.passed(this, commands, checkpoints, summary);
+            return PlaythroughScenarioResult.verifiedVictory(this, commands, checkpoints, summary);
         }
     }
 

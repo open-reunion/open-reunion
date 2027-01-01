@@ -211,7 +211,7 @@ class MorgrulConquestPlaythroughTest {
                     int cdSteps = new NaturalJourney(
                                     edition(context, dual.englishCdRoot(), PlaythroughMediaMode.ENGLISH_CD))
                             .run();
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppySteps + cdSteps,
                             2,
@@ -219,7 +219,7 @@ class MorgrulConquestPlaythroughTest {
                                     + " cmds) completed Mirach 3 ground loss, paid ground refit, and Morgrul conquest into Stage 5");
                 }
                 int steps = new NaturalJourney(context).run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         steps,
                         2,

@@ -198,8 +198,8 @@ class PhaseZeroMechanismExperimentTest {
                                 Locale.ROOT,
                                 "[Phase0] %s %s %s cmds=%d %dms%n",
                                 r.scenarioId(),
-                                r.status(),
-                                r.classification(),
+                                r.outcome(),
+                                r.adjudication(),
                                 r.commandsExecuted(),
                                 r.elapsedMillis()))
                         .build());
@@ -209,11 +209,11 @@ class PhaseZeroMechanismExperimentTest {
                 .toList();
         writePhaseZeroReports(report, ordered, fixture.admittedMediaDigest(), floppyAvailable);
 
-        assertThat(report.countByClassification(PlaythroughClassification.GAME_DEFECT))
-                .as("Phase-0 must record zero GAME_DEFECT verdicts; inspect build/reports/phase0/")
+        assertThat(report.countByAdjudication(RunAdjudication.ENGINE_DEFECT))
+                .as("Phase-0 must record zero ENGINE_DEFECT verdicts; inspect build/reports/phase0/")
                 .isZero();
-        assertThat(report.countByClassification(PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE))
-                .as("Phase-0 must record zero INFRASTRUCTURE_ADMISSION_FAILURE verdicts")
+        assertThat(report.countByAdjudication(RunAdjudication.INFRASTRUCTURE_BLOCKED))
+                .as("Phase-0 must record zero INFRASTRUCTURE_BLOCKED verdicts")
                 .isZero();
         assertThat(report.skippedCount()).isZero();
         assertThat(ordered).allSatisfy(t -> {
@@ -529,9 +529,10 @@ class PhaseZeroMechanismExperimentTest {
                         scenarioId,
                         telemetryFrom(
                                 false, true, hook, collector, ex.getClass().getSimpleName() + ": " + ex.getMessage()));
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         0,
                         "Unhandled error",
@@ -541,9 +542,10 @@ class PhaseZeroMechanismExperimentTest {
             boolean faulted = result.projection().health() == SessionHealth.SESSION_FAULTED;
             if (faulted) {
                 sink.put(scenarioId, telemetryFrom(false, true, hook, collector, "SESSION_FAULTED"));
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         0,
                         "SESSION_FAULTED",
@@ -563,9 +565,10 @@ class PhaseZeroMechanismExperimentTest {
                                     collector,
                                     "VICTORY_INVARIANT_FAILED: " + ex.getClass().getSimpleName() + ": "
                                             + ex.getMessage()));
-                    return PlaythroughScenarioResult.failed(
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.GAME_DEFECT,
+                            ExecutionOutcome.FAULTED,
+                            RunAdjudication.ENGINE_DEFECT,
                             hook.commandsExecuted(),
                             0,
                             "VICTORY_INVARIANT_FAILED",
@@ -576,23 +579,28 @@ class PhaseZeroMechanismExperimentTest {
                         || !exit.stopped()
                         || exit.projection().activeScreen() != NavigationScreen.EXITED) {
                     sink.put(scenarioId, telemetryFrom(false, true, hook, collector, "CLEAN_EXIT_FAILED"));
-                    return PlaythroughScenarioResult.failed(
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.GAME_DEFECT,
+                            ExecutionOutcome.FAULTED,
+                            RunAdjudication.ENGINE_DEFECT,
                             hook.commandsExecuted(),
                             1,
                             "CLEAN_EXIT_FAILED",
                             exit.detail());
                 }
                 sink.put(scenarioId, telemetryFrom(true, false, hook, collector, "VICTORY"));
-                return PlaythroughScenarioResult.passed(this, hook.commandsExecuted(), 2, arm + " VICTORY");
+                return PlaythroughScenarioResult.verifiedVictory(this, hook.commandsExecuted(), 2, arm + " VICTORY");
             }
 
             if (result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING) {
                 sink.put(scenarioId, telemetryFrom(false, false, hook, collector, "DEFEAT_ENDING"));
-                return PlaythroughScenarioResult.failed(
+                RunAdjudication defeatAdj = collector.totalUnexpectedRejections() > 0L
+                        ? RunAdjudication.UNADJUDICATED_ANOMALY
+                        : RunAdjudication.INVARIANT_CLEAN_DEFEAT;
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.POLICY_FAILURE,
+                        ExecutionOutcome.DEFEAT,
+                        defeatAdj,
                         hook.commandsExecuted(),
                         0,
                         "DEFEAT_ENDING",
@@ -601,24 +609,25 @@ class PhaseZeroMechanismExperimentTest {
 
             String detail = result.detail() != null ? result.detail() : "";
             boolean unexpectedExit = result.projection().activeScreen() == NavigationScreen.EXITED;
-            boolean stepBudget = detail.contains("Step budget");
-            if (unexpectedExit || (!stepBudget && detail.contains("Rejected command"))) {
-                sink.put(scenarioId, telemetryFrom(false, true, hook, collector, detail));
-                return PlaythroughScenarioResult.failed(
+            if (unexpectedExit) {
+                sink.put(scenarioId, telemetryFrom(false, false, hook, collector, detail));
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.PREMATURE_EXIT,
+                        RunAdjudication.UNADJUDICATED_ANOMALY,
                         hook.commandsExecuted(),
                         0,
-                        unexpectedExit ? "UNEXPECTED_EXIT" : "COMMAND_REJECTED",
+                        "PREMATURE_EXIT",
                         detail);
             }
             sink.put(scenarioId, telemetryFrom(false, false, hook, collector, "STEP_BUDGET_EXHAUSTED"));
-            return PlaythroughScenarioResult.failed(
+            return PlaythroughScenarioResult.adjudicated(
                     this,
-                    PlaythroughClassification.POLICY_FAILURE,
+                    ExecutionOutcome.BUDGET_EXHAUSTED,
+                    RunAdjudication.UNADJUDICATED_ANOMALY,
                     hook.commandsExecuted(),
                     0,
-                    "STEP_BUDGET_EXHAUSTED",
+                    "BUDGET_EXHAUSTED",
                     detail);
         }
 

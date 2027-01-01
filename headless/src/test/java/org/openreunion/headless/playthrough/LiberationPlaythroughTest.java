@@ -98,7 +98,7 @@ class LiberationPlaythroughTest {
         int expectedRuns = scenarios.size();
         assertThat(report.allPassed()).as(report.toMarkdownSummary()).isTrue();
         assertThat(report.results()).hasSize(expectedRuns).allSatisfy(r -> {
-            assertThat(r.classification()).isEqualTo(PlaythroughClassification.VERIFIED);
+            assertThat(r.adjudication()).isEqualTo(RunAdjudication.VERIFIED_VICTORY);
             assertThat(r.stepsExecuted()).isPositive();
             assertThat(r.checkpointsVerified()).isEqualTo(6);
         });
@@ -144,7 +144,7 @@ class LiberationPlaythroughTest {
         @Override
         public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) throws Exception {
             int commands = runNaturalJourney(context);
-            return PlaythroughScenarioResult.passed(
+            return PlaythroughScenarioResult.verifiedVictory(
                     this,
                     commands,
                     6,

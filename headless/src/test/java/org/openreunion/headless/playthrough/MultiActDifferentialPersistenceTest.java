@@ -160,7 +160,7 @@ class MultiActDifferentialPersistenceTest {
         assertThat(report.effectiveWorkerCount()).isEqualTo(4);
         assertThat(report.allPassed()).as(report.toMarkdownSummary()).isTrue();
         assertThat(report.results()).hasSize(4).allSatisfy(result -> {
-            assertThat(result.classification()).isEqualTo(PlaythroughClassification.VERIFIED);
+            assertThat(result.adjudication()).isEqualTo(RunAdjudication.VERIFIED_VICTORY);
             assertThat(result.checkpointsVerified()).isEqualTo(6);
         });
 
@@ -546,7 +546,7 @@ class MultiActDifferentialPersistenceTest {
             assertThat(exit.projection().activeScreen()).isEqualTo(NavigationScreen.EXITED);
             commands += exit.commands().size();
 
-            return PlaythroughScenarioResult.passed(
+            return PlaythroughScenarioResult.verifiedVictory(
                     this,
                     commands,
                     6,
@@ -713,7 +713,7 @@ class MultiActDifferentialPersistenceTest {
                     classic,
                     LiberationPolicyConfig.classic(HeroId.HERO_ONE));
 
-            return PlaythroughScenarioResult.passed(
+            return PlaythroughScenarioResult.verifiedVictory(
                     this,
                     commands,
                     6,
@@ -949,7 +949,7 @@ class MultiActDifferentialPersistenceTest {
                     enhanced,
                     LiberationPolicyConfig.enhanced(HeroId.HERO_ONE));
 
-            return PlaythroughScenarioResult.passed(
+            return PlaythroughScenarioResult.verifiedVictory(
                     this,
                     commands,
                     6,

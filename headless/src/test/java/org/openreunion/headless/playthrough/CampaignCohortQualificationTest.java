@@ -169,11 +169,14 @@ class CampaignCohortQualificationTest {
         assertThat(report.results())
                 .as("Every requested cohort scenario must emit a verdict")
                 .hasSize(expectedTotal);
-        assertThat(report.countByClassification(PlaythroughClassification.GAME_DEFECT))
-                .as("Gate C requires zero GAME_DEFECT verdicts; inspect %s", failuresDir)
+        assertThat(report.countByAdjudication(RunAdjudication.ENGINE_DEFECT))
+                .as("Gate C requires zero ENGINE_DEFECT verdicts; inspect %s", failuresDir)
                 .isZero();
-        assertThat(report.countByClassification(PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE))
-                .as("Gate C requires zero INFRASTRUCTURE_ADMISSION_FAILURE verdicts")
+        assertThat(report.countByAdjudication(RunAdjudication.INFRASTRUCTURE_BLOCKED))
+                .as("Gate C requires zero INFRASTRUCTURE_BLOCKED verdicts")
+                .isZero();
+        assertThat(report.countByAdjudication(RunAdjudication.UNADJUDICATED_ANOMALY))
+                .as("Gate C requires zero UNADJUDICATED_ANOMALY verdicts; inspect %s", failuresDir)
                 .isZero();
         assertThat(report.skippedCount()).as("Gate C forbids silent skips").isZero();
     }
@@ -318,8 +321,8 @@ class CampaignCohortQualificationTest {
 
         sb.append("### By-Profile and Paired Aggregate Results\n\n");
         sb.append(
-                "| Group | Requested | Executed | Verified | Policy Failure | Game Defect | Infra Failure | Skipped | Completion Rate | Mean (ms) | Throughput (/h) | Speedup | One-sided 95% UCB |\n");
-        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+                "| Group | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) | Throughput (/h) | Speedup | One-sided 95% UCB |\n");
+        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         if (requestedProfile.includesClassic()) {
             appendStatsRow(
                     sb,
@@ -352,8 +355,8 @@ class CampaignCohortQualificationTest {
 
         sb.append("\n### Development vs Held-Out Breakdown\n\n");
         sb.append(
-                "| Split | Requested | Executed | Verified | Policy Failure | Game Defect | Infra Failure | Skipped | Completion Rate | Mean (ms) |\n");
-        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+                "| Split | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) |\n");
+        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         for (CohortRole role : CohortRole.values()) {
             long roleSeedCount = manifest.entries().stream()
                     .filter(entry -> entry.role() == role)
@@ -445,40 +448,44 @@ class CampaignCohortQualificationTest {
             long wallClockMillis,
             boolean computeConfidenceBound) {
         long verified = 0L;
-        long policyFailure = 0L;
-        long gameDefect = 0L;
-        long infraFailure = 0L;
+        long cleanDefeat = 0L;
+        long anomaly = 0L;
+        long engineDefect = 0L;
+        long infraBlocked = 0L;
         long skipped = 0L;
         long totalElapsedMillis = 0L;
         for (PlaythroughScenarioResult result : subset) {
-            if (result.status() == PlaythroughStatus.SKIPPED) {
+            if (result.outcome() == ExecutionOutcome.SKIPPED) {
                 skipped++;
                 continue;
             }
             totalElapsedMillis += result.elapsedMillis();
-            switch (result.classification()) {
-                case VERIFIED -> verified++;
-                case POLICY_FAILURE -> policyFailure++;
-                case GAME_DEFECT -> gameDefect++;
-                case INFRASTRUCTURE_ADMISSION_FAILURE -> infraFailure++;
+            switch (result.adjudication()) {
+                case VERIFIED_VICTORY -> verified++;
+                case INVARIANT_CLEAN_DEFEAT -> cleanDefeat++;
+                case UNADJUDICATED_ANOMALY -> anomaly++;
+                case ENGINE_DEFECT -> engineDefect++;
+                case INFRASTRUCTURE_BLOCKED -> infraBlocked++;
             }
         }
-        long executed = verified + policyFailure + gameDefect + infraFailure;
+        long executed = verified + cleanDefeat + anomaly + engineDefect + infraBlocked;
         double completionRate = executed > 0L ? (double) verified / executed : 0.0;
         double meanMillis = executed > 0L ? (double) totalElapsedMillis / executed : 0.0;
         double throughputPerHour = wallClockMillis > 0L ? (double) executed * 3_600_000.0 / wallClockMillis : 0.0;
         double parallelSpeedupRatio = wallClockMillis > 0L ? (double) totalElapsedMillis / wallClockMillis : 1.0;
-        OptionalDouble upper95Bound = computeConfidenceBound && gameDefect == 0L && infraFailure == 0L && executed > 0L
-                ? OptionalDouble.of(1.0 - Math.pow(0.05, 1.0 / executed))
-                : OptionalDouble.empty();
+        OptionalDouble upper95Bound =
+                computeConfidenceBound && engineDefect == 0L && infraBlocked == 0L && anomaly == 0L && executed > 0L
+                        ? OptionalDouble.of(1.0 - Math.pow(0.05, 1.0 / executed))
+                        : OptionalDouble.empty();
         return new ProfileStats(
                 label,
                 requested,
                 executed,
                 verified,
-                policyFailure,
-                gameDefect,
-                infraFailure,
+                cleanDefeat,
+                anomaly,
+                engineDefect,
+                infraBlocked,
                 skipped,
                 completionRate,
                 meanMillis,
@@ -494,14 +501,15 @@ class CampaignCohortQualificationTest {
                 : "n/a";
         sb.append(String.format(
                 Locale.ROOT,
-                "| %s | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f | %.1f | %.2fx | %s |\n",
+                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f | %.1f | %.2fx | %s |\n",
                 stats.label(),
                 stats.requested(),
                 stats.executed(),
                 stats.verified(),
-                stats.policyFailure(),
-                stats.gameDefect(),
-                stats.infraFailure(),
+                stats.cleanDefeat(),
+                stats.anomaly(),
+                stats.engineDefect(),
+                stats.infraBlocked(),
                 stats.skipped(),
                 stats.completionRate() * 100.0,
                 stats.meanMillis(),
@@ -513,14 +521,15 @@ class CampaignCohortQualificationTest {
     private static void appendRoleRow(StringBuilder sb, ProfileStats stats) {
         sb.append(String.format(
                 Locale.ROOT,
-                "| %s | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f |\n",
+                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f |\n",
                 stats.label(),
                 stats.requested(),
                 stats.executed(),
                 stats.verified(),
-                stats.policyFailure(),
-                stats.gameDefect(),
-                stats.infraFailure(),
+                stats.cleanDefeat(),
+                stats.anomaly(),
+                stats.engineDefect(),
+                stats.infraBlocked(),
                 stats.skipped(),
                 stats.completionRate() * 100.0,
                 stats.meanMillis()));
@@ -570,9 +579,10 @@ class CampaignCohortQualificationTest {
             long requested,
             long executed,
             long verified,
-            long policyFailure,
-            long gameDefect,
-            long infraFailure,
+            long cleanDefeat,
+            long anomaly,
+            long engineDefect,
+            long infraBlocked,
             long skipped,
             double completionRate,
             double meanMillis,
@@ -585,9 +595,10 @@ class CampaignCohortQualificationTest {
         private final long startNanos;
         private final AtomicInteger done = new AtomicInteger();
         private final AtomicInteger passed = new AtomicInteger();
-        private final AtomicInteger policyFailed = new AtomicInteger();
+        private final AtomicInteger cleanDefeat = new AtomicInteger();
+        private final AtomicInteger anomaly = new AtomicInteger();
         private final AtomicInteger defected = new AtomicInteger();
-        private final AtomicInteger infraFailed = new AtomicInteger();
+        private final AtomicInteger infraBlocked = new AtomicInteger();
         private final AtomicInteger skipped = new AtomicInteger();
 
         private ProgressReporter(int total) {
@@ -597,32 +608,33 @@ class CampaignCohortQualificationTest {
 
         private void record(PlaythroughScenarioResult result) {
             int completed = done.incrementAndGet();
-            if (result.status() == PlaythroughStatus.PASSED) {
-                passed.incrementAndGet();
-            } else if (result.status() == PlaythroughStatus.SKIPPED) {
+            if (result.outcome() == ExecutionOutcome.SKIPPED) {
                 skipped.incrementAndGet();
-            } else if (result.classification() == PlaythroughClassification.POLICY_FAILURE) {
-                policyFailed.incrementAndGet();
-            } else if (result.classification() == PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE) {
-                infraFailed.incrementAndGet();
             } else {
-                defected.incrementAndGet();
+                switch (result.adjudication()) {
+                    case VERIFIED_VICTORY -> passed.incrementAndGet();
+                    case INVARIANT_CLEAN_DEFEAT -> cleanDefeat.incrementAndGet();
+                    case UNADJUDICATED_ANOMALY -> anomaly.incrementAndGet();
+                    case ENGINE_DEFECT -> defected.incrementAndGet();
+                    case INFRASTRUCTURE_BLOCKED -> infraBlocked.incrementAndGet();
+                }
             }
             double wallSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0;
             double etaSeconds = completed > 0 ? (wallSeconds / completed) * (total - completed) : 0.0;
             System.out.printf(
                     Locale.ROOT,
-                    "[%d/%d] %s %s %s %dms (passed=%d policyFail=%d defect=%d infra=%d skipped=%d, wall=%.1fs, eta=%.1fs)%n",
+                    "[%d/%d] %s %s %s %dms (win=%d defeat=%d anomaly=%d defect=%d infra=%d skip=%d, wall=%.1fs, eta=%.1fs)%n",
                     completed,
                     total,
                     result.scenarioId(),
-                    result.status(),
-                    result.classification(),
+                    result.outcome(),
+                    result.adjudication(),
                     result.elapsedMillis(),
                     passed.get(),
-                    policyFailed.get(),
+                    cleanDefeat.get(),
+                    anomaly.get(),
                     defected.get(),
-                    infraFailed.get(),
+                    infraBlocked.get(),
                     skipped.get(),
                     wallSeconds,
                     etaSeconds);
@@ -697,9 +709,10 @@ class CampaignCohortQualificationTest {
                 result = policy.advanceUntil(
                         session, LiberationLandmark.VICTORY_ENDING, _ -> false, MAX_STEP_BUDGET, hook);
             } catch (AssertionError | RuntimeException error) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         0,
                         "Unhandled error during " + profile + " cohort run: "
@@ -708,9 +721,10 @@ class CampaignCohortQualificationTest {
             }
 
             if (result.projection().health() == SessionHealth.SESSION_FAULTED) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         0,
                         "Session faulted during " + profile + " cohort run",
@@ -718,43 +732,51 @@ class CampaignCohortQualificationTest {
                                 result.projection(), session, hook, collector, result.detail(), "SESSION_FAULTED"));
             }
 
+            boolean hasUnexpectedRejection = collector.totalUnexpectedRejections() > 0L;
             if (!result.stopped()) {
                 String detail = result.detail() != null ? result.detail() : "";
                 if (result.projection().activeScreen() == NavigationScreen.EXITED
                         || detail.contains("Session exited unexpectedly")) {
-                    return PlaythroughScenarioResult.failed(
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.GAME_DEFECT,
+                            ExecutionOutcome.PREMATURE_EXIT,
+                            RunAdjudication.UNADJUDICATED_ANOMALY,
                             hook.commandsExecuted(),
                             0,
                             "Unexpected premature exit before VICTORY_ENDING (" + profile + ", " + entry.role() + ")",
                             buildFailureContext(
-                                    result.projection(), session, hook, collector, detail, "UNEXPECTED_EXIT"));
+                                    result.projection(), session, hook, collector, detail, "PREMATURE_EXIT"));
                 }
                 if (result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING
                         || detail.contains("Reached DEFEAT_ENDING")) {
-                    return PlaythroughScenarioResult.failed(
+                    RunAdjudication adj = hasUnexpectedRejection
+                            ? RunAdjudication.UNADJUDICATED_ANOMALY
+                            : RunAdjudication.INVARIANT_CLEAN_DEFEAT;
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.POLICY_FAILURE,
+                            ExecutionOutcome.DEFEAT,
+                            adj,
                             hook.commandsExecuted(),
                             0,
                             "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
                             buildFailureContext(
                                     result.projection(), session, hook, collector, detail, "DEFEAT_ENDING"));
                 }
-                if (isCommandRejection(detail)) {
-                    return PlaythroughScenarioResult.failed(
+                if (isCommandRejection(detail) || hasUnexpectedRejection) {
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.GAME_DEFECT,
+                            ExecutionOutcome.BUDGET_EXHAUSTED,
+                            RunAdjudication.UNADJUDICATED_ANOMALY,
                             hook.commandsExecuted(),
                             0,
-                            "Command rejected during " + profile + " cohort run (" + entry.role() + ")",
+                            "Unexpected command rejection during " + profile + " cohort run (" + entry.role() + ")",
                             buildFailureContext(
                                     result.projection(), session, hook, collector, detail, "COMMAND_REJECTED"));
                 }
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.POLICY_FAILURE,
+                        ExecutionOutcome.BUDGET_EXHAUSTED,
+                        RunAdjudication.UNADJUDICATED_ANOMALY,
                         hook.commandsExecuted(),
                         0,
                         "Step budget exhausted before VICTORY_ENDING (" + profile + ", " + entry.role() + ")",
@@ -763,9 +785,13 @@ class CampaignCohortQualificationTest {
             }
 
             if (result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                return PlaythroughScenarioResult.failed(
+                RunAdjudication adj = hasUnexpectedRejection
+                        ? RunAdjudication.UNADJUDICATED_ANOMALY
+                        : RunAdjudication.INVARIANT_CLEAN_DEFEAT;
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.POLICY_FAILURE,
+                        ExecutionOutcome.DEFEAT,
+                        adj,
                         hook.commandsExecuted(),
                         0,
                         "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
@@ -776,9 +802,10 @@ class CampaignCohortQualificationTest {
             try {
                 LiberationPlaythroughTest.assertSettledEarthVictory(session);
             } catch (AssertionError | RuntimeException defect) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         1,
                         "Victory settlement invariant failure (" + profile + "): "
@@ -790,9 +817,10 @@ class CampaignCohortQualificationTest {
             try {
                 exitResult = policy.advanceTo(session, LiberationLandmark.CLEAN_EXIT, CLEAN_EXIT_STEP_BUDGET, hook);
             } catch (AssertionError | RuntimeException defect) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         1,
                         "Unhandled error during clean exit (" + profile + "): "
@@ -803,9 +831,10 @@ class CampaignCohortQualificationTest {
             if (exitResult.projection().health() == SessionHealth.SESSION_FAULTED
                     || !exitResult.stopped()
                     || exitResult.projection().activeScreen() != NavigationScreen.EXITED) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
                         hook.commandsExecuted(),
                         1,
                         "Did not reach EXITED cleanly after settled victory (" + profile + ")",
@@ -847,7 +876,7 @@ class CampaignCohortQualificationTest {
                         evidence.autosaveEnabled(),
                         rollingSaved);
             }
-            return PlaythroughScenarioResult.passed(this, totalCommands, 2, summary);
+            return PlaythroughScenarioResult.verifiedVictory(this, totalCommands, 2, summary);
         }
 
         private static boolean isCommandRejection(String detail) {

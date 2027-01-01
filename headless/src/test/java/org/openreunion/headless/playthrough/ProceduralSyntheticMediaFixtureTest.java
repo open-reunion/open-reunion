@@ -274,7 +274,7 @@ class ProceduralSyntheticMediaFixtureTest {
                             this::seed);
                     assertThat(session.gateway().readProjection().activeScreen())
                             .isEqualTo(NavigationScreen.ENTRY_MENU);
-                    return PlaythroughScenarioResult.passed(this, 1L, 1, "admitted");
+                    return PlaythroughScenarioResult.verifiedVictory(this, 1L, 1, "admitted");
                 }
             });
         }

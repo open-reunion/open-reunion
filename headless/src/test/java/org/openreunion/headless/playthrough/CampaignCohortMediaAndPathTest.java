@@ -78,7 +78,7 @@ class CampaignCohortMediaAndPathTest {
 
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
-                return PlaythroughScenarioResult.passed(this, 42L, 1, "ok");
+                return PlaythroughScenarioResult.verifiedVictory(this, 42L, 1, "ok");
             }
         };
         var catalogue = DefinitionCatalogueLoader.loadDefault();

@@ -163,13 +163,8 @@ class PolicyRunHookAndDiagnosticsTest {
 
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
-                return PlaythroughScenarioResult.failed(
-                        this,
-                        PlaythroughClassification.POLICY_FAILURE,
-                        12_345L,
-                        3,
-                        "Defeat after checkpoints",
-                        "detail");
+                return PlaythroughScenarioResult.invariantCleanDefeat(
+                        this, 12_345L, 3, "Defeat after checkpoints", "detail");
             }
         };
 
