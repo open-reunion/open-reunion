@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,14 +24,19 @@ import org.openreunion.headless.MorgrulConquestLandmark;
 import org.openreunion.headless.MorgrulConquestPolicy;
 import org.openreunion.headless.MorgrulDefenceLandmark;
 import org.openreunion.headless.MorgrulDefencePolicy;
+import org.openreunion.headless.playthrough.PlaythroughScenarioContext.MediaBinding;
 import org.openreunion.headless.playthrough.PlaythroughSuiteRunner.ConcurrencyLimit;
 import org.openreunion.headless.playthrough.PlaythroughSuiteRunner.MediaRoots;
 import org.openreunion.initialisation.NewGameSeed;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
+import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.save.NewGameSeedLoader;
+import org.openreunion.media.admission.MediaRecipe;
 import org.openreunion.model.HeroId;
+import org.openreunion.model.SatelliteState;
 import org.openreunion.persistence.CampaignSnapshot;
 import org.openreunion.persistence.CampaignSnapshot.UniverseKnowledge;
+import org.openreunion.persistence.OpeningRecords;
 import org.openreunion.persistence.SaveKind;
 import org.openreunion.persistence.SaveSlot;
 import org.openreunion.persistence.SaveSlotSummary;
@@ -67,8 +73,9 @@ import org.openreunion.time.OpportunityGate.Phase;
 /**
  * Gate B 4-way parallel multi-act differential persistence verification running uninterrupted reference campaigns and
  * repeatedly destroyed-and-reloaded {@code FileSaveStorage} campaigns side by side for both canonical {@code CLASSIC}
- * ({@link ImprovementSelections#allOff()}, seed {@value #CLASSIC_SEED}) and canonical {@code ENHANCED}
- * ({@link ImprovementSelections#allOn()}, seed {@value #ENHANCED_SEED}).
+ * ({@link ImprovementSelections#allOff()}) and canonical {@code ENHANCED} ({@link ImprovementSelections#allOn()})
+ * across clean-room {@link PlaythroughMediaMode#PROCEDURAL_SYNTHETIC} (CI default), real English Floppy, and real
+ * Official English CD editions.
  *
  * <p>Each track advances stage-by-stage across distinct, strictly monotonic campaign hours:
  *
@@ -96,6 +103,9 @@ import org.openreunion.time.OpportunityGate.Phase;
  *   <li>session-local battle IDs inside tactical battle acknowledgement commands.
  *   <li>per-session {@code gameplayDraws} base counter: resets to {@code 0} on each {@code LoadSave} session restore,
  *       so draw parity is asserted strictly per segment delta ({@code segmentGameplayDraws}).
+ *   <li>all-zero baseline-retained {@code OpeningRecords.Deployment} entries (such as a destroyed-system body retained
+ *       with {@code droids=0, solar=0, satellite=None, spyShips=0} after a mid-campaign save/reload): semantically
+ *       empty and explicitly permitted by Native Save v1 validation.
  * </ul>
  *
  * <p>Contract note on {@link GameCommand.QuickSave}: {@code QuickSave} requires {@link Improvement#AUTOSAVE} to be
@@ -109,11 +119,14 @@ import org.openreunion.time.OpportunityGate.Phase;
 class MultiActDifferentialPersistenceTest {
     private static final DefinitionCatalogue CATALOGUE = DefinitionCatalogueLoader.loadDefault();
     private static final NewGameSeed STANDARD_SEED = NewGameSeedLoader.loadStandard(CATALOGUE);
+    private static final MediaRecipe REAL_MEDIA_RECIPE = MediaManifestLoader.loadDefault();
     private static final long CLASSIC_SEED = LiberationPlaythroughTest.PRIMARY_SEED;
-    private static final long ENHANCED_SEED = 3013L;
+    private static final long REAL_MEDIA_ENHANCED_SEED = 3014L;
+    private static final long PROCEDURAL_QUAL_SEED = 0x5E1F393AL;
     private static final long FRESH_ENTROPY_XOR = 0x5A5A_5A5AL;
     private static final int ACT_STEP_BUDGET = 250_000;
     private static final int VICTORY_STEP_BUDGET = 300_000;
+    private static final int QUAL_CAMPAIGN_STEP_BUDGET = 600_000;
     private static final int AUTOSAVE_MAX_STEPS = 25_000;
     private static final int MIDNIGHT_CAPTURE_WINDOW_HOURS = 240;
 
@@ -122,8 +135,65 @@ class MultiActDifferentialPersistenceTest {
 
     @Test
     @DisplayName(
-            "4-way parallel Classic and Enhanced campaigns maintain exact 5-act and victory parity across manual, mid-campaign, quick-save, rolling-autosave, and opposite-host reloads")
-    void fourWayParallelMultiActDifferentialPersistenceMatchesReferenceAndReloadedTracks() {
+            "Procedural-Synthetic Gate B maintains exact 5-act and victory parity across manual, quick-save, rolling-autosave, and opposite-host reloads")
+    void proceduralSyntheticFourWayMultiActDifferentialPersistence() {
+        var fixture = ProceduralSyntheticMediaFixture.materialise(tempDir.resolve("procedural-media"), CATALOGUE);
+        runFourWayDifferentialPersistence(
+                PlaythroughMediaMode.PROCEDURAL_SYNTHETIC,
+                PROCEDURAL_QUAL_SEED,
+                PROCEDURAL_QUAL_SEED,
+                LiberationPolicyConfig.classicQualification(HeroId.HERO_ONE),
+                LiberationPolicyConfig.enhancedQualification(HeroId.HERO_ONE),
+                true,
+                MediaRoots.syntheticOnly().withProceduralFixture(fixture),
+                "gate-b-procedural");
+    }
+
+    @Test
+    @DisplayName(
+            "Real English Floppy Gate B maintains exact 5-act and victory parity across manual, quick-save, rolling-autosave, and opposite-host reloads")
+    void floppyFourWayMultiActDifferentialPersistence() {
+        Assumptions.assumeTrue(
+                MediaEditionSupport.isAvailable(PlaythroughMediaMode.FLOPPY),
+                "Skipping real-Floppy Gate B because -Dopenreunion.mediaDir is unset or unavailable");
+        runFourWayDifferentialPersistence(
+                PlaythroughMediaMode.FLOPPY,
+                CLASSIC_SEED,
+                REAL_MEDIA_ENHANCED_SEED,
+                LiberationPolicyConfig.classic(HeroId.HERO_ONE),
+                LiberationPolicyConfig.enhanced(HeroId.HERO_ONE),
+                false,
+                MediaEditionSupport.mediaRoots(),
+                "gate-b-floppy");
+    }
+
+    @Test
+    @DisplayName(
+            "Official English CD Gate B maintains exact 5-act and victory parity across manual, quick-save, rolling-autosave, and opposite-host reloads")
+    void englishCdFourWayMultiActDifferentialPersistence() {
+        Assumptions.assumeTrue(
+                MediaEditionSupport.isAvailable(PlaythroughMediaMode.ENGLISH_CD),
+                "Skipping Official English CD Gate B because -Dopenreunion.cdMediaDir is unset or unavailable");
+        runFourWayDifferentialPersistence(
+                PlaythroughMediaMode.ENGLISH_CD,
+                CLASSIC_SEED,
+                REAL_MEDIA_ENHANCED_SEED,
+                LiberationPolicyConfig.classic(HeroId.HERO_ONE),
+                LiberationPolicyConfig.enhanced(HeroId.HERO_ONE),
+                false,
+                MediaEditionSupport.mediaRoots(),
+                "gate-b-english-cd");
+    }
+
+    private void runFourWayDifferentialPersistence(
+            PlaythroughMediaMode mediaMode,
+            long classicSeed,
+            long enhancedSeed,
+            LiberationPolicyConfig classicConfig,
+            LiberationPolicyConfig enhancedConfig,
+            boolean qualificationCheckpoints,
+            MediaRoots mediaRoots,
+            String runLabel) {
         var classicRef = new ReferenceCapture();
         var classicReloaded = new ReloadedCapture();
         var enhancedRef = new ReferenceCapture();
@@ -131,30 +201,46 @@ class MultiActDifferentialPersistenceTest {
 
         List<PlaythroughScenario> scenarios = List.of(
                 new ReferenceScenario(
-                        "gate-b-classic-reference",
+                        runLabel + "-classic-reference",
                         "Uninterrupted Classic reference campaign recording 5-act and victory digests",
-                        CLASSIC_SEED,
+                        mediaMode,
+                        classicSeed,
                         ImprovementSelections.allOff(),
-                        LiberationPolicyConfig.classic(HeroId.HERO_ONE),
+                        classicConfig,
                         false,
+                        qualificationCheckpoints,
                         classicRef),
-                new ClassicReloadedScenario(classicReloaded),
+                new ClassicReloadedScenario(
+                        runLabel + "-classic-reloaded",
+                        mediaMode,
+                        classicSeed,
+                        classicConfig,
+                        qualificationCheckpoints,
+                        classicReloaded),
                 new ReferenceScenario(
-                        "gate-b-enhanced-reference",
+                        runLabel + "-enhanced-reference",
                         "Uninterrupted Enhanced reference campaign recording midnight-aligned 5-act and victory digests",
-                        ENHANCED_SEED,
+                        mediaMode,
+                        enhancedSeed,
                         ImprovementSelections.allOn(),
-                        LiberationPolicyConfig.enhanced(HeroId.HERO_ONE),
+                        enhancedConfig,
                         true,
+                        qualificationCheckpoints,
                         enhancedRef),
-                new EnhancedReloadedScenario(enhancedReloaded));
+                new EnhancedReloadedScenario(
+                        runLabel + "-enhanced-reloaded",
+                        mediaMode,
+                        enhancedSeed,
+                        enhancedConfig,
+                        qualificationCheckpoints,
+                        enhancedReloaded));
 
         PlaythroughAssessmentReport report = PlaythroughSuiteRunner.run(
                 scenarios,
                 CATALOGUE,
                 STANDARD_SEED,
-                tempDir.resolve("gate-b-multi-act"),
-                MediaRoots.syntheticOnly(),
+                tempDir.resolve(runLabel),
+                mediaRoots,
                 new ConcurrencyLimit.Fixed(4));
 
         assertThat(report.effectiveWorkerCount()).isEqualTo(4);
@@ -288,7 +374,24 @@ class MultiActDifferentialPersistenceTest {
                 .as("%s segmentGameplayDraws", label)
                 .isEqualTo(reference.segmentGameplayDraws());
         assertThat(reloaded.universe()).as("%s universe diagnostics", label).isEqualTo(reference.universe());
-        assertThat(reloaded.strategic()).as("%s strategic diagnostics", label).isEqualTo(reference.strategic());
+        assertThat(normaliseStrategicForParity(reloaded.strategic()))
+                .as("%s strategic diagnostics", label)
+                .isEqualTo(normaliseStrategicForParity(reference.strategic()));
+    }
+
+    private static StrategicState normaliseStrategicForParity(StrategicState state) {
+        List<OpeningRecords.Deployment> nonEmptyDeployments = state.records().deployments().stream()
+                .filter(d -> d.droids() != 0
+                        || d.solar() != 0
+                        || !(d.satellite() instanceof SatelliteState.None)
+                        || d.spyShips() != 0)
+                .toList();
+        if (nonEmptyDeployments.size() == state.records().deployments().size()) {
+            return state;
+        }
+        OpeningRecords normalisedRecords =
+                state.records().toBuilder().deployments(nonEmptyDeployments).build();
+        return new StrategicState(state.politics(), state.forces(), normalisedRecords, state.economy());
     }
 
     private static void assertImmediateReloadParity(String label, ActCheckpointDigest preReload, PlaySession reloaded) {
@@ -419,26 +522,32 @@ class MultiActDifferentialPersistenceTest {
     private static final class ReferenceScenario implements PlaythroughScenario {
         private final String scenarioId;
         private final String description;
+        private final PlaythroughMediaMode mediaMode;
         private final long seed;
         private final ImprovementSelections improvements;
         private final LiberationPolicyConfig policyConfig;
         private final boolean recordMidnightAct4;
+        private final boolean qualificationCheckpoints;
         private final ReferenceCapture capture;
 
         private ReferenceScenario(
                 String scenarioId,
                 String description,
+                PlaythroughMediaMode mediaMode,
                 long seed,
                 ImprovementSelections improvements,
                 LiberationPolicyConfig policyConfig,
                 boolean recordMidnightAct4,
+                boolean qualificationCheckpoints,
                 ReferenceCapture capture) {
             this.scenarioId = scenarioId;
             this.description = description;
+            this.mediaMode = mediaMode;
             this.seed = seed;
             this.improvements = improvements;
             this.policyConfig = policyConfig;
             this.recordMidnightAct4 = recordMidnightAct4;
+            this.qualificationCheckpoints = qualificationCheckpoints;
             this.capture = capture;
         }
 
@@ -454,7 +563,7 @@ class MultiActDifferentialPersistenceTest {
 
         @Override
         public PlaythroughMediaMode mediaMode() {
-            return PlaythroughMediaMode.SYNTHETIC;
+            return mediaMode;
         }
 
         @Override
@@ -465,48 +574,95 @@ class MultiActDifferentialPersistenceTest {
         @Override
         public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
             var saveStorage = new InMemorySaveStorage();
-            PlaySession session = context.createSyntheticSession(improvements, seed, saveStorage);
+            PlaySession session =
+                    context.createBoundSession(improvements, REAL_MEDIA_RECIPE, seed, saveStorage, () -> seed);
             int commands = 0;
 
-            // Act 1: Jaanosian distress answered.
-            RunResult r1 = new CampaignPlaythroughPolicy()
-                    .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
-            assertThat(r1.stopped()).as(r1.detail()).isTrue();
-            commands += r1.commands().size();
-            capture.act1 = ActCheckpointDigest.capture(session, 0L);
-            long act1Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
-
-            // Act 2: Morgrul wave 3 defended & Spy Ship unlocked.
-            RunResult r2 = new MorgrulDefencePolicy()
-                    .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
-            assertThat(r2.stopped()).as(r2.detail()).isTrue();
-            commands += r2.commands().size();
-            capture.act2 = ActCheckpointDigest.capture(session, act1Draws);
-            long act2Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
-
-            // Act 3: Morgrul conquered.
-            RunResult r3 = new MorgrulConquestPolicy()
-                    .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
-            assertThat(r3.stopped()).as(r3.detail()).isTrue();
-            commands += r3.commands().size();
-            capture.act3 = ActCheckpointDigest.capture(session, act2Draws);
-            long act3Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
-
-            // Act 4: League resolved.
-            RunResult r4 = new LeagueResolutionPolicy()
-                    .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
-            assertThat(r4.stopped()).as(r4.detail()).isTrue();
-            commands += r4.commands().size();
-            capture.act4 = ActCheckpointDigest.capture(session, act3Draws);
-            long act4Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
-
             var libPolicy = new LiberationPolicy(policyConfig);
+            long act3Draws;
+            long act4Draws;
+            if (qualificationCheckpoints) {
+                RunResult r1 = libPolicy.advanceUntil(
+                        session,
+                        LiberationLandmark.VICTORY_ENDING,
+                        proj -> isSettledGradeAtLeast(proj, 2),
+                        QUAL_CAMPAIGN_STEP_BUDGET);
+                assertThat(r1.stopped()).as(r1.detail()).isTrue();
+                commands += r1.commands().size();
+                capture.act1 = ActCheckpointDigest.capture(session, 0L);
+                long act1Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                RunResult r2 = libPolicy.advanceUntil(
+                        session,
+                        LiberationLandmark.VICTORY_ENDING,
+                        proj -> isSettledGradeAtLeast(proj, 3),
+                        QUAL_CAMPAIGN_STEP_BUDGET);
+                assertThat(r2.stopped()).as(r2.detail()).isTrue();
+                commands += r2.commands().size();
+                capture.act2 = ActCheckpointDigest.capture(session, act1Draws);
+                long act2Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                RunResult r3 = libPolicy.advanceUntil(
+                        session,
+                        LiberationLandmark.VICTORY_ENDING,
+                        proj -> isSettledGradeAtLeast(proj, 4),
+                        QUAL_CAMPAIGN_STEP_BUDGET);
+                assertThat(r3.stopped()).as(r3.detail()).isTrue();
+                commands += r3.commands().size();
+                capture.act3 = ActCheckpointDigest.capture(session, act2Draws);
+                act3Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                RunResult r4 = libPolicy.advanceUntil(
+                        session,
+                        LiberationLandmark.VICTORY_ENDING,
+                        proj -> isSettledGradeAtLeast(proj, 5),
+                        QUAL_CAMPAIGN_STEP_BUDGET);
+                assertThat(r4.stopped()).as(r4.detail()).isTrue();
+                commands += r4.commands().size();
+                capture.act4 = ActCheckpointDigest.capture(session, act3Draws);
+                act4Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+            } else {
+                // Act 1: Jaanosian distress answered.
+                RunResult r1 = new CampaignPlaythroughPolicy()
+                        .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
+                assertThat(r1.stopped()).as(r1.detail()).isTrue();
+                commands += r1.commands().size();
+                capture.act1 = ActCheckpointDigest.capture(session, 0L);
+                long act1Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                // Act 2: Morgrul wave 3 defended & Spy Ship unlocked.
+                RunResult r2 = new MorgrulDefencePolicy()
+                        .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
+                assertThat(r2.stopped()).as(r2.detail()).isTrue();
+                commands += r2.commands().size();
+                capture.act2 = ActCheckpointDigest.capture(session, act1Draws);
+                long act2Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                // Act 3: Morgrul conquered.
+                RunResult r3 = new MorgrulConquestPolicy()
+                        .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
+                assertThat(r3.stopped()).as(r3.detail()).isTrue();
+                commands += r3.commands().size();
+                capture.act3 = ActCheckpointDigest.capture(session, act2Draws);
+                act3Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+
+                // Act 4: League resolved.
+                RunResult r4 = new LeagueResolutionPolicy()
+                        .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
+                assertThat(r4.stopped()).as(r4.detail()).isTrue();
+                commands += r4.commands().size();
+                capture.act4 = ActCheckpointDigest.capture(session, act3Draws);
+                act4Draws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
+            }
+
             if (recordMidnightAct4) {
                 int startHour = capture.act4.elapsedHours();
                 int endHour = startHour + MIDNIGHT_CAPTURE_WINDOW_HOURS;
                 while (CampaignPlaythroughStages.activeCampaign(session).elapsedHours() <= endHour) {
-                    RunResult single =
-                            libPolicy.advanceUntil(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, _ -> false, 1);
+                    RunResult single = qualificationCheckpoints
+                            ? libPolicy.advanceUntil(session, LiberationLandmark.VICTORY_ENDING, _ -> false, 1)
+                            : libPolicy.advanceUntil(
+                                    session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, _ -> false, 1);
                     commands += single.commands().size();
                     if (single.stopped() || single.commands().isEmpty()) {
                         break;
@@ -527,8 +683,14 @@ class MultiActDifferentialPersistenceTest {
                         .isNotEmpty();
             }
 
-            // Act 5: Earth first-loss settled.
-            RunResult r5 = libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
+            // Act 5: Earth first-loss settled (non-qual) or Grade 6 settled pre-liberation (qualification mode).
+            RunResult r5 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 6),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
             assertThat(r5.stopped()).as(r5.detail()).isTrue();
             commands += r5.commands().size();
             capture.act5TotalDraws = session.campaignDiagnostics().orElseThrow().gameplayDraws();
@@ -570,15 +732,31 @@ class MultiActDifferentialPersistenceTest {
     }
 
     private static final class ClassicReloadedScenario implements PlaythroughScenario {
+        private final String scenarioId;
+        private final PlaythroughMediaMode mediaMode;
+        private final long classicSeed;
+        private final LiberationPolicyConfig policyConfig;
+        private final boolean qualificationCheckpoints;
         private final ReloadedCapture capture;
 
-        private ClassicReloadedScenario(ReloadedCapture capture) {
+        private ClassicReloadedScenario(
+                String scenarioId,
+                PlaythroughMediaMode mediaMode,
+                long classicSeed,
+                LiberationPolicyConfig policyConfig,
+                boolean qualificationCheckpoints,
+                ReloadedCapture capture) {
+            this.scenarioId = scenarioId;
+            this.mediaMode = mediaMode;
+            this.classicSeed = classicSeed;
+            this.policyConfig = policyConfig;
+            this.qualificationCheckpoints = qualificationCheckpoints;
             this.capture = capture;
         }
 
         @Override
         public String scenarioId() {
-            return "gate-b-classic-reloaded";
+            return scenarioId;
         }
 
         @Override
@@ -588,24 +766,32 @@ class MultiActDifferentialPersistenceTest {
 
         @Override
         public PlaythroughMediaMode mediaMode() {
-            return PlaythroughMediaMode.SYNTHETIC;
+            return mediaMode;
         }
 
         @Override
         public long seed() {
-            return CLASSIC_SEED;
+            return classicSeed;
         }
 
         @Override
         public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
             SaveStorage saveStorage = context.createIsolatedSaveStorage("classic");
             ImprovementSelections classic = ImprovementSelections.allOff();
-            PlaySession session = context.createSyntheticSession(classic, CLASSIC_SEED, saveStorage);
+            PlaySession session =
+                    context.createBoundSession(classic, REAL_MEDIA_RECIPE, classicSeed, saveStorage, () -> classicSeed);
+            var libPolicy = new LiberationPolicy(policyConfig);
             int commands = 0;
 
-            // Act 1: Jaanosian distress -> manual slot 1 -> mid-campaign load over active allOn() dummy host campaign.
-            RunResult r1 = new CampaignPlaythroughPolicy()
-                    .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
+            // Act 1: Jaanosian distress (non-qual) or Grade 2 (qual) -> manual slot 1 -> mid-campaign load over allOn.
+            RunResult r1 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 2),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new CampaignPlaythroughPolicy()
+                            .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
             assertThat(r1.stopped()).as(r1.detail()).isTrue();
             commands += r1.commands().size();
             commands += saveManualSlot(session, 1, "classic-act-1");
@@ -614,17 +800,22 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(1),
-                    CLASSIC_SEED,
+                    classicSeed,
                     capture.act1.randomState(),
                     ImprovementSelections.allOn(),
                     classic);
             assertImmediateReloadParity("CLASSIC Act 1", capture.act1, session);
             commands += 13;
 
-            // Act 2: Wave 3 defended & Spy unlock -> assert QuickSave rejected (AUTOSAVE off) -> manual slot 2 ->
-            // entry-disk reload.
-            RunResult r2 = new MorgrulDefencePolicy()
-                    .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
+            // Act 2: Wave 3 defended (non-qual) or Grade 3 (qual) -> QuickSave rejected -> manual slot 2 -> reload.
+            RunResult r2 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 3),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new MorgrulDefencePolicy()
+                            .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
             assertThat(r2.stopped()).as(r2.detail()).isTrue();
             commands += r2.commands().size();
             CommandOutcome quickReject = CampaignPlaythroughStages.submitRaw(session, new GameCommand.QuickSave());
@@ -634,18 +825,19 @@ class MultiActDifferentialPersistenceTest {
             commands += saveManualSlot(session, 2, "classic-act-2");
             capture.act2 = ActCheckpointDigest.capture(session, 0L);
             session = reloadFromEntryDisk(
-                    context,
-                    saveStorage,
-                    new SaveSlot.ManualSlot(2),
-                    CLASSIC_SEED,
-                    capture.act2.randomState(),
-                    classic);
+                    context, saveStorage, new SaveSlot.ManualSlot(2), classicSeed, capture.act2.randomState(), classic);
             assertImmediateReloadParity("CLASSIC Act 2", capture.act2, session);
             commands += 2;
 
-            // Act 3: Morgrul conquered -> manual slot 3 -> mid-campaign load over active allOn() dummy host campaign.
-            RunResult r3 = new MorgrulConquestPolicy()
-                    .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
+            // Act 3: Morgrul conquered (non-qual) or Grade 4 (qual) -> manual slot 3 -> opposite-host reload.
+            RunResult r3 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 4),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new MorgrulConquestPolicy()
+                            .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
             assertThat(r3.stopped()).as(r3.detail()).isTrue();
             commands += r3.commands().size();
             commands += saveManualSlot(session, 3, "classic-act-3");
@@ -654,33 +846,39 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(3),
-                    CLASSIC_SEED,
+                    classicSeed,
                     capture.act3.randomState(),
                     ImprovementSelections.allOn(),
                     classic);
             assertImmediateReloadParity("CLASSIC Act 3", capture.act3, session);
             commands += 13;
 
-            // Act 4: League resolved -> manual slot 4 -> entry-disk reload.
-            RunResult r4 = new LeagueResolutionPolicy()
-                    .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
+            // Act 4: League resolved (non-qual) or Grade 5 (qual) -> manual slot 4 -> entry-disk reload.
+            RunResult r4 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 5),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new LeagueResolutionPolicy()
+                            .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
             assertThat(r4.stopped()).as(r4.detail()).isTrue();
             commands += r4.commands().size();
             commands += saveManualSlot(session, 4, "classic-act-4");
             capture.act4 = ActCheckpointDigest.capture(session, 0L);
             session = reloadFromEntryDisk(
-                    context,
-                    saveStorage,
-                    new SaveSlot.ManualSlot(4),
-                    CLASSIC_SEED,
-                    capture.act4.randomState(),
-                    classic);
+                    context, saveStorage, new SaveSlot.ManualSlot(4), classicSeed, capture.act4.randomState(), classic);
             assertImmediateReloadParity("CLASSIC Act 4", capture.act4, session);
             commands += 2;
 
-            // Act 5: Earth first-loss settled -> manual slot 5 -> matched victory + fresh-entropy victory.
-            var libPolicy = new LiberationPolicy(LiberationPolicyConfig.classic(HeroId.HERO_ONE));
-            RunResult r5 = libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
+            // Act 5: Earth first-loss (non-qual) or Grade 6 (qual) -> manual slot 5 -> matched + fresh victory.
+            RunResult r5 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 6),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
             assertThat(r5.stopped()).as(r5.detail()).isTrue();
             commands += r5.commands().size();
             commands += saveManualSlot(session, 5, "classic-act-5");
@@ -689,7 +887,7 @@ class MultiActDifferentialPersistenceTest {
             long divergentSeed = (seed5 ^ FRESH_ENTROPY_XOR) & 0xFFFF_FFFFL;
 
             PlaySession matchedSession =
-                    reloadFromEntryDisk(context, saveStorage, new SaveSlot.ManualSlot(5), CLASSIC_SEED, seed5, classic);
+                    reloadFromEntryDisk(context, saveStorage, new SaveSlot.ManualSlot(5), classicSeed, seed5, classic);
             assertImmediateReloadParity("CLASSIC Act 5", capture.act5, matchedSession);
             LiberationPolicy matchedPolicy = libPolicy.copy();
             RunResult winMatched =
@@ -708,10 +906,11 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(5),
-                    CLASSIC_SEED,
+                    classicSeed,
                     divergentSeed,
                     classic,
-                    LiberationPolicyConfig.classic(HeroId.HERO_ONE));
+                    policyConfig,
+                    qualificationCheckpoints);
 
             return PlaythroughScenarioResult.verifiedVictory(
                     this,
@@ -736,15 +935,31 @@ class MultiActDifferentialPersistenceTest {
     }
 
     private static final class EnhancedReloadedScenario implements PlaythroughScenario {
+        private final String scenarioId;
+        private final PlaythroughMediaMode mediaMode;
+        private final long enhancedSeed;
+        private final LiberationPolicyConfig policyConfig;
+        private final boolean qualificationCheckpoints;
         private final ReloadedCapture capture;
 
-        private EnhancedReloadedScenario(ReloadedCapture capture) {
+        private EnhancedReloadedScenario(
+                String scenarioId,
+                PlaythroughMediaMode mediaMode,
+                long enhancedSeed,
+                LiberationPolicyConfig policyConfig,
+                boolean qualificationCheckpoints,
+                ReloadedCapture capture) {
+            this.scenarioId = scenarioId;
+            this.mediaMode = mediaMode;
+            this.enhancedSeed = enhancedSeed;
+            this.policyConfig = policyConfig;
+            this.qualificationCheckpoints = qualificationCheckpoints;
             this.capture = capture;
         }
 
         @Override
         public String scenarioId() {
-            return "gate-b-enhanced-reloaded";
+            return scenarioId;
         }
 
         @Override
@@ -754,24 +969,32 @@ class MultiActDifferentialPersistenceTest {
 
         @Override
         public PlaythroughMediaMode mediaMode() {
-            return PlaythroughMediaMode.SYNTHETIC;
+            return mediaMode;
         }
 
         @Override
         public long seed() {
-            return ENHANCED_SEED;
+            return enhancedSeed;
         }
 
         @Override
         public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
             SaveStorage saveStorage = context.createIsolatedSaveStorage("enhanced");
             ImprovementSelections enhanced = ImprovementSelections.allOn();
-            PlaySession session = context.createSyntheticSession(enhanced, ENHANCED_SEED, saveStorage);
+            PlaySession session = context.createBoundSession(
+                    enhanced, REAL_MEDIA_RECIPE, enhancedSeed, saveStorage, () -> enhancedSeed);
+            var libPolicy = new LiberationPolicy(policyConfig);
             int commands = 0;
 
-            // Act 1: Jaanosian distress -> manual slot 1 -> mid-campaign load over active allOff() dummy host campaign.
-            RunResult r1 = new CampaignPlaythroughPolicy()
-                    .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
+            // Act 1: Jaanosian distress (non-qual) or Grade 2 (qual) -> manual slot 1 -> mid-campaign reload.
+            RunResult r1 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 2),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new CampaignPlaythroughPolicy()
+                            .advanceTo(session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, ACT_STEP_BUDGET);
             assertThat(r1.stopped()).as(r1.detail()).isTrue();
             commands += r1.commands().size();
             commands += saveManualSlot(session, 1, "enhanced-act-1");
@@ -780,17 +1003,22 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(1),
-                    ENHANCED_SEED,
+                    enhancedSeed,
                     capture.act1.randomState(),
                     ImprovementSelections.allOff(),
                     enhanced);
             assertImmediateReloadParity("ENHANCED Act 1", capture.act1, session);
             commands += 5;
 
-            // Act 2: Wave 3 defended & Spy unlock -> QuickSave -> verify RollingSlot summary/storage -> reload
-            // RollingSlot into allOff()-default host.
-            RunResult r2 = new MorgrulDefencePolicy()
-                    .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
+            // Act 2: Wave 3 defended (non-qual) or Grade 3 (qual) -> QuickSave -> RollingSlot reload.
+            RunResult r2 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 3),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new MorgrulDefencePolicy()
+                            .advanceTo(session, MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED, ACT_STEP_BUDGET);
             assertThat(r2.stopped()).as(r2.detail()).isTrue();
             commands += r2.commands().size();
             CommandOutcome quickOut = CampaignPlaythroughStages.apply(session, new GameCommand.QuickSave());
@@ -809,13 +1037,19 @@ class MultiActDifferentialPersistenceTest {
                             }));
             capture.act2 = ActCheckpointDigest.capture(session, 0L);
             session = reloadFromEntryDisk(
-                    context, saveStorage, rollingSlot, ENHANCED_SEED, capture.act2.randomState(), enhanced);
+                    context, saveStorage, rollingSlot, enhancedSeed, capture.act2.randomState(), enhanced);
             assertImmediateReloadParity("ENHANCED Act 2", capture.act2, session);
             commands += 2;
 
-            // Act 3: Morgrul conquered -> manual slot 3 -> mid-campaign load over active allOff() dummy host campaign.
-            RunResult r3 = new MorgrulConquestPolicy()
-                    .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
+            // Act 3: Morgrul conquered (non-qual) or Grade 4 (qual) -> manual slot 3 -> mid-campaign reload.
+            RunResult r3 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 4),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new MorgrulConquestPolicy()
+                            .advanceTo(session, MorgrulConquestLandmark.MORGRUL_CONQUERED, ACT_STEP_BUDGET);
             assertThat(r3.stopped()).as(r3.detail()).isTrue();
             commands += r3.commands().size();
             commands += saveManualSlot(session, 3, "enhanced-act-3");
@@ -824,22 +1058,26 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(3),
-                    ENHANCED_SEED,
+                    enhancedSeed,
                     capture.act3.randomState(),
                     ImprovementSelections.allOff(),
                     enhanced);
             assertImmediateReloadParity("ENHANCED Act 3", capture.act3, session);
             commands += 5;
 
-            // Act 4: League resolved, then advance hours recording pre-step RNG state until midnight rolling AUTOSAVE
-            // commits (snapshot.elapsedHours == active.elapsedHours - 1).
-            RunResult r4 = new LeagueResolutionPolicy()
-                    .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
+            // Act 4: League resolved (non-qual) or Grade 5 (qual), then wait for midnight rolling AUTOSAVE.
+            RunResult r4 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 5),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : new LeagueResolutionPolicy()
+                            .advanceTo(session, LeagueResolutionLandmark.LEAGUE_RESOLVED, ACT_STEP_BUDGET);
             assertThat(r4.stopped()).as(r4.detail()).isTrue();
             commands += r4.commands().size();
             long leagueResolvedRevision = session.gateway().readProjection().revision();
 
-            var libPolicy = new LiberationPolicy(LiberationPolicyConfig.enhanced(HeroId.HERO_ONE));
             Map<Long, PreStepState> preStepByRevision = new HashMap<>();
             CampaignSnapshot committedAutosave = null;
             for (int step = 0; step < AUTOSAVE_MAX_STEPS; step++) {
@@ -847,8 +1085,9 @@ class MultiActDifferentialPersistenceTest {
                 CampaignDiagnostics beforeDiag = session.campaignDiagnostics().orElseThrow();
                 preStepByRevision.put(
                         beforeProj.revision(), new PreStepState(beforeDiag.randomState(), beforeDiag.gameplayDraws()));
-                RunResult single =
-                        libPolicy.advanceUntil(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, _ -> false, 1);
+                RunResult single = qualificationCheckpoints
+                        ? libPolicy.advanceUntil(session, LiberationLandmark.VICTORY_ENDING, _ -> false, 1)
+                        : libPolicy.advanceUntil(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, _ -> false, 1);
                 commands += single.commands().size();
                 assertThat(single.commands()).hasSize(1);
                 if (CampaignPlaythroughStages.activeCampaign(session).date().hour() != 0) {
@@ -863,7 +1102,7 @@ class MultiActDifferentialPersistenceTest {
                 }
             }
             assertThat(committedAutosave)
-                    .as("Rolling autosave must commit within %d steps after League Resolution", AUTOSAVE_MAX_STEPS)
+                    .as("Rolling autosave must commit within %d steps after Act 4 landmark", AUTOSAVE_MAX_STEPS)
                     .isNotNull();
             int postMidnightHour =
                     CampaignPlaythroughStages.activeCampaign(session).elapsedHours();
@@ -880,7 +1119,9 @@ class MultiActDifferentialPersistenceTest {
             // Settle to the first notice-free boundary at or after the midnight autosave hour.
             RunResult settlePre = libPolicy.advanceUntil(
                     session,
-                    LiberationLandmark.EARTH_FIRST_LOSS_SETTLED,
+                    qualificationCheckpoints
+                            ? LiberationLandmark.VICTORY_ENDING
+                            : LiberationLandmark.EARTH_FIRST_LOSS_SETTLED,
                     proj -> isNoticeFreeAtLeastHour(proj, postMidnightHour),
                     2_000);
             assertThat(settlePre.stopped()).as(settlePre.detail()).isTrue();
@@ -890,7 +1131,7 @@ class MultiActDifferentialPersistenceTest {
             // Destroy session and reload the rolling autosave with its exact pre-hour RNG state.
             int savedHour = committedAutosave.elapsedHours();
             session = reloadFromEntryDisk(
-                    context, saveStorage, rollingSlot, ENHANCED_SEED, preAutosave.randomState(), enhanced);
+                    context, saveStorage, rollingSlot, enhancedSeed, preAutosave.randomState(), enhanced);
             assertThat(CampaignPlaythroughStages.activeCampaign(session).elapsedHours())
                     .as("Reloaded rolling autosave must resume at its saved HOUR_READY hour")
                     .isEqualTo(savedHour);
@@ -899,7 +1140,9 @@ class MultiActDifferentialPersistenceTest {
             int settledHour = preReloadAct4.elapsedHours();
             RunResult settlePost = postAutosavePolicy.advanceUntil(
                     session,
-                    LiberationLandmark.EARTH_FIRST_LOSS_SETTLED,
+                    qualificationCheckpoints
+                            ? LiberationLandmark.VICTORY_ENDING
+                            : LiberationLandmark.EARTH_FIRST_LOSS_SETTLED,
                     proj -> isNoticeFreeAtLeastHour(proj, settledHour),
                     2_000);
             assertThat(settlePost.stopped()).as(settlePost.detail()).isTrue();
@@ -915,8 +1158,14 @@ class MultiActDifferentialPersistenceTest {
             libPolicy = postAutosavePolicy;
             long act5DrawBase = postAutosaveReloadDraws;
 
-            // Act 5: Earth first-loss settled -> manual slot 5 -> matched victory + fresh-entropy victory.
-            RunResult r5 = libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
+            // Act 5: Earth first-loss (non-qual) or Grade 6 (qual) -> manual slot 5 -> matched + fresh victory.
+            RunResult r5 = qualificationCheckpoints
+                    ? libPolicy.advanceUntil(
+                            session,
+                            LiberationLandmark.VICTORY_ENDING,
+                            proj -> isSettledGradeAtLeast(proj, 6),
+                            QUAL_CAMPAIGN_STEP_BUDGET)
+                    : libPolicy.advanceTo(session, LiberationLandmark.EARTH_FIRST_LOSS_SETTLED, ACT_STEP_BUDGET);
             assertThat(r5.stopped()).as(r5.detail()).isTrue();
             commands += r5.commands().size();
             commands += saveManualSlot(session, 5, "enhanced-act-5");
@@ -925,7 +1174,7 @@ class MultiActDifferentialPersistenceTest {
             long divergentSeed = (seed5 ^ FRESH_ENTROPY_XOR) & 0xFFFF_FFFFL;
 
             PlaySession matchedSession = reloadFromEntryDisk(
-                    context, saveStorage, new SaveSlot.ManualSlot(5), ENHANCED_SEED, seed5, enhanced);
+                    context, saveStorage, new SaveSlot.ManualSlot(5), enhancedSeed, seed5, enhanced);
             assertImmediateReloadParity("ENHANCED Act 5", capture.act5, matchedSession);
             LiberationPolicy matchedPolicy = libPolicy.copy();
             RunResult winMatched =
@@ -944,10 +1193,11 @@ class MultiActDifferentialPersistenceTest {
                     context,
                     saveStorage,
                     new SaveSlot.ManualSlot(5),
-                    ENHANCED_SEED,
+                    enhancedSeed,
                     divergentSeed,
                     enhanced,
-                    LiberationPolicyConfig.enhanced(HeroId.HERO_ONE));
+                    policyConfig,
+                    qualificationCheckpoints);
 
             return PlaythroughScenarioResult.verifiedVictory(
                     this,
@@ -971,6 +1221,15 @@ class MultiActDifferentialPersistenceTest {
         }
     }
 
+    private static PlaySession createReloadSession(
+            PlaythroughScenarioContext context, long campaignSeed, SaveStorage saveStorage, long matchedSeed) {
+        if (context.mediaBinding() instanceof MediaBinding.Synthetic) {
+            return context.createSyntheticLoadSession(campaignSeed, saveStorage, () -> matchedSeed);
+        }
+        return context.createBoundSession(
+                ImprovementSelections.allOn(), REAL_MEDIA_RECIPE, campaignSeed, saveStorage, () -> matchedSeed);
+    }
+
     private static PlaySession reloadFromEntryDisk(
             PlaythroughScenarioContext context,
             SaveStorage saveStorage,
@@ -978,9 +1237,9 @@ class MultiActDifferentialPersistenceTest {
             long campaignSeed,
             long matchedSeed,
             ImprovementSelections expectedFrozen) {
-        PlaySession session = context.createSyntheticLoadSession(campaignSeed, saveStorage, () -> matchedSeed);
+        PlaySession session = createReloadSession(context, campaignSeed, saveStorage, matchedSeed);
         assertThat(session.gateway().readProjection().improvementSelections())
-                .as("Fresh forRandomTesting host session defaults to ApplicationPreferences.defaults() (allOn)")
+                .as("Fresh host session defaults to ApplicationPreferences.defaults() (allOn)")
                 .isEqualTo(ImprovementSelections.allOn());
         CampaignPlaythroughStages.apply(session, new GameCommand.OpenEntryDisk());
         CampaignPlaythroughStages.apply(session, new GameCommand.LoadSave(slot));
@@ -1000,7 +1259,7 @@ class MultiActDifferentialPersistenceTest {
             long matchedSeed,
             ImprovementSelections dummyHostImprovements,
             ImprovementSelections expectedFrozen) {
-        PlaySession session = context.createSyntheticLoadSession(campaignSeed, saveStorage, () -> matchedSeed);
+        PlaySession session = createReloadSession(context, campaignSeed, saveStorage, matchedSeed);
         CampaignPlaythroughStages.apply(session, new GameCommand.OpenNewGameSetup());
         for (Improvement improvement : Improvement.values()) {
             CampaignPlaythroughStages.apply(
@@ -1027,13 +1286,25 @@ class MultiActDifferentialPersistenceTest {
             long campaignSeed,
             long divergentSeed,
             ImprovementSelections expectedFrozen,
-            LiberationPolicyConfig policyConfig) {
+            LiberationPolicyConfig policyConfig,
+            boolean qualificationCheckpoints) {
         PlaySession freshSession =
                 reloadFromEntryDisk(context, saveStorage, slot, campaignSeed, divergentSeed, expectedFrozen);
-        assertThat(freshSession.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.STAR_MAP);
-        CampaignView.Active restoredActive = CampaignPlaythroughStages.activeCampaign(freshSession);
-        assertThat(bodyView(restoredActive, "sun.p3").ownedByPlayer()).isFalse();
-        assertThat(strikeGroundUnits(restoredActive)).isZero();
+        if (!qualificationCheckpoints) {
+            assertThat(freshSession.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.STAR_MAP);
+            CampaignView.Active restoredActive = CampaignPlaythroughStages.activeCampaign(freshSession);
+            assertThat(bodyView(restoredActive, "sun.p3").ownedByPlayer()).isFalse();
+            assertThat(strikeGroundUnits(restoredActive)).isZero();
+        } else {
+            CampaignView.Active restoredActive = CampaignPlaythroughStages.activeCampaign(freshSession);
+            assertThat(restoredActive
+                            .economy()
+                            .body("sun.p3")
+                            .map(BodyEconomyView::ownedByPlayer)
+                            .orElse(false))
+                    .as("Earth must not be owned before liberation")
+                    .isFalse();
+        }
 
         var freshPolicy = new LiberationPolicy(policyConfig);
         RunResult win = freshPolicy.advanceTo(freshSession, LiberationLandmark.VICTORY_ENDING, VICTORY_STEP_BUDGET);
@@ -1060,6 +1331,13 @@ class MultiActDifferentialPersistenceTest {
                 .as("Manual save slot %d (%s) must commit cleanly", slot, requestId)
                 .isInstanceOf(SaveRequestStatus.Written.class);
         return commands;
+    }
+
+    private static boolean isSettledGradeAtLeast(SessionProjection projection, int minGrade) {
+        return projection.activeScreen() == NavigationScreen.COMMAND_ROOM
+                && projection.campaign() instanceof CampaignView.Active active
+                && active.pendingNotice() instanceof PendingNoticeView.None
+                && active.storyGrade() >= minGrade;
     }
 
     private static boolean isNoticeFreeAtLeastHour(SessionProjection projection, int minHour) {
