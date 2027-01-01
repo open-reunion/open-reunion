@@ -137,6 +137,10 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
 
     @Input
     @Optional
+    final Provider<String> cohortManifestProp
+
+    @Input
+    @Optional
     final Provider<String> maxConcurrencyProp
 
     @Input
@@ -155,6 +159,7 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
             Provider<String> cohortProfileProp,
             Provider<String> cohortReportDirProp,
             Provider<String> cohortMediaModeProp,
+            Provider<String> cohortManifestProp,
             Provider<String> maxConcurrencyProp,
             Provider<String> mediaDirProp,
             Provider<String> cdMediaDirProp,
@@ -163,6 +168,7 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
         this.cohortProfileProp = cohortProfileProp
         this.cohortReportDirProp = cohortReportDirProp
         this.cohortMediaModeProp = cohortMediaModeProp
+        this.cohortManifestProp = cohortManifestProp
         this.maxConcurrencyProp = maxConcurrencyProp
         this.mediaDirProp = mediaDirProp
         this.cdMediaDirProp = cdMediaDirProp
@@ -180,6 +186,9 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
         }
         if (cohortMediaModeProp.orNull != null) {
             args.add("-Dopenreunion.cohort.mediaMode=${cohortMediaModeProp.get()}".toString())
+        }
+        if (cohortManifestProp.orNull != null) {
+            args.add("-Dopenreunion.cohort.manifest=${cohortManifestProp.get()}".toString())
         }
         def reportDir = cohortReportDirProp.orNull != null ? cohortReportDirProp.get() : defaultReportDir
         args.add("-Dopenreunion.cohort.reportDir=${reportDir}".toString())
@@ -216,6 +225,7 @@ tasks.register('qualifyCampaignCohort', Test) {
             providers.systemProperty('openreunion.cohort.profile'),
             providers.systemProperty('openreunion.cohort.reportDir'),
             providers.systemProperty('openreunion.cohort.mediaMode'),
+            providers.systemProperty('openreunion.cohort.manifest'),
             providers.systemProperty('openreunion.playthrough.maxConcurrency'),
             providers.systemProperty('openreunion.mediaDir'),
             providers.systemProperty('openreunion.cdMediaDir'),

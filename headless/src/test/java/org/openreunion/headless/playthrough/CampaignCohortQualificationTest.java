@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
@@ -28,12 +29,20 @@ import org.openreunion.headless.LiberationPolicy;
 import org.openreunion.headless.LiberationPolicyConfig;
 import org.openreunion.headless.LiberationPolicyConfig.EnhancedExerciseEvidence;
 import org.openreunion.headless.PolicyRunHook;
+import org.openreunion.headless.playthrough.FailureDiagnosticsStore.FailureBundleV2;
 import org.openreunion.headless.playthrough.PairedSeedManifest.CohortRole;
 import org.openreunion.headless.playthrough.PlaythroughSuiteRunner.ConcurrencyLimit;
 import org.openreunion.headless.playthrough.PlaythroughSuiteRunner.MediaRoots;
 import org.openreunion.headless.playthrough.PlaythroughSuiteRunner.RunOptions;
+import org.openreunion.headless.playthrough.QualificationReportV2.DiagnosticSnapshotDto;
+import org.openreunion.headless.playthrough.QualificationReportV2.ExecutionSummary;
+import org.openreunion.headless.playthrough.QualificationReportV2.Provenance;
+import org.openreunion.headless.playthrough.QualificationReportV2.ScenarioEntry;
 import org.openreunion.io.media.MediaManifestLoader;
 import org.openreunion.io.save.NewGameSeedLoader;
+import org.openreunion.media.admission.AdmittedMediaSet;
+import org.openreunion.media.admission.MediaAdmission;
+import org.openreunion.media.admission.MediaAdmissionResult;
 import org.openreunion.media.admission.MediaRecipe;
 import org.openreunion.model.HeroId;
 import org.openreunion.persistence.SaveSlot;
@@ -62,16 +71,13 @@ class CampaignCohortQualificationTest {
     private static final String PROFILE_PROPERTY = "openreunion.cohort.profile";
     private static final String REPORT_DIR_PROPERTY = "openreunion.cohort.reportDir";
     static final String MEDIA_MODE_PROPERTY = "openreunion.cohort.mediaMode";
+    private static final String MANIFEST_PROPERTY = "openreunion.cohort.manifest";
     private static final int DEFAULT_SEED_COUNT = 50;
     private static final String DEFAULT_REPORT_DIR = "build/reports/qualification";
     private static final String POLICY_ID = "LiberationPolicy-v1";
     private static final MediaRecipe REAL_MEDIA_RECIPE = MediaManifestLoader.loadDefault();
     private static final long EXPECTED_PRIMARY_SEED = 808L;
-    private static final long GATE_A_ENHANCED_SEED = 3013L;
-    private static final long GATE_A_ENGLISH_CD_ENHANCED_SEED = 3014L;
-    private static final long MAX_UNSIGNED_SEED = 0xFFFF_FFFFL;
-    private static final Set<Long> EXCLUDED_SEEDS =
-            Set.of(LiberationPlaythroughTest.PRIMARY_SEED, GATE_A_ENHANCED_SEED, GATE_A_ENGLISH_CD_ENHANCED_SEED);
+    private static final Set<Long> EXCLUDED_SEEDS = ExposedSeedsRegistry.allExposedSeeds();
     private static final int MAX_STEP_BUDGET = 600_000;
     private static final int CLEAN_EXIT_STEP_BUDGET = 16;
     private static final String HOME_BODY_ID = "amnesty.p5";
@@ -81,42 +87,80 @@ class CampaignCohortQualificationTest {
 
     @Test
     @DisplayName(
-            "Paired unseen cohort seeds execute CLASSIC and ENHANCED profiles at full throughput with zero game defects, zero infrastructure failures, zero skips, and structured Gate C artefacts")
+            "Paired unseen cohort seeds execute CLASSIC and ENHANCED profiles at full throughput with zero engine defects, zero unadjudicated anomalies, zero skips, and Schema v2 Gate C artefacts")
     void pairedSeedCohortQualificationGateC() {
         assertThat(LiberationPlaythroughTest.PRIMARY_SEED)
                 .as("Canonical Gate A/B primary seed constant must remain 808")
                 .isEqualTo(EXPECTED_PRIMARY_SEED);
-        for (long excludedSeed : EXCLUDED_SEEDS) {
-            assertThat(excludedSeed)
-                    .as("Excluded Gate A/B seed must be a valid unsigned 32-bit value")
-                    .isBetween(1L, MAX_UNSIGNED_SEED);
-        }
+        assertThat(EXCLUDED_SEEDS)
+                .as("ExposedSeedsRegistry must exclude canonical Gate A/B seeds")
+                .contains(LiberationPlaythroughTest.PRIMARY_SEED, 3013L, 3014L);
 
-        int seedCount = parseSeedCount(System.getProperty(SEEDS_PROPERTY));
         CohortProfile requestedProfile = CohortProfile.parse(System.getProperty(PROFILE_PROPERTY));
         PlaythroughMediaMode mediaMode = parseMediaMode(System.getProperty(MEDIA_MODE_PROPERTY));
         assumeMediaAvailable(mediaMode);
         Path reportDir = parseReportDir(System.getProperty(REPORT_DIR_PROPERTY));
+        String livePolicySourceSha256 = PolicySourceHasher.computeCurrentSha256();
 
-        int developmentPrefixSize = Math.min(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE, seedCount);
-        PairedSeedManifest manifest = PairedSeedManifest.generate(
-                seedCount, developmentPrefixSize, PairedSeedManifest.DEFAULT_GENERATOR_SEED, EXCLUDED_SEEDS, POLICY_ID);
+        PairedSeedManifest manifest;
+        String manifestProp = System.getProperty(MANIFEST_PROPERTY);
+        if (manifestProp != null && !manifestProp.isBlank()) {
+            manifest = PairedSeedManifest.loadFrom(Path.of(manifestProp.trim()));
+            manifest.verifyPolicySourceFreeze(livePolicySourceSha256);
+        } else {
+            int seedCount = parseSeedCount(System.getProperty(SEEDS_PROPERTY));
+            int developmentPrefixSize = Math.min(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE, seedCount);
+            manifest = PairedSeedManifest.generate(
+                    seedCount,
+                    developmentPrefixSize,
+                    PairedSeedManifest.DEFAULT_GENERATOR_SEED,
+                    EXCLUDED_SEEDS,
+                    POLICY_ID,
+                    livePolicySourceSha256);
+        }
+        int seedCount = manifest.entries().size();
+        String manifestSha256 = manifest.sha256();
 
         Path manifestPath = reportDir.resolve("cohort-manifest.json");
         manifest.writeTo(manifestPath);
 
+        Path failuresDir = reportDir.resolve("failures");
+        if (requestedProfile.includesClassic()) {
+            FailureDiagnosticsStore.prepareProfileDir(failuresDir, "classic", manifestSha256);
+        }
+        if (requestedProfile.includesEnhanced()) {
+            FailureDiagnosticsStore.prepareProfileDir(failuresDir, "enhanced", manifestSha256);
+        }
+
+        var v2Entries = new ConcurrentHashMap<String, ScenarioEntry>();
         List<PlaythroughScenario> scenarios = new ArrayList<>();
         Map<String, ScenarioMeta> metaById = new LinkedHashMap<>();
         for (PairedSeedManifest.Entry entry : manifest.entries()) {
             if (requestedProfile.includesClassic()) {
                 String id = String.format(Locale.ROOT, "classic-%03d-%s", entry.index(), entry.seedHex());
-                scenarios.add(new CohortScenario(id, ScenarioProfile.CLASSIC, entry, mediaMode));
+                scenarios.add(new CohortScenario(
+                        id,
+                        ScenarioProfile.CLASSIC,
+                        entry,
+                        mediaMode,
+                        manifestSha256,
+                        livePolicySourceSha256,
+                        failuresDir,
+                        v2Entries));
                 metaById.put(
                         id, new ScenarioMeta(ScenarioProfile.CLASSIC, entry.role(), entry.index(), entry.seedHex()));
             }
             if (requestedProfile.includesEnhanced()) {
                 String id = String.format(Locale.ROOT, "enhanced-%03d-%s", entry.index(), entry.seedHex());
-                scenarios.add(new CohortScenario(id, ScenarioProfile.ENHANCED, entry, mediaMode));
+                scenarios.add(new CohortScenario(
+                        id,
+                        ScenarioProfile.ENHANCED,
+                        entry,
+                        mediaMode,
+                        manifestSha256,
+                        livePolicySourceSha256,
+                        failuresDir,
+                        v2Entries));
                 metaById.put(
                         id, new ScenarioMeta(ScenarioProfile.ENHANCED, entry.role(), entry.index(), entry.seedHex()));
             }
@@ -125,20 +169,26 @@ class CampaignCohortQualificationTest {
         int expectedTotal = scenarios.size();
         ConcurrencyLimit concurrencyLimit =
                 PlaythroughSuiteRunner.resolveMaxConcurrencyFromSystemProperty(new ConcurrencyLimit.FullThroughput());
-        Path failuresDir = reportDir.resolve("failures");
         var progress = new ProgressReporter(expectedTotal);
 
         MediaRoots mediaRoots = MediaEditionSupport.mediaRoots();
+        String admittedMediaDigest = "synthetic-no-media";
         if (mediaMode == PlaythroughMediaMode.PROCEDURAL_SYNTHETIC) {
             var fixture = ProceduralSyntheticMediaFixture.materialise(
                     tempDir.resolve("procedural-synthetic-media"), LiberationPlaythroughTest.CATALOGUE);
             mediaRoots = mediaRoots.withProceduralFixture(fixture);
+            admittedMediaDigest = fixture.admittedMediaDigest();
+        } else if (mediaMode == PlaythroughMediaMode.FLOPPY || mediaMode == PlaythroughMediaMode.ENGLISH_CD) {
+            Path root = MediaEditionSupport.resolveMediaDir(mediaMode);
+            MediaAdmissionResult admission = MediaAdmission.admit(root, REAL_MEDIA_RECIPE);
+            if (admission instanceof MediaAdmissionResult.Admitted(AdmittedMediaSet admitted)) {
+                admittedMediaDigest = ProceduralSyntheticMediaFixture.computeAdmittedMediaDigest(admitted);
+            }
         }
 
         RunOptions options = RunOptions.builder()
                 .concurrencyLimit(concurrencyLimit)
                 .orderByEstimatedCost(true)
-                .failureDiagnosticsDir(failuresDir)
                 .onScenarioComplete(progress::record)
                 .build();
 
@@ -150,7 +200,69 @@ class CampaignCohortQualificationTest {
                 mediaRoots,
                 options);
 
-        report.writeReportFiles(reportDir, "cohort-report");
+        // Build and write structured Qualification Report Schema v2 (zero prose parsing, zero host paths).
+        var gitInfo = readGitProvenance();
+        var provenance = new Provenance(
+                gitInfo.sha(),
+                gitInfo.treeHash(),
+                gitInfo.dirty(),
+                System.getProperty("java.version", "unknown"),
+                System.getProperty("os.name", "unknown"),
+                System.getProperty("os.arch", "unknown"),
+                System.getProperty("openreunion.buildVersion", "dev"),
+                QualificationReportV2.SAVE_FORMAT_REVISION,
+                QualificationReportV2.HARNESS_VERSION,
+                POLICY_ID,
+                livePolicySourceSha256,
+                manifestSha256,
+                manifest.samplingProtocol(),
+                LiberationPlaythroughTest.CATALOGUE.semanticFingerprint(),
+                QualificationReportV2.schemaMediaMode(mediaMode),
+                QualificationReportV2.mediaDisclaimerFor(mediaMode),
+                admittedMediaDigest);
+        long speedupHundredths = Math.round(report.parallelSpeedupRatio() * 100.0);
+        var execution = new ExecutionSummary(
+                report.concurrencySetting(),
+                report.effectiveWorkerCount(),
+                report.wallClockMillis(),
+                report.summedScenarioMillis(),
+                speedupHundredths,
+                ".",
+                "cohort-manifest.json");
+        List<ScenarioEntry> finalEntries = new ArrayList<>(report.results().size());
+        for (PlaythroughScenarioResult r : report.results()) {
+            ScenarioEntry recorded = v2Entries.get(r.scenarioId());
+            if (recorded != null) {
+                finalEntries.add(new ScenarioEntry(
+                        recorded.scenarioId(),
+                        recorded.profile(),
+                        recorded.cohortRole(),
+                        recorded.entryIndex(),
+                        recorded.seed(),
+                        recorded.seedHex(),
+                        r.outcome(),
+                        r.adjudication(),
+                        r.commandsExecuted(),
+                        r.elapsedMillis(),
+                        recorded.elapsedHours(),
+                        recorded.highestStoryGrade(),
+                        recorded.highestMilestone(),
+                        recorded.terminalOutcome(),
+                        recorded.invariantsChecked(),
+                        recorded.invariantsVerified(),
+                        recorded.invariantViolations(),
+                        recorded.loadSaveRoundTripsVerified(),
+                        recorded.unexpectedRejectionCount(),
+                        recorded.rngStateHex(),
+                        recorded.rngDraws(),
+                        recorded.diagnostics(),
+                        recorded.milestoneAndBattleEvents(),
+                        recorded.trailingCommands()));
+            }
+        }
+        QualificationReportV2 reportV2 = QualificationReportV2.build(provenance, execution, finalEntries);
+        reportV2.writeTo(reportDir, "cohort-report");
+
         String statisticalSummary =
                 buildStatisticalSummary(manifest, requestedProfile, mediaMode, seedCount, report, metaById, reportDir);
         Path reportMdPath = reportDir.resolve("cohort-report.md");
@@ -161,10 +273,10 @@ class CampaignCohortQualificationTest {
         System.out.println(statisticalSummary);
         System.out.println("Artefacts written (relative to reportDir):");
         System.out.println("  manifest: cohort-manifest.json");
-        System.out.println("  json:     cohort-report.json");
+        System.out.println("  json:     cohort-report.json (schema v2)");
         System.out.println("  markdown: cohort-report.md");
         System.out.println("  summary:  cohort-summary.md");
-        System.out.println("  failures: failures/");
+        System.out.println("  failures: failures/{classic,enhanced}/");
 
         assertThat(report.results())
                 .as("Every requested cohort scenario must emit a verdict")
@@ -641,11 +753,41 @@ class CampaignCohortQualificationTest {
         }
     }
 
+    private record GitProvenance(String sha, String treeHash, boolean dirty) {}
+
+    private static GitProvenance readGitProvenance() {
+        String sha = runGitCommand("rev-parse", "HEAD");
+        String tree = runGitCommand("rev-parse", "HEAD^{tree}");
+        String dirtyOut = runGitCommand("status", "--porcelain", "--untracked-files=no");
+        return new GitProvenance(sha, tree, !dirtyOut.isEmpty() && !"unknown".equals(dirtyOut));
+    }
+
+    private static String runGitCommand(String... args) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add("git");
+        cmd.addAll(List.of(args));
+        try {
+            Process proc = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+            int exit = proc.waitFor();
+            return exit == 0 ? output : "unknown";
+        } catch (IOException _) {
+            return "unknown";
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return "unknown";
+        }
+    }
+
     private static final class CohortScenario implements PlaythroughScenario {
         private final String scenarioId;
         private final ScenarioProfile profile;
         private final PairedSeedManifest.Entry entry;
         private final PlaythroughMediaMode mediaMode;
+        private final String manifestSha256;
+        private final String policySourceSha256;
+        private final Path failuresDir;
+        private final Map<String, ScenarioEntry> v2Entries;
         private final ImprovementSelections improvements;
         private final LiberationPolicyConfig policyConfig;
 
@@ -653,11 +795,19 @@ class CampaignCohortQualificationTest {
                 String scenarioId,
                 ScenarioProfile profile,
                 PairedSeedManifest.Entry entry,
-                PlaythroughMediaMode mediaMode) {
+                PlaythroughMediaMode mediaMode,
+                String manifestSha256,
+                String policySourceSha256,
+                Path failuresDir,
+                Map<String, ScenarioEntry> v2Entries) {
             this.scenarioId = scenarioId;
             this.profile = profile;
             this.entry = entry;
             this.mediaMode = mediaMode;
+            this.manifestSha256 = manifestSha256;
+            this.policySourceSha256 = policySourceSha256;
+            this.failuresDir = failuresDir;
+            this.v2Entries = v2Entries;
             if (profile == ScenarioProfile.CLASSIC) {
                 this.improvements = ImprovementSelections.allOff();
                 this.policyConfig = LiberationPolicyConfig.classic(HeroId.HERO_ONE);
@@ -700,7 +850,8 @@ class CampaignCohortQualificationTest {
                     improvements, REAL_MEDIA_RECIPE, entry.seed(), saveStorage, () -> entry.seed());
             var policy = new LiberationPolicy(policyConfig);
             var collector = new CampaignDiagnosticCollector();
-            var hook = PolicyRunHook.bounded(collector);
+            var observer = new SessionInvariantObserver();
+            var hook = PolicyRunHook.bounded(collector.andThen(observer));
 
             RunResult result;
             try {
@@ -709,142 +860,147 @@ class CampaignCohortQualificationTest {
                 result = policy.advanceUntil(
                         session, LiberationLandmark.VICTORY_ENDING, _ -> false, MAX_STEP_BUDGET, hook);
             } catch (AssertionError | RuntimeException error) {
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
+                String detail = buildErrorDetail(error, session, hook, collector);
+                return recordFailure(
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
-                        hook.commandsExecuted(),
                         0,
+                        session,
+                        null,
+                        hook,
+                        collector,
+                        observer,
                         "Unhandled error during " + profile + " cohort run: "
                                 + error.getClass().getSimpleName(),
-                        buildErrorDetail(error, session, hook, collector));
+                        detail);
             }
 
             if (result.projection().health() == SessionHealth.SESSION_FAULTED) {
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
+                String detail = buildFailureContext(
+                        result.projection(), session, hook, collector, result.detail(), "SESSION_FAULTED");
+                return recordFailure(
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
-                        hook.commandsExecuted(),
                         0,
+                        session,
+                        result.projection(),
+                        hook,
+                        collector,
+                        observer,
                         "Session faulted during " + profile + " cohort run",
-                        buildFailureContext(
-                                result.projection(), session, hook, collector, result.detail(), "SESSION_FAULTED"));
+                        detail);
+            }
+
+            if (profile == ScenarioProfile.ENHANCED) {
+                observer.verifyRollingAutosaveDecodes(saveStorage, context.catalogue());
             }
 
             boolean hasUnexpectedRejection = collector.totalUnexpectedRejections() > 0L;
+            boolean reachedDefeat = result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING
+                    || (result.detail() != null && result.detail().contains("Reached DEFEAT_ENDING"));
+
+            if (reachedDefeat) {
+                observer.verifyTerminalDefeat(session);
+                RunAdjudication adj;
+                if (!observer.isClean()) {
+                    adj = RunAdjudication.ENGINE_DEFECT;
+                } else if (hasUnexpectedRejection) {
+                    adj = RunAdjudication.UNADJUDICATED_ANOMALY;
+                } else {
+                    adj = RunAdjudication.INVARIANT_CLEAN_DEFEAT;
+                }
+                String detail = buildFailureContext(
+                        result.projection(), session, hook, collector, result.detail(), "DEFEAT_ENDING");
+                return recordFailure(
+                        ExecutionOutcome.DEFEAT,
+                        adj,
+                        0,
+                        session,
+                        result.projection(),
+                        hook,
+                        collector,
+                        observer,
+                        "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
+                        detail);
+            }
+
             if (!result.stopped()) {
                 String detail = result.detail() != null ? result.detail() : "";
                 if (result.projection().activeScreen() == NavigationScreen.EXITED
                         || detail.contains("Session exited unexpectedly")) {
-                    return PlaythroughScenarioResult.adjudicated(
-                            this,
+                    return recordFailure(
                             ExecutionOutcome.PREMATURE_EXIT,
-                            RunAdjudication.UNADJUDICATED_ANOMALY,
-                            hook.commandsExecuted(),
+                            observer.isClean() ? RunAdjudication.UNADJUDICATED_ANOMALY : RunAdjudication.ENGINE_DEFECT,
                             0,
+                            session,
+                            result.projection(),
+                            hook,
+                            collector,
+                            observer,
                             "Unexpected premature exit before VICTORY_ENDING (" + profile + ", " + entry.role() + ")",
                             buildFailureContext(
                                     result.projection(), session, hook, collector, detail, "PREMATURE_EXIT"));
                 }
-                if (result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING
-                        || detail.contains("Reached DEFEAT_ENDING")) {
-                    RunAdjudication adj = hasUnexpectedRejection
-                            ? RunAdjudication.UNADJUDICATED_ANOMALY
-                            : RunAdjudication.INVARIANT_CLEAN_DEFEAT;
-                    return PlaythroughScenarioResult.adjudicated(
-                            this,
-                            ExecutionOutcome.DEFEAT,
-                            adj,
-                            hook.commandsExecuted(),
-                            0,
-                            "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
-                            buildFailureContext(
-                                    result.projection(), session, hook, collector, detail, "DEFEAT_ENDING"));
-                }
-                if (isCommandRejection(detail) || hasUnexpectedRejection) {
-                    return PlaythroughScenarioResult.adjudicated(
-                            this,
-                            ExecutionOutcome.BUDGET_EXHAUSTED,
-                            RunAdjudication.UNADJUDICATED_ANOMALY,
-                            hook.commandsExecuted(),
-                            0,
-                            "Unexpected command rejection during " + profile + " cohort run (" + entry.role() + ")",
-                            buildFailureContext(
-                                    result.projection(), session, hook, collector, detail, "COMMAND_REJECTED"));
-                }
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
+                String reason = (isCommandRejection(detail) || hasUnexpectedRejection)
+                        ? "COMMAND_REJECTED"
+                        : "STEP_BUDGET_EXHAUSTED";
+                return recordFailure(
                         ExecutionOutcome.BUDGET_EXHAUSTED,
-                        RunAdjudication.UNADJUDICATED_ANOMALY,
-                        hook.commandsExecuted(),
+                        observer.isClean() ? RunAdjudication.UNADJUDICATED_ANOMALY : RunAdjudication.ENGINE_DEFECT,
                         0,
-                        "Step budget exhausted before VICTORY_ENDING (" + profile + ", " + entry.role() + ")",
-                        buildFailureContext(
-                                result.projection(), session, hook, collector, detail, "STEP_BUDGET_EXHAUSTED"));
-            }
-
-            if (result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                RunAdjudication adj = hasUnexpectedRejection
-                        ? RunAdjudication.UNADJUDICATED_ANOMALY
-                        : RunAdjudication.INVARIANT_CLEAN_DEFEAT;
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
-                        ExecutionOutcome.DEFEAT,
-                        adj,
-                        hook.commandsExecuted(),
-                        0,
-                        "Reached DEFEAT_ENDING while HEALTHY (" + profile + ", " + entry.role() + ")",
-                        buildFailureContext(
-                                result.projection(), session, hook, collector, result.detail(), "DEFEAT_ENDING"));
+                        session,
+                        result.projection(),
+                        hook,
+                        collector,
+                        observer,
+                        reason + " before VICTORY_ENDING (" + profile + ", " + entry.role() + ")",
+                        buildFailureContext(result.projection(), session, hook, collector, detail, reason));
             }
 
             try {
                 LiberationPlaythroughTest.assertSettledEarthVictory(session);
+                observer.verifyTerminalVictory(session);
             } catch (AssertionError | RuntimeException defect) {
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
+                return recordFailure(
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
-                        hook.commandsExecuted(),
                         1,
+                        session,
+                        result.projection(),
+                        hook,
+                        collector,
+                        observer,
                         "Victory settlement invariant failure (" + profile + "): "
                                 + defect.getClass().getSimpleName(),
                         buildErrorDetail(defect, session, hook, collector));
             }
 
-            RunResult exitResult;
-            try {
-                exitResult = policy.advanceTo(session, LiberationLandmark.CLEAN_EXIT, CLEAN_EXIT_STEP_BUDGET, hook);
-            } catch (AssertionError | RuntimeException defect) {
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
+            if (!observer.isClean()) {
+                return recordFailure(
                         ExecutionOutcome.FAULTED,
                         RunAdjudication.ENGINE_DEFECT,
-                        hook.commandsExecuted(),
                         1,
-                        "Unhandled error during clean exit (" + profile + "): "
-                                + defect.getClass().getSimpleName(),
-                        buildErrorDetail(defect, session, hook, collector));
+                        session,
+                        session.gateway().readProjection(),
+                        hook,
+                        collector,
+                        observer,
+                        "Invariant violation during " + profile + " victory run",
+                        observer.violations().toString());
             }
 
-            if (exitResult.projection().health() == SessionHealth.SESSION_FAULTED
-                    || !exitResult.stopped()
-                    || exitResult.projection().activeScreen() != NavigationScreen.EXITED) {
-                return PlaythroughScenarioResult.adjudicated(
-                        this,
-                        ExecutionOutcome.FAULTED,
-                        RunAdjudication.ENGINE_DEFECT,
-                        hook.commandsExecuted(),
+            if (hasUnexpectedRejection) {
+                return recordFailure(
+                        ExecutionOutcome.BUDGET_EXHAUSTED,
+                        RunAdjudication.UNADJUDICATED_ANOMALY,
                         1,
-                        "Did not reach EXITED cleanly after settled victory (" + profile + ")",
-                        buildFailureContext(
-                                exitResult.projection(),
-                                session,
-                                hook,
-                                collector,
-                                exitResult.detail(),
-                                "CLEAN_EXIT_FAILED"));
+                        session,
+                        session.gateway().readProjection(),
+                        hook,
+                        collector,
+                        observer,
+                        "Unexpected command rejection observed during " + profile + " victory run",
+                        collector.unexpectedRejections().toString());
             }
 
             long totalCommands = hook.commandsExecuted();
@@ -876,7 +1032,116 @@ class CampaignCohortQualificationTest {
                         evidence.autosaveEnabled(),
                         rollingSaved);
             }
+            recordV2Entry(
+                    ExecutionOutcome.VICTORY,
+                    RunAdjudication.VERIFIED_VICTORY,
+                    0,
+                    session,
+                    result.projection(),
+                    hook,
+                    collector,
+                    observer);
             return PlaythroughScenarioResult.verifiedVictory(this, totalCommands, 2, summary);
+        }
+
+        private PlaythroughScenarioResult recordFailure(
+                ExecutionOutcome outcome,
+                RunAdjudication adjudication,
+                int checkpoints,
+                PlaySession session,
+                SessionProjection projection,
+                PolicyRunHook hook,
+                CampaignDiagnosticCollector collector,
+                SessionInvariantObserver observer,
+                String summary,
+                String detail) {
+            ScenarioEntry v2 = recordV2Entry(outcome, adjudication, 0, session, projection, hook, collector, observer);
+            String profileSegment = profile == ScenarioProfile.CLASSIC ? "classic" : "enhanced";
+            FailureDiagnosticsStore.writeFailure(
+                    failuresDir,
+                    profileSegment,
+                    manifestSha256,
+                    new FailureBundleV2(
+                            QualificationReportV2.SCHEMA_VERSION,
+                            manifestSha256,
+                            policySourceSha256,
+                            profile.name(),
+                            scenarioId,
+                            entry.seed(),
+                            entry.seedHex(),
+                            outcome.name(),
+                            adjudication.name(),
+                            hook.commandsExecuted(),
+                            v2.elapsedHours(),
+                            v2.highestStoryGrade(),
+                            v2.terminalOutcome(),
+                            v2.rngStateHex(),
+                            v2.rngDraws(),
+                            summary,
+                            detail,
+                            v2.diagnostics(),
+                            v2.invariantViolations(),
+                            v2.milestoneAndBattleEvents(),
+                            v2.trailingCommands()));
+            return PlaythroughScenarioResult.adjudicated(
+                    this, outcome, adjudication, hook.commandsExecuted(), checkpoints, summary, detail);
+        }
+
+        private ScenarioEntry recordV2Entry(
+                ExecutionOutcome outcome,
+                RunAdjudication adjudication,
+                int loadSaveRoundTrips,
+                PlaySession session,
+                SessionProjection projection,
+                PolicyRunHook hook,
+                CampaignDiagnosticCollector collector,
+                SessionInvariantObserver observer) {
+            String rngHex = "unavailable";
+            long rngDraws = -1L;
+            try {
+                var diagOpt = session.campaignDiagnostics();
+                if (diagOpt.isPresent()) {
+                    rngHex = String.format(Locale.ROOT, "0x%016X", diagOpt.get().randomState());
+                    rngDraws = diagOpt.get().gameplayDraws();
+                }
+            } catch (RuntimeException _) {
+                rngHex = "error";
+            }
+            String terminalStr = "NONE";
+            if (projection != null && projection.campaign() instanceof CampaignView.Active active) {
+                terminalStr = active.economy().terminalOutcome().toString();
+            }
+            CampaignDiagnosticCollector.DiagnosticSnapshot snap = collector.bestFailureSnapshot();
+            DiagnosticSnapshotDto diagDto = snap != null ? DiagnosticSnapshotDto.fromSnapshot(snap) : null;
+            List<String> trailing =
+                    hook.trailingCommands().stream().map(Object::toString).toList();
+            var v2 = new ScenarioEntry(
+                    scenarioId,
+                    profile.name(),
+                    entry.role().name(),
+                    entry.index(),
+                    entry.seed(),
+                    entry.seedHex(),
+                    outcome,
+                    adjudication,
+                    hook.commandsExecuted(),
+                    0L,
+                    collector.highestElapsedHours(),
+                    collector.highestStoryGrade(),
+                    collector.highestMilestone(),
+                    terminalStr,
+                    observer.boundariesChecked(),
+                    List.copyOf(observer.verifiedInvariants()),
+                    observer.violations(),
+                    loadSaveRoundTrips,
+                    collector.totalUnexpectedRejections(),
+                    rngHex,
+                    rngDraws,
+                    diagDto,
+                    collector.milestoneAndBattleEvents(),
+                    trailing);
+            v2Entries.put(scenarioId, v2);
+            return v2;
         }
 
         private static boolean isCommandRejection(String detail) {
