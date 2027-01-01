@@ -79,7 +79,6 @@ class CampaignCohortQualificationTest {
     private static final long EXPECTED_PRIMARY_SEED = 808L;
     private static final Set<Long> EXCLUDED_SEEDS = ExposedSeedsRegistry.allExposedSeeds();
     private static final int MAX_STEP_BUDGET = 600_000;
-    private static final int CLEAN_EXIT_STEP_BUDGET = 16;
     private static final String HOME_BODY_ID = "amnesty.p5";
 
     @TempDir
@@ -445,7 +444,7 @@ class CampaignCohortQualificationTest {
                             seedCount,
                             filterByProfile(report.results(), metaById, ScenarioProfile.CLASSIC),
                             report.wallClockMillis(),
-                            true));
+                            false));
         }
         if (requestedProfile.includesEnhanced()) {
             appendStatsRow(
@@ -455,27 +454,22 @@ class CampaignCohortQualificationTest {
                             seedCount,
                             filterByProfile(report.results(), metaById, ScenarioProfile.ENHANCED),
                             report.wallClockMillis(),
-                            true));
+                            false));
         }
         long pairedRequested = requestedProfile == CohortProfile.BOTH ? seedCount * 2L : seedCount;
         appendStatsRow(
-                sb,
-                computeStats(
-                        "PAIRED_ALL",
-                        pairedRequested,
-                        report.results(),
-                        report.wallClockMillis(),
-                        requestedProfile != CohortProfile.BOTH));
+                sb, computeStats("PAIRED_ALL", pairedRequested, report.results(), report.wallClockMillis(), false));
 
         sb.append("\n### Development vs Held-Out Breakdown\n\n");
         sb.append(
-                "| Split | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) |\n");
-        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+                "| Split | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) | One-sided 95% UCB |\n");
+        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         for (CohortRole role : CohortRole.values()) {
             long roleSeedCount = manifest.entries().stream()
                     .filter(entry -> entry.role() == role)
                     .count();
             long roleMultiplier = requestedProfile == CohortProfile.BOTH ? 2L : 1L;
+            boolean heldOut = role == CohortRole.HELDOUT;
             if (requestedProfile.includesClassic()) {
                 appendRoleRow(
                         sb,
@@ -484,7 +478,7 @@ class CampaignCohortQualificationTest {
                                 roleSeedCount,
                                 filterByRoleAndProfile(report.results(), metaById, role, ScenarioProfile.CLASSIC),
                                 report.wallClockMillis(),
-                                false));
+                                heldOut));
             }
             if (requestedProfile.includesEnhanced()) {
                 appendRoleRow(
@@ -494,7 +488,7 @@ class CampaignCohortQualificationTest {
                                 roleSeedCount,
                                 filterByRoleAndProfile(report.results(), metaById, role, ScenarioProfile.ENHANCED),
                                 report.wallClockMillis(),
-                                false));
+                                heldOut));
             }
             if (requestedProfile == CohortProfile.BOTH) {
                 appendRoleRow(
@@ -510,7 +504,7 @@ class CampaignCohortQualificationTest {
 
         sb.append("\n### Statistical Qualification Notes\n\n");
         sb.append(
-                "- When zero `GAME_DEFECT` and zero `INFRASTRUCTURE_ADMISSION_FAILURE` verdicts are observed across `n` executed runs of a single profile, the one-sided 95% upper confidence bound on per-run product failure probability is `1 - 0.05^(1/n)`.\n");
+                "- When zero `ENGINE_DEFECT`, `UNADJUDICATED_ANOMALY`, `INFRASTRUCTURE_BLOCKED`, and `SKIPPED` verdicts are observed across a fixed single-profile `HELDOUT` split (`n = heldOutCount`, `executed == requested`), the unconditional one-sided 95% upper confidence bound on per-run failure probability is `1 - 0.05^(1/n)`. Combined rows and `DEVELOPMENT` rows report `n/a`.\n");
         if (requestedProfile == CohortProfile.BOTH) {
             sb.append(
                     "- When `profile=BOTH`, per-profile `Throughput (/h)` and `Speedup` share the combined suite `wallClockMillis`; `PAIRED_ALL` reports the true aggregate wall-clock throughput and speedup.\n");
@@ -518,7 +512,7 @@ class CampaignCohortQualificationTest {
         sb.append(
                 "- Paired `CLASSIC` and `ENHANCED` executions share identical seeds and are **not** independent observations; their counts are not pooled into a single binomial confidence bound.\n");
         sb.append(
-                        "- Observing zero `GAME_DEFECT` verdicts does **not** prove a defect-free engine, does **not** bound human-play failure rates (all runs use the single automated policy `")
+                        "- Observing zero `ENGINE_DEFECT` verdicts does **not** prove a defect-free engine, does **not** bound human-play failure rates (all runs use the single automated policy `")
                 .append(POLICY_ID)
                 .append("`), and does **not** establish coverage across the 256-combination improvement matrix.\n");
         return sb.toString();
@@ -587,10 +581,15 @@ class CampaignCohortQualificationTest {
         double meanMillis = executed > 0L ? (double) totalElapsedMillis / executed : 0.0;
         double throughputPerHour = wallClockMillis > 0L ? (double) executed * 3_600_000.0 / wallClockMillis : 0.0;
         double parallelSpeedupRatio = wallClockMillis > 0L ? (double) totalElapsedMillis / wallClockMillis : 1.0;
-        OptionalDouble upper95Bound =
-                computeConfidenceBound && engineDefect == 0L && infraBlocked == 0L && anomaly == 0L && executed > 0L
-                        ? OptionalDouble.of(1.0 - Math.pow(0.05, 1.0 / executed))
-                        : OptionalDouble.empty();
+        OptionalDouble upper95Bound = computeConfidenceBound
+                        && engineDefect == 0L
+                        && infraBlocked == 0L
+                        && anomaly == 0L
+                        && skipped == 0L
+                        && executed == requested
+                        && executed > 0L
+                ? OptionalDouble.of(1.0 - Math.pow(0.05, 1.0 / executed))
+                : OptionalDouble.empty();
         return new ProfileStats(
                 label,
                 requested,
@@ -633,9 +632,13 @@ class CampaignCohortQualificationTest {
     }
 
     private static void appendRoleRow(StringBuilder sb, ProfileStats stats) {
+        String ucb = stats.upper95FailureBound().isPresent()
+                ? String.format(
+                        Locale.ROOT, "%.2f%%", stats.upper95FailureBound().getAsDouble() * 100.0)
+                : "n/a";
         sb.append(String.format(
                 Locale.ROOT,
-                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f |\n",
+                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f | %s |\n",
                 stats.label(),
                 stats.requested(),
                 stats.executed(),
@@ -646,7 +649,8 @@ class CampaignCohortQualificationTest {
                 stats.infraBlocked(),
                 stats.skipped(),
                 stats.completionRate() * 100.0,
-                stats.meanMillis()));
+                stats.meanMillis(),
+                ucb));
     }
 
     enum CohortProfile {
