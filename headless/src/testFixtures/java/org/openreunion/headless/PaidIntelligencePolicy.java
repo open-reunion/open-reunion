@@ -574,26 +574,18 @@ public final class PaidIntelligencePolicy {
             if (staffCmd != null) {
                 return staffCmd;
             }
-            if (qualificationMode && tracker != null) {
+            if (qualificationMode && tracker != null && active.resources().credits() >= 90_000L) {
                 boolean phelKnownOrTankDone = DefenceSupport.done(active, BATTLE_TANK)
                         || active.economy().diplomacy().contactedFactions().stream()
                                 .anyMatch(f -> "phelonian".equals(f.factionId()));
                 if (phelKnownOrTankDone) {
-                    if (active.resources().credits() >= 90_000L) {
-                        GameCommand stationCmd =
-                                tracker.maybeExpandApolloMinerStation(projection, active, screen, 15_000L);
-                        if (stationCmd != null) {
-                            return stationCmd;
-                        }
-                        GameCommand routeCmd = tracker.maybeStartApolloTradeRoute(projection, active, screen);
-                        if (routeCmd != null) {
-                            return routeCmd;
-                        }
+                    GameCommand stationCmd = tracker.maybeExpandApolloMinerStation(projection, active, screen, 15_000L);
+                    if (stationCmd != null) {
+                        return stationCmd;
                     }
-                    GameCommand uniCmd =
-                            tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 90_000L);
-                    if (uniCmd != null) {
-                        return uniCmd;
+                    GameCommand routeCmd = tracker.maybeStartApolloTradeRoute(projection, active, screen);
+                    if (routeCmd != null) {
+                        return routeCmd;
                     }
                 }
             }

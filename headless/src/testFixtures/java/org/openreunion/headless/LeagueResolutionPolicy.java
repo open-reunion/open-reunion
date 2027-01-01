@@ -514,7 +514,7 @@ public final class LeagueResolutionPolicy {
                 && (DefenceSupport.done(active, AIRCRAFT)
                         || !active.economy().research().activeInventionId().isEmpty()
                         || active.economy().personnel().courses().size() == 1)) {
-            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 80_000L);
             if (uniCmd != null) {
                 return uniCmd;
             }

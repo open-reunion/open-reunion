@@ -526,12 +526,6 @@ public final class MorgrulConquestPolicy {
                     return apolloEnergonCmd;
                 }
             }
-            if (qualificationMode && tracker != null && !strikeOrbitingMirach) {
-                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
-                if (uniCmd != null) {
-                    return uniCmd;
-                }
-            }
         }
         GameCommand infra = infraHelper.maintainHomeAndColonyInfrastructure(projection, active, screen, 45_000L, 0);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);

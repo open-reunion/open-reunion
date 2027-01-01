@@ -289,13 +289,6 @@ public final class MorgrulDefencePolicy {
 
         // Organic Act 2–3 Enhanced exercise once Wave 1 is won and Vanguard has safe cover.
         if (qualificationMode && tracker != null) {
-            if (active.storyGrade() >= 2
-                    && active.economy().personnel().courses().size() == 1) {
-                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 100_000L);
-                if (uniCmd != null) {
-                    return uniCmd;
-                }
-            }
             int vanguardHunters = DefenceSupport.findFleet(active, DefenceSupport.VANGUARD)
                     .map(f -> DefenceSupport.fleetUnitCount(f, 0, 0))
                     .orElse(0);
@@ -309,10 +302,6 @@ public final class MorgrulDefencePolicy {
                 GameCommand routeCmd = tracker.maybeStartApolloTradeRoute(projection, active, screen);
                 if (routeCmd != null) {
                     return routeCmd;
-                }
-                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 100_000L);
-                if (uniCmd != null) {
-                    return uniCmd;
                 }
             }
         }

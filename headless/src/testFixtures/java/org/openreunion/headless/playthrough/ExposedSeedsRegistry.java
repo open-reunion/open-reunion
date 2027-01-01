@@ -104,6 +104,23 @@ public final class ExposedSeedsRegistry {
                 0x42270B65L,
                 0x33D0715FL,
                 0x65D47DDEL));
+        // Retired WP-3a inner-loop Slice 2 cohort seeds (generatorSeed 0x5750_3341_534C_0002L)
+        seeds.addAll(List.of(
+                0x6E9148EDL,
+                0xC88E4F10L,
+                0x877DE454L,
+                0xA0E3BC1DL,
+                0x2546B5E1L,
+                0x1A6E7E54L,
+                0xF6549D68L,
+                0x0038D2EBL,
+                0x209A6948L,
+                0x08017569L,
+                0xEADAB75CL,
+                0x10A67F5EL,
+                0x2411AB13L,
+                0xEAA09F0FL,
+                0xCF8E79F7L));
         // ExtendedCampaignPlaythroughTest 20-seed survey robustness sweep
         seeds.addAll(List.of(
                 2L,

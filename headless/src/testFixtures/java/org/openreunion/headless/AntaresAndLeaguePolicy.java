@@ -418,8 +418,12 @@ public final class AntaresAndLeaguePolicy {
         }
 
         long infraReserve = resolveInfraReserve(active);
-        if (qualificationMode && tracker != null) {
-            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+        if (qualificationMode
+                && tracker != null
+                && isAntaresWarned(active)
+                && PILOT_THREE.equals(
+                        active.economy().personnel().appointments().get(StaffRole.PILOT))) {
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 80_000L);
             if (uniCmd != null) {
                 return uniCmd;
             }

@@ -267,14 +267,6 @@ public final class WarPrepPolicy {
             if (pendingOverlay != null) {
                 return pendingOverlay;
             }
-            if (active.storyGrade() >= 2
-                    && (goal == WarPrepLandmark.GALLEON_AND_CARRIER_READY
-                            || goal == WarPrepLandmark.PHOENIX_EXPLORED)) {
-                GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
-                if (uniCmd != null) {
-                    return uniCmd;
-                }
-            }
         }
         return switch (goal) {
             case JAANOSIAN_FELL, DEVICE_REVEALED -> {

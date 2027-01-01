@@ -55,7 +55,9 @@ class ExposedSeedsRegistryTest {
                 0xAF60CD40L,
                 0x0B595129L,
                 0xD7CCB9ECL,
-                0x65D47DDEL));
+                0x65D47DDEL,
+                0x6E9148EDL,
+                0xCF8E79F7L));
         var rng = new SplittableRandom(0x5245_554E_494F_4E0FL);
         for (int i = 0; i < 5; i++) {
             required.add(rng.nextLong(0x1_0000_0000L));

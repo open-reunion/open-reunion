@@ -449,7 +449,7 @@ public final class RigelToEarthPolicy {
         }
 
         if (qualificationMode && tracker != null) {
-            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 120_000L);
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 80_000L);
             if (uniCmd != null) {
                 return uniCmd;
             }
