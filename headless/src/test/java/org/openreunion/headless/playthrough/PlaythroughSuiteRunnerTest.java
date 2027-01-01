@@ -902,24 +902,32 @@ class PlaythroughSuiteRunnerTest {
 
     @Test
     @DisplayName(
-            "PairedSeedManifest generates deterministic, unique, primary-excluded unsigned 32-bit seeds split into DEVELOPMENT and HELDOUT roles")
+            "PairedSeedManifest v2 generates deterministic, unique, excluded-disjoint unsigned 32-bit seeds split into DEVELOPMENT and HELDOUT roles")
     void pairedSeedManifestDeterminismUniquenessBoundsAndJson() throws Exception {
+        Set<Long> excluded = Set.of(808L);
+        String policySha = "a".repeat(64);
         PairedSeedManifest first = PairedSeedManifest.generate(
                 12,
                 PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE,
                 PairedSeedManifest.DEFAULT_GENERATOR_SEED,
-                Set.of(PairedSeedManifest.EXCLUDED_PRIMARY_SEED),
-                "classic-vs-enhanced");
+                excluded,
+                "classic-vs-enhanced",
+                policySha);
         PairedSeedManifest second = PairedSeedManifest.generate(
                 12,
                 PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE,
                 PairedSeedManifest.DEFAULT_GENERATOR_SEED,
-                Set.of(PairedSeedManifest.EXCLUDED_PRIMARY_SEED),
-                "classic-vs-enhanced");
+                excluded,
+                "classic-vs-enhanced",
+                policySha);
 
-        assertThat(first.manifestVersion()).isEqualTo(PairedSeedManifest.MANIFEST_VERSION);
+        assertThat(first.manifestVersion())
+                .isEqualTo(PairedSeedManifest.MANIFEST_VERSION)
+                .isEqualTo(2);
         assertThat(first.generatorSeedHex()).isEqualTo("0x4F50454E5245554E");
         assertThat(first.policyId()).isEqualTo("classic-vs-enhanced");
+        assertThat(first.policySourceSha256()).isEqualTo(policySha);
+        assertThat(first.samplingProtocol()).isEqualTo(PairedSeedManifest.SAMPLING_PROTOCOL);
         assertThat(first.developmentPrefixSize()).isEqualTo(5);
         assertThat(first.entries()).isEqualTo(second.entries()).hasSize(12);
 
@@ -927,19 +935,19 @@ class PlaythroughSuiteRunnerTest {
         for (int i = 0; i < first.entries().size(); i++) {
             PairedSeedManifest.Entry entry = first.entries().get(i);
             assertThat(entry.index()).isEqualTo(i);
-            assertThat(entry.seed()).isBetween(1L, 0xFFFF_FFFFL);
-            assertThat(entry.seed()).isNotEqualTo(PairedSeedManifest.EXCLUDED_PRIMARY_SEED);
+            assertThat(entry.seed()).isBetween(0L, 0xFFFF_FFFFL);
+            assertThat(entry.seed()).isNotEqualTo(808L);
             assertThat(entry.seedHex()).isEqualTo(String.format(Locale.ROOT, "0x%08X", entry.seed()));
             assertThat(uniqueSeeds.add(entry.seed())).isTrue();
             assertThat(entry.role()).isEqualTo(i < 5 ? CohortRole.DEVELOPMENT : CohortRole.HELDOUT);
         }
 
-        PairedSeedManifest allHeldout = PairedSeedManifest.generate(4, 0, 99L, Set.of(), "all-heldout");
+        PairedSeedManifest allHeldout = PairedSeedManifest.generate(4, 0, 99L, Set.of(), "all-heldout", policySha);
         assertThat(allHeldout.entries())
                 .extracting(PairedSeedManifest.Entry::role)
                 .containsOnly(CohortRole.HELDOUT);
 
-        PairedSeedManifest allDevelopment = PairedSeedManifest.generate(4, 4, 99L, Set.of(), "all-dev");
+        PairedSeedManifest allDevelopment = PairedSeedManifest.generate(4, 4, 99L, Set.of(), "all-dev", policySha);
         assertThat(allDevelopment.entries())
                 .extracting(PairedSeedManifest.Entry::role)
                 .containsOnly(CohortRole.DEVELOPMENT);
@@ -949,23 +957,23 @@ class PlaythroughSuiteRunnerTest {
         String jsonText = Files.readString(manifestPath);
         assertThat(jsonText).isEqualTo(first.toJson());
         var parsed = StrictJson.parseObject(jsonText, JsonBudget.COMMAND_RESPONSE, NullPolicy.FORBID_ALL);
-        assertThat(parsed.requireInt("manifestVersion")).isEqualTo(1);
+        assertThat(parsed.requireInt("manifestVersion")).isEqualTo(2);
         assertThat(parsed.requireString("generatorSeedHex")).isEqualTo("0x4F50454E5245554E");
         assertThat(parsed.requireString("policyId")).isEqualTo("classic-vs-enhanced");
+        assertThat(parsed.requireString("policySourceSha256")).isEqualTo(policySha);
+        assertThat(parsed.requireString("samplingProtocol")).isEqualTo(PairedSeedManifest.SAMPLING_PROTOCOL);
         assertThat(parsed.requireInt("developmentPrefixSize")).isEqualTo(5);
         assertThat(parsed.requireObjectList("entries")).hasSize(12);
 
-        assertThatThrownBy(() -> PairedSeedManifest.generate(0, 0, 1L, Set.of(), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(0, 0, 1L, Set.of(), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 4, 1L, Set.of(), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 4, 1L, Set.of(), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(), "  "))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(), "  ", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0L), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(-5L), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(-5L), "policy"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0x1_0000_0000L), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0x1_0000_0000L), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

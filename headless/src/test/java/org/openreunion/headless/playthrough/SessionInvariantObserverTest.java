@@ -15,10 +15,14 @@ import org.openreunion.i18n.LocalisedText;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
 import org.openreunion.io.save.NewGameSeedLoader;
 import org.openreunion.model.BattleSide;
+import org.openreunion.model.CardinalDirection;
 import org.openreunion.model.ColonyHazardState;
 import org.openreunion.model.FleetKind;
 import org.openreunion.model.FleetListMode;
 import org.openreunion.model.FleetStatus;
+import org.openreunion.model.GroundCombatEffect;
+import org.openreunion.model.GroundUnitMode;
+import org.openreunion.model.GroundUnitType;
 import org.openreunion.model.HeroId;
 import org.openreunion.model.ResearchDiscipline;
 import org.openreunion.model.SatelliteState;
@@ -43,6 +47,12 @@ import org.openreunion.session.projection.FleetRosterView;
 import org.openreunion.session.projection.FleetRosterView.FleetSlotRowView;
 import org.openreunion.session.projection.FleetRosterView.PlayerFleetView;
 import org.openreunion.session.projection.FleetRosterView.TradeRouteAssignment;
+import org.openreunion.session.projection.GroundCombatView;
+import org.openreunion.session.projection.GroundCombatView.GroundCombatResultView;
+import org.openreunion.session.projection.GroundCombatView.GroundUnitView;
+import org.openreunion.session.projection.GroundCombatView.PendingGroundAssignmentView;
+import org.openreunion.session.projection.GroundCombatView.PendingGroundEncounterView;
+import org.openreunion.session.projection.LocalForceView;
 import org.openreunion.session.projection.MediaStateProjection;
 import org.openreunion.session.projection.NavigationScreen;
 import org.openreunion.session.projection.PendingNoticeView;
@@ -227,6 +237,120 @@ class SessionInvariantObserverTest {
 
     @Test
     @DisplayName(
+            "Direct-to-GROUND_COMBAT defensive battle reads defender/attacker unit lists accurately and verifies ground conservation")
+    void directGroundCombatDefensiveConservationWithoutAssignmentScreen() {
+        var obs = new SessionInvariantObserver();
+        var preHomeForce = new LocalForceView(
+                "local-home",
+                "amnesty.p5",
+                "Home",
+                10,
+                UnmodifiableEnumMap.of(UnitClass.TROOPER, 8),
+                UnmodifiableEnumMap.empty(UnitClass.class),
+                LocalForceView.ZERO_ITEMS);
+        SessionProjection base = projection(120, 50.0, 10_000, new PendingNoticeView.None(), 1_000L);
+        SessionProjection before =
+                withLocalForces(base, NavigationScreen.STAR_MAP, List.of(preHomeForce), GroundCombatView.inactive());
+
+        var defenderUnit = new GroundUnitView(
+                BattleSide.DEFENDER,
+                1,
+                GroundUnitType.TROOPER,
+                8,
+                10,
+                1,
+                1,
+                CardinalDirection.NORTH,
+                0,
+                GroundUnitMode.HOLD,
+                1,
+                1,
+                0,
+                0,
+                0,
+                GroundCombatEffect.NONE,
+                0,
+                0,
+                false,
+                10);
+        var attackerUnit = new GroundUnitView(
+                BattleSide.ATTACKER,
+                1,
+                GroundUnitType.TROOPER,
+                5,
+                10,
+                2,
+                2,
+                CardinalDirection.SOUTH,
+                0,
+                GroundUnitMode.HOLD,
+                2,
+                2,
+                0,
+                0,
+                0,
+                GroundCombatEffect.NONE,
+                0,
+                0,
+                false,
+                10);
+        var enc = new PendingGroundEncounterView(
+                true,
+                9L,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                LocalisedText.NONE,
+                false,
+                false,
+                1,
+                0,
+                true,
+                List.of(defenderUnit, attackerUnit),
+                List.of(),
+                List.of(),
+                List.of(0, 0, 0, 0));
+        SessionProjection inGround = withLocalForces(
+                base,
+                NavigationScreen.GROUND_COMBAT,
+                List.of(preHomeForce),
+                new GroundCombatView(PendingGroundAssignmentView.inactive(), enc, GroundCombatResultView.inactive()));
+        obs.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), before, applied(inGround), false);
+
+        var postHomeForce = new LocalForceView(
+                "local-home",
+                "amnesty.p5",
+                "Home",
+                10,
+                UnmodifiableEnumMap.of(UnitClass.TROOPER, 5),
+                UnmodifiableEnumMap.empty(UnitClass.class),
+                LocalForceView.ZERO_ITEMS);
+        var result = new GroundCombatResultView(
+                true,
+                9L,
+                1L,
+                false,
+                true,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(3, 0, 0, 0),
+                List.of(5, 0, 0, 0));
+        SessionProjection resultProj = withLocalForces(
+                base,
+                NavigationScreen.GROUND_COMBAT_RESULT,
+                List.of(postHomeForce),
+                new GroundCombatView(
+                        PendingGroundAssignmentView.inactive(), PendingGroundEncounterView.inactive(), result));
+        obs.onCommandExecuted(new GameCommand.StepGroundCombat(1), inGround, applied(resultProj), false);
+
+        assertThat(obs.isClean()).as("Violations: %s", obs.violations()).isTrue();
+        assertThat(obs.verifiedInvariants()).contains("GROUND_COMBAT_CONSERVATION");
+    }
+
+    @Test
+    @DisplayName(
             "Enhanced feature invariants track concurrent courses, station expansion, and active trade routes cleanly")
     void enhancedFeatureInvariantsDetectBadCourseAndRouteState() {
         var obs = new SessionInvariantObserver();
@@ -394,6 +518,42 @@ class SessionInvariantObserverTest {
                 next.campaign(),
                 next.saveRequestStatus(),
                 next.legalNextCommands());
+    }
+
+    private static SessionProjection withLocalForces(
+            SessionProjection base,
+            NavigationScreen screen,
+            List<LocalForceView> localForces,
+            GroundCombatView groundCombat) {
+        CampaignView.Active a = (CampaignView.Active) base.campaign();
+        ColonyEconomyView econ =
+                a.economy().toBuilder().groundCombat(groundCombat).build();
+        var next = new CampaignView.Active(
+                a.campaignId(),
+                a.hero(),
+                a.date(),
+                a.opportunityCounter(),
+                a.resources(),
+                econ.facilities().size(),
+                a.storyGrade(),
+                a.elapsedHours(),
+                a.lastCommandElapsedHours(),
+                a.owedHourPending(),
+                a.knownBodies(),
+                localForces,
+                a.pendingNotice(),
+                econ);
+        return new SessionProjection(
+                base.sessionId(),
+                base.revision() + 1,
+                base.health(),
+                screen,
+                base.campaignCreated(),
+                base.mediaState(),
+                base.improvementSelections(),
+                next,
+                base.saveRequestStatus(),
+                base.legalNextCommands());
     }
 
     private static SessionProjection replaceActive(

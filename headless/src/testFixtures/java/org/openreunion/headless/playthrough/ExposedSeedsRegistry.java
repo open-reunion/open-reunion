@@ -1,0 +1,147 @@
+package org.openreunion.headless.playthrough;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.SplittableRandom;
+import java.util.TreeSet;
+import org.openreunion.io.json.JsonBudget;
+import org.openreunion.io.json.NullPolicy;
+import org.openreunion.io.json.ParsedJsonObject;
+import org.openreunion.io.json.StrictJson;
+
+/**
+ * Authoritative registry of every exposed campaign seed excluded from fresh held-out qualification cohorts.
+ *
+ * <p>Programmatically combines all hardcoded unit/playthrough regression seeds,
+ * {@code LiberationCohortPlaythroughTest}'s sampled seeds, and the archived historical {@code ce8127f} 500-seed
+ * manifest on the test-fixtures classpath.
+ */
+public final class ExposedSeedsRegistry {
+    public static final String HISTORICAL_CE8127F_RESOURCE =
+            "/org/openreunion/headless/playthrough/exposed-cohort-ce8127f.json";
+
+    private static final long LIBERATION_COHORT_SAMPLER_SEED = 0x5245_554E_494F_4E0FL;
+    private static final int LIBERATION_COHORT_SIZE = 5;
+    private static final HexFormat HEX = HexFormat.of();
+
+    private static final Set<Long> HARDCODED_TEST_SEEDS = buildHardcodedTestSeeds();
+    private static final Set<Long> HISTORICAL_COHORT_SEEDS = loadHistoricalCe8127fSeeds();
+    private static final Set<Long> ALL_EXPOSED_SEEDS = buildAllExposedSeeds();
+    private static final String REGISTRY_SHA256 = computeSha256(ALL_EXPOSED_SEEDS);
+
+    private ExposedSeedsRegistry() {}
+
+    /** Returns the immutable sorted set of all exposed unsigned 32-bit seeds. */
+    public static Set<Long> allExposedSeeds() {
+        return ALL_EXPOSED_SEEDS;
+    }
+
+    /** Returns the immutable sorted set of hardcoded test and sampled cohort regression seeds. */
+    public static Set<Long> hardcodedTestSeeds() {
+        return HARDCODED_TEST_SEEDS;
+    }
+
+    /** Returns the immutable sorted set of historical {@code ce8127f} cohort seeds. */
+    public static Set<Long> historicalCohortSeeds() {
+        return HISTORICAL_COHORT_SEEDS;
+    }
+
+    /** Returns {@code true} if {@code seed} appears in the exposed registry. */
+    public static boolean isExposed(long seed) {
+        return ALL_EXPOSED_SEEDS.contains(seed);
+    }
+
+    /** Returns the lowercase SHA-256 digest over the sorted canonical decimal seed list. */
+    public static String sha256() {
+        return REGISTRY_SHA256;
+    }
+
+    private static Set<Long> buildHardcodedTestSeeds() {
+        var seeds = new TreeSet<Long>();
+        // Canonical Gate A/B, playthrough controls, and regression seeds
+        seeds.addAll(List.of(
+                1L, 501L, 502L, 503L, 504L, 505L, 506L, 777L, 808L, 824L, 909L, 919L, 941L, 942L, 961L, 962L, 963L,
+                971L, 3013L, 3014L, 12_345L, 53_109L, 61_409L));
+        // Additional headless integration/subprocess seeds
+        seeds.addAll(List.of(111L, 222L, 707L, 8_080L, 8_081L, 77_777L));
+        // ExtendedCampaignPlaythroughTest 20-seed survey robustness sweep
+        seeds.addAll(List.of(
+                2L,
+                17L,
+                42L,
+                59L,
+                101L,
+                313L,
+                1_001L,
+                4_242L,
+                65_535L,
+                99_991L,
+                1_048_576L,
+                0x0102_0304L,
+                0x1234_5678L,
+                0x7FFF_FFFFL,
+                0x8000_0001L,
+                0xCAFE_BABEL,
+                0xDEAD_BEEFL,
+                0xFFFF_FFF0L));
+        // LiberationCohortPlaythroughTest 5-seed sampled cohort
+        var rng = new SplittableRandom(LIBERATION_COHORT_SAMPLER_SEED);
+        for (int i = 0; i < LIBERATION_COHORT_SIZE; i++) {
+            seeds.add(rng.nextLong(0x1_0000_0000L));
+        }
+        return Collections.unmodifiableSet(seeds);
+    }
+
+    private static Set<Long> loadHistoricalCe8127fSeeds() {
+        String raw;
+        try (InputStream in = ExposedSeedsRegistry.class.getResourceAsStream(HISTORICAL_CE8127F_RESOURCE)) {
+            if (in == null) {
+                throw new IllegalStateException(
+                        "Missing exposed historical manifest resource: " + HISTORICAL_CE8127F_RESOURCE);
+            }
+            raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Failed loading " + HISTORICAL_CE8127F_RESOURCE, ex);
+        }
+        ParsedJsonObject parsed = StrictJson.parseObject(raw, JsonBudget.COMMAND_RESPONSE, NullPolicy.FORBID_ALL);
+        var seeds = new TreeSet<Long>();
+        for (ParsedJsonObject entry : parsed.requireObjectList("entries")) {
+            long seed = entry.requireLong("seed");
+            if (seed < 0L || seed > 0xFFFF_FFFFL) {
+                throw new IllegalStateException("Historical seed outside [0, 0xFFFFFFFF]: " + seed);
+            }
+            seeds.add(seed);
+        }
+        return Collections.unmodifiableSet(seeds);
+    }
+
+    private static Set<Long> buildAllExposedSeeds() {
+        var all = new TreeSet<Long>();
+        all.addAll(HARDCODED_TEST_SEEDS);
+        all.addAll(HISTORICAL_COHORT_SEEDS);
+        return Collections.unmodifiableSet(all);
+    }
+
+    private static String computeSha256(Set<Long> seeds) {
+        Objects.requireNonNull(seeds, "seeds");
+        var canonical = new StringBuilder();
+        for (long seed : seeds) {
+            canonical.append(seed).append('\n');
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HEX.formatHex(digest.digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 MessageDigest unavailable", ex);
+        }
+    }
+}

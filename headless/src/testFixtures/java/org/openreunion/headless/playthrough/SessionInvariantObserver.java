@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.openreunion.definitions.DefinitionCatalogue;
 import org.openreunion.headless.PolicyRunHook;
+import org.openreunion.model.BattleSide;
 import org.openreunion.model.StaffRole;
 import org.openreunion.model.UnitClass;
 import org.openreunion.persistence.SaveSlot;
@@ -30,6 +31,7 @@ import org.openreunion.session.projection.FleetRosterView.PlayerFleetView;
 import org.openreunion.session.projection.FleetRosterView.TradeRouteAssignment;
 import org.openreunion.session.projection.GroundCombatView.GroundCombatResultView;
 import org.openreunion.session.projection.GroundCombatView.GroundSlotView;
+import org.openreunion.session.projection.GroundCombatView.GroundUnitView;
 import org.openreunion.session.projection.GroundCombatView.PendingGroundAssignmentView;
 import org.openreunion.session.projection.GroundCombatView.PendingGroundEncounterView;
 import org.openreunion.session.projection.LocalForceView;
@@ -85,7 +87,9 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             int preBattlePlayerShips,
             int preBattleHostileShips,
             Map<String, Integer> participatingFleetShips,
-            Map<String, Integer> participatingLocalShips) {}
+            Map<String, Integer> participatingLocalShips,
+            Map<String, Integer> postResultFleetShips,
+            Map<String, Integer> postResultLocalShips) {}
 
     private record GroundBattleEntry(
             long battleId,
@@ -460,7 +464,8 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             playerShips = enc.defenderShipCount();
             hostileShips = enc.attackerShipCount();
         }
-        activeSpaceBattle = new SpaceBattleEntry(enc.battleId(), playerShips, hostileShips, fleetShips, localShips);
+        activeSpaceBattle = new SpaceBattleEntry(
+                enc.battleId(), playerShips, hostileShips, fleetShips, localShips, Map.of(), Map.of());
     }
 
     private void checkSpaceBattleResult(CampaignView.Active after) {
@@ -490,12 +495,18 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
                 || !activeSpaceBattle.participatingLocalShips().isEmpty()) {
             int preTotal = sumMap(activeSpaceBattle.participatingFleetShips())
                     + sumMap(activeSpaceBattle.participatingLocalShips());
+            var postFleets = new HashMap<String, Integer>();
+            var postLocals = new HashMap<String, Integer>();
             int postTotal = 0;
             for (String fleetId : activeSpaceBattle.participatingFleetShips().keySet()) {
-                postTotal += playerFleetSpaceShips(after, fleetId);
+                int count = playerFleetSpaceShips(after, fleetId);
+                postFleets.put(fleetId, count);
+                postTotal += count;
             }
             for (String forceId : activeSpaceBattle.participatingLocalShips().keySet()) {
-                postTotal += localForceSpaceShips(after, forceId);
+                int count = localForceSpaceShips(after, forceId);
+                postLocals.put(forceId, count);
+                postTotal += count;
             }
             int delta = preTotal - postTotal;
             if (delta != playerLoss) {
@@ -506,12 +517,41 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             } else {
                 verifiedInvariants.add("SPACE_COMBAT_CONSERVATION");
             }
+            activeSpaceBattle = new SpaceBattleEntry(
+                    activeSpaceBattle.battleId(),
+                    activeSpaceBattle.preBattlePlayerShips(),
+                    activeSpaceBattle.preBattleHostileShips(),
+                    activeSpaceBattle.participatingFleetShips(),
+                    activeSpaceBattle.participatingLocalShips(),
+                    Map.copyOf(postFleets),
+                    Map.copyOf(postLocals));
         }
     }
 
     private void checkSpaceBattleEndNoRescale(CampaignView.Active after) {
         if (activeSpaceBattle == null) {
             return;
+        }
+        if (!activeSpaceBattle.postResultFleetShips().isEmpty()
+                || !activeSpaceBattle.postResultLocalShips().isEmpty()) {
+            int resultTotal =
+                    sumMap(activeSpaceBattle.postResultFleetShips()) + sumMap(activeSpaceBattle.postResultLocalShips());
+            int endTotal = 0;
+            for (String fleetId : activeSpaceBattle.postResultFleetShips().keySet()) {
+                endTotal += playerFleetSpaceShips(after, fleetId);
+            }
+            for (String forceId : activeSpaceBattle.postResultLocalShips().keySet()) {
+                endTotal += localForceSpaceShips(after, forceId);
+            }
+            if (endTotal < resultTotal) {
+                recordViolation(
+                        "SPACE_COMBAT_END_NO_RESCALE",
+                        after.elapsedHours(),
+                        "battle#" + activeSpaceBattle.battleId() + " EndSpaceBattle reduced player ships from "
+                                + resultTotal + " to " + endTotal);
+            } else {
+                verifiedInvariants.add("SPACE_COMBAT_END_NO_RESCALE");
+            }
         }
         activeSpaceBattle = null;
     }
@@ -533,8 +573,10 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             playerGround = playerAttack ? attackerTotal : defenderTotal;
             hostileGround = playerAttack ? defenderTotal : attackerTotal;
         } else {
-            playerGround = sumInts(enc.attackerPool());
-            hostileGround = 0;
+            int attackerTotal = sumGroundUnits(enc.units(), BattleSide.ATTACKER) + sumInts(enc.attackerPool());
+            int defenderTotal = sumGroundUnits(enc.units(), BattleSide.DEFENDER);
+            playerGround = playerAttack ? attackerTotal : defenderTotal;
+            hostileGround = playerAttack ? defenderTotal : attackerTotal;
         }
         int strategicPlayerGround =
                 playerAttack ? fleetGroundAtBody(before, bodyId) : localForceGroundAtBody(before, bodyId);
@@ -727,6 +769,16 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         int sum = 0;
         for (GroundSlotView s : slots) {
             sum += s.count();
+        }
+        return sum;
+    }
+
+    private static int sumGroundUnits(List<GroundUnitView> units, BattleSide side) {
+        int sum = 0;
+        for (GroundUnitView unit : units) {
+            if (unit.side() == side) {
+                sum += unit.count();
+            }
         }
         return sum;
     }
