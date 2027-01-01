@@ -851,6 +851,108 @@ class SessionInvariantObserverTest {
                 .contains("GROUND_COMBAT_PLAYER_LOSS_BOUNDS");
     }
 
+    @Test
+    @DisplayName(
+            "Instant 1-tick SPACE_COMBAT_RESULT validates non-negative losses and flags nonzero playerLoss on zero-ship auto-defeat")
+    void instantSpaceCombatResultValidatesBoundsWithoutPriorSpaceCombatScreen() {
+        var base = projection(50, 50.0, 10_000, new PendingNoticeView.None(), 1_000L);
+
+        // Clean zero-ship auto-defeat: playerLoss=0, hostileLoss=0 -> clean + instant invariant verified.
+        var obsOk = new SessionInvariantObserver();
+        var cleanResult = new SpaceCombatResultView(
+                true,
+                99L,
+                1L,
+                false,
+                false,
+                true,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(0, 0, 0, 0),
+                List.of(0, 0, 0, 0));
+        SessionProjection okProj = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), cleanResult));
+        obsOk.onCommandExecuted(new GameCommand.AcknowledgeNotice("n1"), base, applied(okProj), false);
+        assertThat(obsOk.isClean()).isTrue();
+        assertThat(obsOk.verifiedInvariants()).contains("SPACE_COMBAT_INSTANT_RESULT_BOUNDS");
+
+        // Zero-ship defeat claiming 5 player losses -> SPACE_COMBAT_INSTANT_RESULT_BOUNDS violation.
+        var obsBad = new SessionInvariantObserver();
+        var badResult = new SpaceCombatResultView(
+                true,
+                99L,
+                1L,
+                false,
+                false,
+                true,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(5, 0, 0, 0),
+                List.of(0, 0, 0, 0));
+        SessionProjection badProj = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), badResult));
+        obsBad.onCommandExecuted(new GameCommand.AcknowledgeNotice("n1"), base, applied(badProj), false);
+        assertThat(obsBad.violations())
+                .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
+                .containsExactly("SPACE_COMBAT_INSTANT_RESULT_BOUNDS");
+
+        // Empty-groups fallback keeps ATTACKER as player side and DEFENDER as hostile side.
+        var obsEmpty = new SessionInvariantObserver();
+        var emptyGroupsEnc = new PendingSpaceEncounterView(
+                true,
+                100L,
+                0,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                LocalisedText.NONE,
+                1,
+                false,
+                false,
+                1,
+                12,
+                3,
+                12,
+                3,
+                List.of(),
+                List.of());
+        SessionProjection inSpace = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT,
+                List.of(),
+                new SpaceCombatView(emptyGroupsEnc, SpaceCombatResultView.inactive()));
+        obsEmpty.onCommandExecuted(new GameCommand.AdvanceOpportunity(Phase.WAITING), base, applied(inSpace), false);
+        var validLossResult = new SpaceCombatResultView(
+                true,
+                100L,
+                1L,
+                true,
+                false,
+                false,
+                "amnesty.p5",
+                "amnesty.p5",
+                "morgrul",
+                List.of(10, 0, 0, 0),
+                List.of(3, 0, 0, 0));
+        SessionProjection resProj = withFleetsAndSpace(
+                base,
+                NavigationScreen.SPACE_COMBAT_RESULT,
+                List.of(),
+                new SpaceCombatView(PendingSpaceEncounterView.inactive(), validLossResult));
+        obsEmpty.onCommandExecuted(new GameCommand.StepSpaceCombat(1), inSpace, applied(resProj), false);
+        assertThat(obsEmpty.isClean())
+                .as("Violations: %s", obsEmpty.violations())
+                .isTrue();
+    }
+
     private static SessionProjection withCourses(SessionProjection base, int remainingHours) {
         CampaignView.Active active = (CampaignView.Active) base.campaign();
         var economy = active.economy().toBuilder()

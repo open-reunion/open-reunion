@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -117,6 +120,93 @@ class CampaignCohortMediaAndPathTest {
                 .contains("`.`");
         assertThat(CampaignCohortQualificationTest.relativiseForReport(absReportDir, absReportDir.resolve("failures")))
                 .isEqualTo("failures");
+    }
+
+    @Test
+    @DisplayName(
+            "buildStatisticalSummary computes unconditional 95% UCB strictly on fixed single-profile HELDOUT rows and reports n/a on DEVELOPMENT or pooled rows")
+    void statisticalSummaryComputesUcb95StrictlyOnHeldOutSingleProfileRows() {
+        var manifest =
+                PairedSeedManifest.generate(3, 1, 77L, ExposedSeedsRegistry.allExposedSeeds(), "LiberationPolicy-v1");
+        var scenarios = new ArrayList<PlaythroughScenario>();
+        var metaById = new LinkedHashMap<String, ScenarioMeta>();
+        for (var entry : manifest.entries()) {
+            String cId = String.format("classic-%03d-%s", entry.index(), entry.seedHex());
+            String eId = String.format("enhanced-%03d-%s", entry.index(), entry.seedHex());
+            scenarios.add(stub(cId, entry.seed()));
+            scenarios.add(stub(eId, entry.seed()));
+            metaById.put(
+                    cId,
+                    new ScenarioMeta(
+                            CampaignCohortQualificationTest.ScenarioProfile.CLASSIC,
+                            entry.role(),
+                            entry.index(),
+                            entry.seedHex()));
+            metaById.put(
+                    eId,
+                    new ScenarioMeta(
+                            CampaignCohortQualificationTest.ScenarioProfile.ENHANCED,
+                            entry.role(),
+                            entry.index(),
+                            entry.seedHex()));
+        }
+        var catalogue = DefinitionCatalogueLoader.loadDefault();
+        var report = PlaythroughSuiteRunner.run(
+                scenarios,
+                catalogue,
+                NewGameSeedLoader.loadStandard(catalogue),
+                tempDir.resolve("ucb-runs"),
+                MediaRoots.syntheticOnly());
+
+        String summary = CampaignCohortQualificationTest.buildStatisticalSummary(
+                manifest, CohortProfile.BOTH, PlaythroughMediaMode.PROCEDURAL_SYNTHETIC, 3, report, metaById, tempDir);
+        String expectedUcb = String.format(Locale.ROOT, "%.2f%%", (1.0 - Math.pow(0.05, 0.5)) * 100.0);
+        assertThat(summary)
+                .contains("| DEVELOPMENT / CLASSIC | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 100.0% |")
+                .contains("| HELDOUT / CLASSIC | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 100.0% |")
+                .contains("| HELDOUT / ENHANCED | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 100.0% |")
+                .contains(expectedUcb + " |")
+                .doesNotContain("GAME_DEFECT")
+                .doesNotContain("INFRASTRUCTURE_ADMISSION_FAILURE");
+        assertThat(summary.lines()
+                        .filter(l -> l.startsWith("| DEVELOPMENT / CLASSIC |"))
+                        .findFirst()
+                        .orElseThrow())
+                .endsWith("| n/a |");
+        assertThat(summary.lines()
+                        .filter(l -> l.startsWith("| HELDOUT / ALL |"))
+                        .findFirst()
+                        .orElseThrow())
+                .endsWith("| n/a |");
+    }
+
+    private static PlaythroughScenario stub(String id, long seed) {
+        return new PlaythroughScenario() {
+            @Override
+            public String scenarioId() {
+                return id;
+            }
+
+            @Override
+            public String description() {
+                return id;
+            }
+
+            @Override
+            public PlaythroughMediaMode mediaMode() {
+                return PlaythroughMediaMode.PROCEDURAL_SYNTHETIC;
+            }
+
+            @Override
+            public long seed() {
+                return seed;
+            }
+
+            @Override
+            public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
+                return PlaythroughScenarioResult.verifiedVictory(this, 10L, 1, "ok");
+            }
+        };
     }
 
     @Test

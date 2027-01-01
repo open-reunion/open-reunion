@@ -10,7 +10,9 @@ import org.openreunion.headless.LiberationPolicy;
 import org.openreunion.headless.PolicyRunHook;
 import org.openreunion.headless.playthrough.PlaythroughScenarioContext.MediaBinding;
 import org.openreunion.media.admission.MediaRecipe;
+import org.openreunion.model.HeroId;
 import org.openreunion.persistence.CampaignSnapshot;
+import org.openreunion.persistence.ContinuationKind;
 import org.openreunion.persistence.SaveKind;
 import org.openreunion.persistence.SaveSlot;
 import org.openreunion.persistence.SaveStorage;
@@ -22,11 +24,14 @@ import org.openreunion.session.command.CommandStatus;
 import org.openreunion.session.command.GameCommand;
 import org.openreunion.session.projection.ActiveInteractionView;
 import org.openreunion.session.projection.CampaignDiagnostics;
+import org.openreunion.session.projection.CampaignResources;
 import org.openreunion.session.projection.CampaignView;
 import org.openreunion.session.projection.NavigationScreen;
 import org.openreunion.session.projection.PendingNoticeView;
+import org.openreunion.session.projection.ResearchView;
 import org.openreunion.session.projection.SaveRequestStatus;
 import org.openreunion.session.projection.SessionProjection;
+import org.openreunion.time.GameDate;
 import org.openreunion.time.OpportunityGate.Phase;
 
 /**
@@ -46,8 +51,8 @@ import org.openreunion.time.OpportunityGate.Phase;
 final class CohortLoadSaveDriver {
     static final int STRATIFICATION_PERIOD = 10;
     private static final int AUTOSAVE_MAX_STEPS = 25_000;
-    private static final int SETTLE_MAX_STEPS = 2_000;
-    private static final int PRE_STEP_RING_CAPACITY = 256;
+    private static final int SETTLE_MAX_STEPS = 20_000;
+    private static final int PRE_STEP_RING_CAPACITY = 512;
 
     private CohortLoadSaveDriver() {}
 
@@ -60,14 +65,18 @@ final class CohortLoadSaveDriver {
         }
     }
 
-    private record PreStepState(long randomState, LiberationPolicy policyCopy) {}
+    private record PreStepState(long randomState, int elapsedHours, LiberationPolicy policyCopy) {}
 
     private record ParityDigest(
             NavigationScreen activeScreen,
             ImprovementSelections improvementSelections,
+            HeroId hero,
+            GameDate date,
+            int opportunityCounter,
+            boolean owedHourPending,
             int storyGrade,
             int elapsedHours,
-            long credits,
+            CampaignResources resources,
             int facilityCount,
             int treasuryCarry,
             Object terminalOutcome,
@@ -76,16 +85,31 @@ final class CohortLoadSaveDriver {
             Object knownBodies,
             Object localForces,
             Object contactedFactions,
+            String activeInventionId,
+            int developerAwayTimer,
+            boolean developerAvailable,
+            boolean developerHiredWithExperience,
+            boolean deviceRevealed,
             Object researchProjects,
+            Object personnel,
+            Object manufacturing,
+            Object spaceLocal,
+            Object homeItemStock,
+            Object starterTasks,
             Object playerFleets) {
         static ParityDigest capture(SessionProjection proj) {
             CampaignView.Active a = (CampaignView.Active) proj.campaign();
+            ResearchView research = a.economy().research();
             return new ParityDigest(
                     proj.activeScreen(),
                     proj.improvementSelections(),
+                    a.hero(),
+                    a.date(),
+                    a.opportunityCounter(),
+                    a.owedHourPending(),
                     a.storyGrade(),
                     a.elapsedHours(),
-                    a.resources().credits(),
+                    a.resources(),
                     a.facilityCount(),
                     a.economy().treasuryCarry(),
                     a.economy().terminalOutcome(),
@@ -94,7 +118,19 @@ final class CohortLoadSaveDriver {
                     a.knownBodies(),
                     a.localForces(),
                     a.economy().diplomacy().contactedFactions(),
-                    a.economy().research().projects(),
+                    // Exclude non-deterministic commandRoomHologramCue/VecOrdinal presentation cues (matching
+                    // MultiActDifferentialPersistenceTest.ActCheckpointDigest).
+                    research.activeInventionId(),
+                    research.developerAwayTimer(),
+                    research.developerAvailable(),
+                    research.developerHiredWithExperience(),
+                    research.deviceRevealed(),
+                    research.projects(),
+                    a.economy().personnel(),
+                    a.economy().manufacturing(),
+                    a.economy().spaceLocal(),
+                    a.economy().homeItemStock(),
+                    a.economy().starterTasks(),
                     a.economy().fleets().playerFleets());
         }
     }
@@ -317,10 +353,10 @@ final class CohortLoadSaveDriver {
         return reloaded;
     }
 
-    private record Act4AutosaveOutcome(
+    record Act4AutosaveOutcome(
             PlaySession session, LiberationPolicy policy, int roundTripsAdded, RunResult earlyStop) {}
 
-    private static Act4AutosaveOutcome performAct4AutosaveReload(
+    static Act4AutosaveOutcome performAct4AutosaveReload(
             PlaySession live,
             LiberationPolicy libPolicy,
             PlaythroughScenarioContext context,
@@ -333,6 +369,13 @@ final class CohortLoadSaveDriver {
             int maxSteps) {
         long act4StartRevision = live.gateway().readProjection().revision();
         var rollingSlot = new SaveSlot.RollingSlot();
+        long previousAutosaveRevision = act4StartRevision - 1L;
+        SaveStorage.LoadResult initialRead = saveStorage.read(rollingSlot, context.catalogue());
+        if (initialRead instanceof SaveStorage.LoadResult.Loaded existingLoaded
+                && existingLoaded.kind() == SaveKind.AUTOSAVE) {
+            previousAutosaveRevision =
+                    Math.max(previousAutosaveRevision, existingLoaded.snapshot().capturedRevision());
+        }
         Map<Long, PreStepState> preStepByRevision = new LinkedHashMap<>(PRE_STEP_RING_CAPACITY + 1, 0.75f, false) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<Long, PreStepState> eldest) {
@@ -344,8 +387,10 @@ final class CohortLoadSaveDriver {
         int steps = Math.min(AUTOSAVE_MAX_STEPS, maxSteps);
         for (int i = 0; i < steps; i++) {
             SessionProjection beforeProj = live.gateway().readProjection();
+            int beforeHour = beforeProj.campaign() instanceof CampaignView.Active ba ? ba.elapsedHours() : -1;
             CampaignDiagnostics beforeDiag = live.campaignDiagnostics().orElseThrow();
-            preStepByRevision.put(beforeProj.revision(), new PreStepState(beforeDiag.randomState(), libPolicy.copy()));
+            preStepByRevision.put(
+                    beforeProj.revision(), new PreStepState(beforeDiag.randomState(), beforeHour, libPolicy.copy()));
             long beforeCmds = hook.commandsExecuted();
             RunResult single = libPolicy.advanceUntil(live, LiberationLandmark.VICTORY_ENDING, _ -> false, 1, hook);
             if (hook.commandsExecuted() == beforeCmds
@@ -354,57 +399,78 @@ final class CohortLoadSaveDriver {
                     || single.projection().health() == SessionHealth.SESSION_FAULTED) {
                 return new Act4AutosaveOutcome(live, libPolicy, 0, single);
             }
-            if (!(single.projection().campaign() instanceof CampaignView.Active active)
-                    || active.date().hour() != 0) {
+            if (!(single.projection().campaign() instanceof CampaignView.Active active)) {
+                continue;
+            }
+            NavigationScreen afterScreen = single.projection().activeScreen();
+            boolean enteredAutosaveScreen =
+                    afterScreen != beforeProj.activeScreen() && isAutosaveTriggerScreen(afterScreen);
+            if (active.date().hour() != 0 && !enteredAutosaveScreen) {
                 continue;
             }
             SaveStorage.LoadResult read = saveStorage.read(rollingSlot, context.catalogue());
             if (read instanceof SaveStorage.LoadResult.Loaded loaded
                     && loaded.kind() == SaveKind.AUTOSAVE
-                    && loaded.snapshot().capturedRevision() >= act4StartRevision) {
+                    && loaded.snapshot().capturedRevision() >= act4StartRevision
+                    && loaded.snapshot().capturedRevision() > previousAutosaveRevision) {
                 committedAutosave = loaded.snapshot();
                 break;
             }
         }
         if (committedAutosave == null) {
+            int curHour =
+                    live.gateway().readProjection().campaign() instanceof CampaignView.Active a ? a.elapsedHours() : -1;
+            observer.recordExternalViolation(
+                    "LOAD_SAVE_AUTOSAVE_NOT_COMMITTED",
+                    curHour,
+                    "No rolling AUTOSAVE committed within " + steps + " steps after act4StartRevision="
+                            + act4StartRevision);
             return new Act4AutosaveOutcome(live, libPolicy, 0, null);
         }
 
-        CampaignView.Active postMidnightActive = CampaignPlaythroughStages.activeCampaign(live);
-        int postMidnightHour = postMidnightActive.elapsedHours();
-        if (committedAutosave.elapsedHours() != postMidnightHour - 1) {
+        CampaignView.Active postCommitActive = CampaignPlaythroughStages.activeCampaign(live);
+        int postCommitHour = postCommitActive.elapsedHours();
+        if (committedAutosave.continuation() != ContinuationKind.HOUR_READY) {
             observer.recordExternalViolation(
-                    "LOAD_SAVE_AUTOSAVE_HOUR_READY",
-                    postMidnightHour,
-                    "Expected rolling autosave elapsedHours="
-                            + (postMidnightHour - 1)
-                            + " (pre-midnight HOUR_READY), got "
-                            + committedAutosave.elapsedHours());
+                    "LOAD_SAVE_AUTOSAVE_CONTINUATION",
+                    postCommitHour,
+                    "Expected rolling autosave continuation=HOUR_READY, got " + committedAutosave.continuation());
             return new Act4AutosaveOutcome(live, libPolicy, 0, null);
         }
         PreStepState preAutosave = preStepByRevision.get(committedAutosave.capturedRevision());
         if (preAutosave == null) {
             observer.recordExternalViolation(
                     "LOAD_SAVE_AUTOSAVE_PRESTEP_MISSING",
-                    postMidnightHour,
+                    postCommitHour,
                     "Missing pre-step RNG/policy state for capturedRevision=" + committedAutosave.capturedRevision());
             return new Act4AutosaveOutcome(live, libPolicy, 0, null);
         }
+        if (committedAutosave.elapsedHours() != preAutosave.elapsedHours()) {
+            observer.recordExternalViolation(
+                    "LOAD_SAVE_AUTOSAVE_HOUR_READY",
+                    postCommitHour,
+                    "Expected rolling autosave elapsedHours="
+                            + preAutosave.elapsedHours()
+                            + " (captured pre-step HOUR_READY), got "
+                            + committedAutosave.elapsedHours());
+            return new Act4AutosaveOutcome(live, libPolicy, 0, null);
+        }
 
-        // Settle live branch to first notice-free boundary at or after postMidnightHour.
+        // Settle live branch to first notice-free boundary at or after the committed hour.
+        int targetSettleHour = Math.max(postCommitHour, preAutosave.elapsedHours() + 1);
         RunResult settlePre = libPolicy.advanceUntil(
                 live,
                 LiberationLandmark.VICTORY_ENDING,
-                proj -> isNoticeFreeAtLeastHour(proj, postMidnightHour),
+                proj -> isNoticeFreeAtLeastHour(proj, targetSettleHour),
                 SETTLE_MAX_STEPS,
                 hook);
-        if (!settlePre.stopped() || !isNoticeFreeAtLeastHour(settlePre.projection(), postMidnightHour)) {
+        if (!settlePre.stopped() || !isNoticeFreeAtLeastHour(settlePre.projection(), targetSettleHour)) {
             return new Act4AutosaveOutcome(live, libPolicy, 0, settlePre);
         }
         SessionProjection preReloadAct4 = settlePre.projection();
         int settledHour = ((CampaignView.Active) preReloadAct4.campaign()).elapsedHours();
 
-        // Reload rolling autosave with its exact pre-midnight HOUR_READY RNG state.
+        // Reload rolling autosave with its exact pre-step HOUR_READY RNG state.
         PlaySession reloaded = createReloadSession(
                 context, improvements, realMediaRecipe, campaignSeed, saveStorage, preAutosave::randomState);
         if (!loadSlot(reloaded, rollingSlot, "act4-autosave", observer, settledHour)) {
@@ -420,14 +486,19 @@ final class CohortLoadSaveDriver {
         }
         observer.onReload(reloaded.gateway().readProjection());
 
-        // Advance reloaded session with the copied pre-midnight policy to settledHour and assert exact parity.
+        // Advance reloaded session with the copied pre-step policy and a live invariant observer to settledHour.
         LiberationPolicy postPolicy = preAutosave.policyCopy();
+        var postObserver = new SessionInvariantObserver();
+        postObserver.onReload(reloaded.gateway().readProjection());
         RunResult settlePost = postPolicy.advanceUntil(
                 reloaded,
                 LiberationLandmark.VICTORY_ENDING,
                 proj -> isNoticeFreeAtLeastHour(proj, settledHour),
                 SETTLE_MAX_STEPS,
-                PolicyRunHook.bounded((_, _, _, _) -> {}));
+                PolicyRunHook.bounded(postObserver));
+        for (SessionInvariantObserver.InvariantViolation v : postObserver.violations()) {
+            observer.recordExternalViolation(v.invariantId(), v.elapsedHours(), "act4-autosave post: " + v.detail());
+        }
         if (!settlePost.stopped()) {
             observer.recordExternalViolation(
                     "LOAD_SAVE_AUTOSAVE_SETTLE_FAILED",
@@ -441,6 +512,12 @@ final class CohortLoadSaveDriver {
         // Re-seed observer's temporal trackers at settledHour before main campaign execution resumes.
         observer.onReload(settlePost.projection());
         return new Act4AutosaveOutcome(reloaded, postPolicy, 1, null);
+    }
+
+    private static boolean isAutosaveTriggerScreen(NavigationScreen screen) {
+        return screen == NavigationScreen.SPACE_COMBAT
+                || screen == NavigationScreen.SPACE_COMBAT_RESULT
+                || screen == NavigationScreen.ALIEN_TALK;
     }
 
     private static PlaySession createReloadSession(

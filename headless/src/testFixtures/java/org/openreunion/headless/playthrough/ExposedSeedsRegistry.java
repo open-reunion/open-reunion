@@ -69,10 +69,24 @@ public final class ExposedSeedsRegistry {
         var seeds = new TreeSet<Long>();
         // Canonical Gate A/B, playthrough controls, and regression seeds
         seeds.addAll(List.of(
-                1L, 501L, 502L, 503L, 504L, 505L, 506L, 777L, 808L, 824L, 909L, 919L, 941L, 942L, 961L, 962L, 963L,
-                971L, 3013L, 3014L, 12_345L, 53_109L, 61_409L));
+                1L, 211L, 501L, 502L, 503L, 504L, 505L, 506L, 733L, 777L, 808L, 824L, 909L, 919L, 941L, 942L, 961L,
+                962L, 963L, 971L, 3013L, 3014L, 12_345L, 53_109L, 61_409L));
         // Additional headless integration/subprocess seeds
-        seeds.addAll(List.of(111L, 222L, 707L, 8_080L, 8_081L, 77_777L));
+        seeds.addAll(List.of(
+                5L, 29L, 31L, 55L, 77L, 111L, 123L, 222L, 333L, 555L, 606L, 707L, 888L, 999L, 1_111L, 1_234L, 2_025L,
+                2_468L, 3_333L, 5_555L, 6_543L, 6_666L, 8_080L, 8_081L, 9_001L, 77_777L));
+        // Retired WP-2.7 10-seed procedural smoke cohort seeds (drawn from DEFAULT_GENERATOR_SEED)
+        seeds.addAll(List.of(
+                0x246BA5C5L,
+                0x5E1F393AL,
+                0x7620FCDCL,
+                0xBAABEF70L,
+                0xF0CB4FD2L,
+                0x858C183AL,
+                0xAA1CE567L,
+                0x3DF91554L,
+                0xAF60CD40L,
+                0x0B595129L));
         // ExtendedCampaignPlaythroughTest 20-seed survey robustness sweep
         seeds.addAll(List.of(
                 2L,

@@ -106,6 +106,7 @@ class CampaignCohortQualificationTest {
         if (manifestProp != null && !manifestProp.isBlank()) {
             manifest = PairedSeedManifest.loadFrom(Path.of(manifestProp.trim()));
             manifest.verifyPolicySourceFreeze(livePolicySourceSha256);
+            manifest.verifyHeldOutDisjointFromExposed(EXCLUDED_SEEDS);
         } else {
             int seedCount = parseSeedCount(System.getProperty(SEEDS_PROPERTY));
             int developmentPrefixSize = Math.min(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE, seedCount);
@@ -180,9 +181,10 @@ class CampaignCohortQualificationTest {
         } else if (mediaMode == PlaythroughMediaMode.FLOPPY || mediaMode == PlaythroughMediaMode.ENGLISH_CD) {
             Path root = MediaEditionSupport.resolveMediaDir(mediaMode);
             MediaAdmissionResult admission = MediaAdmission.admit(root, REAL_MEDIA_RECIPE);
-            if (admission instanceof MediaAdmissionResult.Admitted(AdmittedMediaSet admitted)) {
-                admittedMediaDigest = ProceduralSyntheticMediaFixture.computeAdmittedMediaDigest(admitted);
+            if (!(admission instanceof MediaAdmissionResult.Admitted(AdmittedMediaSet admitted))) {
+                throw new IllegalStateException("Media admission rejected for " + mediaMode + ": " + admission);
             }
+            admittedMediaDigest = ProceduralSyntheticMediaFixture.computeAdmittedMediaDigest(admitted);
         }
 
         RunOptions options = RunOptions.builder()
@@ -228,37 +230,10 @@ class CampaignCohortQualificationTest {
                 speedupHundredths,
                 ".",
                 "cohort-manifest.json");
-        List<ScenarioEntry> finalEntries = new ArrayList<>(report.results().size());
-        for (PlaythroughScenarioResult r : report.results()) {
-            ScenarioEntry recorded = v2Entries.get(r.scenarioId());
-            if (recorded != null) {
-                finalEntries.add(new ScenarioEntry(
-                        recorded.scenarioId(),
-                        recorded.profile(),
-                        recorded.cohortRole(),
-                        recorded.entryIndex(),
-                        recorded.seed(),
-                        recorded.seedHex(),
-                        r.outcome(),
-                        r.adjudication(),
-                        r.commandsExecuted(),
-                        r.elapsedMillis(),
-                        recorded.elapsedHours(),
-                        recorded.highestStoryGrade(),
-                        recorded.highestMilestone(),
-                        recorded.terminalOutcome(),
-                        recorded.invariantsChecked(),
-                        recorded.invariantsVerified(),
-                        recorded.invariantViolations(),
-                        recorded.loadSaveRoundTripsVerified(),
-                        recorded.unexpectedRejectionCount(),
-                        recorded.rngStateHex(),
-                        recorded.rngDraws(),
-                        recorded.diagnostics(),
-                        recorded.milestoneAndBattleEvents(),
-                        recorded.trailingCommands()));
-            }
-        }
+        List<ScenarioEntry> finalEntries = assembleScenarioEntries(report.results(), metaById, v2Entries);
+        assertThat(finalEntries)
+                .as("QualificationReportV2 must record every requested scenario verdict 1:1")
+                .hasSize(expectedTotal);
         QualificationReportV2 reportV2 = QualificationReportV2.build(provenance, execution, finalEntries);
         reportV2.writeTo(reportDir, "cohort-report");
 
@@ -434,8 +409,8 @@ class CampaignCohortQualificationTest {
 
         sb.append("### By-Profile and Paired Aggregate Results\n\n");
         sb.append(
-                "| Group | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) | Throughput (/h) | Speedup | One-sided 95% UCB |\n");
-        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+                "| Group | Requested | Executed | Verified | Clean Defeat | Anomaly | Engine Defect | Infra Blocked | Skipped | Completion Rate | Mean (ms) | Throughput (/h) | Speedup |\n");
+        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         if (requestedProfile.includesClassic()) {
             appendStatsRow(
                     sb,
@@ -608,13 +583,9 @@ class CampaignCohortQualificationTest {
     }
 
     private static void appendStatsRow(StringBuilder sb, ProfileStats stats) {
-        String ucb = stats.upper95FailureBound().isPresent()
-                ? String.format(
-                        Locale.ROOT, "%.2f%%", stats.upper95FailureBound().getAsDouble() * 100.0)
-                : "n/a";
         sb.append(String.format(
                 Locale.ROOT,
-                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f | %.1f | %.2fx | %s |\n",
+                "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %.1f%% | %.1f | %.1f | %.2fx |\n",
                 stats.label(),
                 stats.requested(),
                 stats.executed(),
@@ -627,8 +598,7 @@ class CampaignCohortQualificationTest {
                 stats.completionRate() * 100.0,
                 stats.meanMillis(),
                 stats.throughputPerHour(),
-                stats.parallelSpeedupRatio(),
-                ucb));
+                stats.parallelSpeedupRatio()));
     }
 
     private static void appendRoleRow(StringBuilder sb, ProfileStats stats) {
@@ -651,6 +621,72 @@ class CampaignCohortQualificationTest {
                 stats.completionRate() * 100.0,
                 stats.meanMillis(),
                 ucb));
+    }
+
+    static List<ScenarioEntry> assembleScenarioEntries(
+            List<PlaythroughScenarioResult> results,
+            Map<String, ScenarioMeta> metaById,
+            Map<String, ScenarioEntry> recordedById) {
+        List<ScenarioEntry> finalEntries = new ArrayList<>(results.size());
+        for (PlaythroughScenarioResult r : results) {
+            ScenarioEntry recorded = recordedById.get(r.scenarioId());
+            if (recorded != null) {
+                finalEntries.add(new ScenarioEntry(
+                        recorded.scenarioId(),
+                        recorded.profile(),
+                        recorded.cohortRole(),
+                        recorded.entryIndex(),
+                        recorded.seed(),
+                        recorded.seedHex(),
+                        r.outcome(),
+                        r.adjudication(),
+                        r.commandsExecuted(),
+                        r.elapsedMillis(),
+                        recorded.elapsedHours(),
+                        recorded.highestStoryGrade(),
+                        recorded.highestMilestone(),
+                        recorded.terminalOutcome(),
+                        recorded.invariantsChecked(),
+                        recorded.invariantsVerified(),
+                        recorded.invariantViolations(),
+                        recorded.loadSaveRoundTripsVerified(),
+                        recorded.unexpectedRejectionCount(),
+                        recorded.rngStateHex(),
+                        recorded.rngDraws(),
+                        recorded.diagnostics(),
+                        recorded.milestoneAndBattleEvents(),
+                        recorded.trailingCommands()));
+            } else {
+                ScenarioMeta meta = Objects.requireNonNull(
+                        metaById.get(r.scenarioId()), () -> "Missing ScenarioMeta for " + r.scenarioId());
+                finalEntries.add(new ScenarioEntry(
+                        r.scenarioId(),
+                        meta.profile().name(),
+                        meta.role().name(),
+                        meta.entryIndex(),
+                        r.seed(),
+                        meta.seedHex(),
+                        r.outcome(),
+                        r.adjudication(),
+                        r.commandsExecuted(),
+                        r.elapsedMillis(),
+                        -1,
+                        0,
+                        "UNRECORDED",
+                        r.outcome().name(),
+                        0L,
+                        List.of(),
+                        List.of(),
+                        0,
+                        0L,
+                        "unavailable",
+                        -1L,
+                        null,
+                        List.of(),
+                        List.of()));
+            }
+        }
+        return finalEntries;
     }
 
     enum CohortProfile {
@@ -988,11 +1024,12 @@ class CampaignCohortQualificationTest {
                             buildFailureContext(
                                     result.projection(), session, hook, collector, detail, "PREMATURE_EXIT"));
                 }
-                String reason = (isCommandRejection(detail) || hasUnexpectedRejection)
-                        ? "COMMAND_REJECTED"
-                        : "STEP_BUDGET_EXHAUSTED";
+                boolean commandRejected = isCommandRejection(detail) || hasUnexpectedRejection;
+                ExecutionOutcome abortOutcome =
+                        commandRejected ? ExecutionOutcome.PREMATURE_EXIT : ExecutionOutcome.BUDGET_EXHAUSTED;
+                String reason = commandRejected ? "COMMAND_REJECTED" : "STEP_BUDGET_EXHAUSTED";
                 return recordFailure(
-                        ExecutionOutcome.BUDGET_EXHAUSTED,
+                        abortOutcome,
                         observer.isClean() ? RunAdjudication.UNADJUDICATED_ANOMALY : RunAdjudication.ENGINE_DEFECT,
                         0,
                         loadSaveRoundTrips,
@@ -1026,7 +1063,7 @@ class CampaignCohortQualificationTest {
 
             if (!observer.isClean()) {
                 return recordFailure(
-                        ExecutionOutcome.FAULTED,
+                        ExecutionOutcome.VICTORY,
                         RunAdjudication.ENGINE_DEFECT,
                         1,
                         loadSaveRoundTrips,
@@ -1041,7 +1078,7 @@ class CampaignCohortQualificationTest {
 
             if (hasUnexpectedRejection) {
                 return recordFailure(
-                        ExecutionOutcome.BUDGET_EXHAUSTED,
+                        ExecutionOutcome.VICTORY,
                         RunAdjudication.UNADJUDICATED_ANOMALY,
                         1,
                         loadSaveRoundTrips,

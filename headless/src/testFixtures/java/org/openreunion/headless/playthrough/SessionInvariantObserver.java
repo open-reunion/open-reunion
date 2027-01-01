@@ -480,8 +480,8 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
             }
         }
         if (enc.groups().isEmpty()) {
-            playerShips = enc.defenderShipCount();
-            hostileShips = enc.attackerShipCount();
+            playerShips = enc.attackerShipCount();
+            hostileShips = enc.defenderShipCount();
         }
         activeSpaceBattle = new SpaceBattleEntry(
                 enc.battleId(),
@@ -498,13 +498,35 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
 
     private void checkSpaceBattleResult(CampaignView.Active after) {
         SpaceCombatResultView result = after.economy().spaceCombat().result();
-        if (!result.active() || activeSpaceBattle == null || result.battleId() != activeSpaceBattle.battleId()) {
+        if (!result.active()) {
             return;
         }
-        boundariesChecked++;
         int hour = after.elapsedHours();
         int playerLoss = sumInts(result.playerLosses());
         int hostileLoss = sumInts(result.hostileLosses());
+        if (activeSpaceBattle == null || result.battleId() != activeSpaceBattle.battleId()) {
+            // Instant 1-tick battles (e.g., 0 defending player ships) jump straight to SPACE_COMBAT_RESULT without
+            // visiting SPACE_COMBAT; verify non-negative loss bounds and 0-ship auto-defeat consistency.
+            boundariesChecked++;
+            if (playerLoss < 0 || hostileLoss < 0) {
+                recordViolation(
+                        "SPACE_COMBAT_INSTANT_RESULT_BOUNDS",
+                        hour,
+                        "instant battle#" + result.battleId() + " negative loss player=" + playerLoss + " hostile="
+                                + hostileLoss);
+            } else if (!result.playerWon()
+                    && playerLoss > 0
+                    && playerShipsAtPlanet(after, result.battlePlanetId()) == 0) {
+                recordViolation(
+                        "SPACE_COMBAT_INSTANT_RESULT_BOUNDS",
+                        hour,
+                        "instant battle#" + result.battleId() + " zero-ship defeat reported playerLoss=" + playerLoss);
+            } else {
+                verifiedInvariants.add("SPACE_COMBAT_INSTANT_RESULT_BOUNDS");
+            }
+            return;
+        }
+        boundariesChecked++;
         if (playerLoss < 0 || playerLoss > activeSpaceBattle.preBattlePlayerShips()) {
             recordViolation(
                     "SPACE_COMBAT_PLAYER_LOSS_BOUNDS",
@@ -779,6 +801,33 @@ public final class SessionInvariantObserver implements PolicyRunHook.PolicyStepO
         if (violations.size() < MAX_RECORDED_VIOLATIONS) {
             violations.add(new InvariantViolation(invariantId, elapsedHours, detail));
         }
+    }
+
+    private static int playerShipsAtPlanet(CampaignView.Active active, String planetId) {
+        int sum = 0;
+        for (PlayerFleetView fleet : active.economy().fleets().playerFleets()) {
+            if ((fleet.kind() == FleetKind.ARMY || fleet.kind() == FleetKind.PIRATE)
+                    && !fleet.status().isTravelling()
+                    && fleet.targetBodyId() != null
+                    && (planetId.equals(fleet.targetBodyId())
+                            || fleet.targetBodyId().startsWith(planetId + "."))) {
+                for (FleetSlotRowView slot : fleet.slots()) {
+                    if (slot.row() == 0) {
+                        sum += slot.count();
+                    }
+                }
+            }
+        }
+        for (LocalForceView lf : active.localForces()) {
+            if (planetId.equals(lf.bodyId()) || lf.bodyId().startsWith(planetId + ".")) {
+                for (Map.Entry<UnitClass, Integer> entry : lf.units().entrySet()) {
+                    if (entry.getKey().domain() == UnitClass.Domain.SPACE) {
+                        sum += entry.getValue();
+                    }
+                }
+            }
+        }
+        return sum;
     }
 
     private static int playerFleetSpaceShips(CampaignView.Active active, String fleetId) {

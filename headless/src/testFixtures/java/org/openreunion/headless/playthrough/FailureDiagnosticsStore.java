@@ -3,8 +3,10 @@ package org.openreunion.headless.playthrough;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -17,6 +19,7 @@ import org.openreunion.io.json.StrictJson;
  */
 public final class FailureDiagnosticsStore {
     public static final String MANIFEST_STAMP_FILE = ".manifest-sha256";
+    private static final Object STAMP_LOCK = new Object();
 
     private FailureDiagnosticsStore() {}
 
@@ -72,35 +75,39 @@ public final class FailureDiagnosticsStore {
 
         Path profileDir = failuresRoot.resolve(safeProfile);
         Path stampFile = profileDir.resolve(MANIFEST_STAMP_FILE);
-        try {
-            if (Files.isDirectory(profileDir)) {
-                if (Files.isRegularFile(stampFile)) {
-                    String existing =
-                            Files.readString(stampFile, StandardCharsets.UTF_8).strip();
-                    if (!manifestSha256.equals(existing)) {
-                        throw new IllegalStateException("Stale failure diagnostics in failures/"
+        synchronized (STAMP_LOCK) {
+            try {
+                if (Files.isDirectory(profileDir)) {
+                    if (Files.isRegularFile(stampFile)) {
+                        String existing = Files.readString(stampFile, StandardCharsets.UTF_8)
+                                .strip();
+                        if (!manifestSha256.equals(existing)) {
+                            throw new IllegalStateException("Stale failure diagnostics in failures/"
+                                    + safeProfile
+                                    + ": existing "
+                                    + MANIFEST_STAMP_FILE
+                                    + "="
+                                    + existing
+                                    + " does not match manifestSha256="
+                                    + manifestSha256);
+                        }
+                        return profileDir;
+                    }
+                    if (hasOrphanedFailureFiles(profileDir)) {
+                        throw new IllegalStateException("Unstamped orphaned failure files detected in failures/"
                                 + safeProfile
-                                + ": existing "
+                                + "; expected "
                                 + MANIFEST_STAMP_FILE
                                 + "="
-                                + existing
-                                + " does not match manifestSha256="
                                 + manifestSha256);
                     }
-                } else if (hasOrphanedFailureFiles(profileDir)) {
-                    throw new IllegalStateException("Unstamped orphaned failure files detected in failures/"
-                            + safeProfile
-                            + "; expected "
-                            + MANIFEST_STAMP_FILE
-                            + "="
-                            + manifestSha256);
                 }
+                Files.createDirectories(profileDir);
+                writeAtomically(stampFile, manifestSha256 + "\n");
+                return profileDir;
+            } catch (IOException ex) {
+                throw new UncheckedIOException("Failed preparing profile failure dir " + profileDir, ex);
             }
-            Files.createDirectories(profileDir);
-            Files.writeString(stampFile, manifestSha256 + "\n", StandardCharsets.UTF_8);
-            return profileDir;
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Failed preparing profile failure dir " + profileDir, ex);
         }
     }
 
@@ -112,10 +119,26 @@ public final class FailureDiagnosticsStore {
         String fileName = "failure-" + PlaythroughScenarioContext.sanitiseSegment(bundle.scenarioId()) + ".json";
         Path target = profileDir.resolve(fileName);
         try {
-            Files.writeString(target, StrictJson.writeCompactJson(bundle), StandardCharsets.UTF_8);
+            writeAtomically(target, StrictJson.writeCompactJson(bundle));
             return target;
         } catch (IOException ex) {
             throw new UncheckedIOException("Failed writing failure bundle " + fileName, ex);
+        }
+    }
+
+    private static void writeAtomically(Path target, String content) throws IOException {
+        Path parent = target.getParent();
+        Path tmp = parent.resolve("." + target.getFileName() + "-"
+                + Thread.currentThread().threadId() + "-" + System.nanoTime() + ".tmp");
+        try {
+            Files.writeString(tmp, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException _) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

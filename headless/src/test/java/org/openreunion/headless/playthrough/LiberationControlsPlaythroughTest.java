@@ -33,7 +33,10 @@ class LiberationControlsPlaythroughTest {
     private static final String PLAYTHROUGH_PREFIX = "org/openreunion/headless/playthrough/";
     private static final int MIN_AUDITED_FILES = 40;
     private static final Pattern IMPORT_STATEMENT =
-            Pattern.compile("(?m)^\\s*import\\s+(static\\s+|module\\s+)?([^;\\s]+)\\s*;");
+            Pattern.compile("\\bimport\\s+(static\\s+|module\\s+)?([A-Za-z0-9_$.*]+)\\s*;");
+    private static final Pattern PACKAGE_STATEMENT = Pattern.compile("\\bpackage\\s+[A-Za-z0-9_$.]+\\s*;");
+    private static final Pattern UNICODE_ESCAPE = Pattern.compile("\\\\u+[0-9a-fA-F]{4}");
+    private static final Pattern WHITESPACE_AROUND_DOT = Pattern.compile("\\s*\\.\\s*");
     private static final Pattern FOR_TESTING_TOKEN = Pattern.compile("\\b[A-Za-z0-9_]+ForTesting\\b");
     private static final Pattern INLINE_OPEN_REUNION_FQN =
             Pattern.compile("\\borg\\.openreunion(?:\\.[a-z][a-z0-9_]*)+\\.[A-Z][A-Za-z0-9_]*\\b");
@@ -43,11 +46,20 @@ class LiberationControlsPlaythroughTest {
             "campaignDiagnostics",
             "CampaignDiagnostics",
             "java.lang.reflect",
+            "java.lang.invoke",
+            "java.lang.instrument",
             "getDeclaredField",
             "getDeclaredMethod",
             "getDeclaredConstructor",
+            "getMethod",
+            "getMethods",
+            "getField",
+            "getFields",
             "setAccessible",
-            "MethodHandles.privateLookupIn",
+            "privateLookupIn",
+            "MethodHandles",
+            "VarHandle",
+            "Class.forName",
             "forPositionedNoticeTesting");
     private static final List<String> POLICY_FORBIDDEN_FACTORIES =
             List.of("forSyntheticTesting", "forRandomTesting", "forMediaTesting");
@@ -161,6 +173,45 @@ class LiberationControlsPlaythroughTest {
                         """, true))
                 .anySatisfy(v -> assertThat(v).contains("org.openreunion.colonies.ColonyState"))
                 .anySatisfy(v -> assertThat(v).contains("org.openreunion.forces.Forces"));
+
+        // JLS §3.3 Unicode escapes bypass naive substring checks.
+        assertThat(auditSource(
+                        "org/openreunion/headless/BadUnicode.java",
+                        "package org.openreunion.headless;\n"
+                                + "final class BadUnicode { Object f(Object s) { return s.toString(); }\n"
+                                + "void g() { campaign\\u0044iagnostics(); helperFor\\u0054esting(); } }\n",
+                        false))
+                .anySatisfy(v -> assertThat(v).contains("unicode escape"))
+                .anySatisfy(v -> assertThat(v).contains("campaignDiagnostics"))
+                .anySatisfy(v -> assertThat(v).contains("helperForTesting"));
+
+        // Public reflection / java.lang.invoke bypasses blanket java.* allowlists.
+        assertThat(auditSource("org/openreunion/headless/playthrough/BadPublicReflect.java", """
+                        package org.openreunion.headless.playthrough;
+                        import static java.lang.invoke.MethodHandles.privateLookupIn;
+                        final class BadPublicReflect {
+                            void hack(Class<?> c) throws Exception {
+                                Class.forName("org.openreunion.session.PlaySession").getMethod("x");
+                            }
+                        }
+                        """, true))
+                .anySatisfy(v -> assertThat(v).contains("java.lang.invoke"))
+                .anySatisfy(v -> assertThat(v).contains("privateLookupIn"))
+                .anySatisfy(v -> assertThat(v).contains("Class.forName"))
+                .anySatisfy(v -> assertThat(v).contains("getMethod"));
+
+        // Spaced-dot imports, multi-line inline FQNs, and same-line post-import FQNs.
+        assertThat(auditSource("org/openreunion/headless/BadWhitespace.java", """
+                        package org.openreunion.headless;
+                        import org . openreunion . colonies . ColonyState;
+                        import java.util.List; org.openreunion.forces.Forces f;
+                        final class BadWhitespace {
+                            Class<?> c = org.openreunion.
+                                colonies.ColonyState.class;
+                        }
+                        """, false))
+                .anySatisfy(v -> assertThat(v).contains("org.openreunion.colonies.ColonyState"))
+                .anySatisfy(v -> assertThat(v).contains("org.openreunion.forces.Forces"));
     }
 
     /**
@@ -168,11 +219,17 @@ class LiberationControlsPlaythroughTest {
      */
     static List<String> auditSource(String relativePath, String source, boolean isPlaythroughHarness) {
         var violations = new ArrayList<String>();
-        String withoutComments = stripComments(source, false);
-        String codeOnly = stripComments(source, true);
+        String rawCodeOnly = stripComments(source, true);
+        if (UNICODE_ESCAPE.matcher(rawCodeOnly).find()) {
+            violations.add(relativePath + ": forbidden unicode escape in code");
+        }
+        String decoded = decodeUnicodeEscapes(source);
+        String withoutComments = stripComments(decoded, false);
+        String codeOnly = stripComments(decoded, true);
+        String normalisedCode = WHITESPACE_AROUND_DOT.matcher(codeOnly).replaceAll(".");
 
         for (String token : UNIVERSAL_FORBIDDEN_SUBSTRINGS) {
-            if (withoutComments.contains(token)) {
+            if (withoutComments.contains(token) || normalisedCode.contains(token)) {
                 violations.add(relativePath + ": forbidden token '" + token + "'");
             }
         }
@@ -188,7 +245,7 @@ class LiberationControlsPlaythroughTest {
             }
         }
 
-        Matcher importMatcher = IMPORT_STATEMENT.matcher(codeOnly);
+        Matcher importMatcher = IMPORT_STATEMENT.matcher(normalisedCode);
         while (importMatcher.find()) {
             String modifier =
                     importMatcher.group(1) != null ? importMatcher.group(1).trim() : "";
@@ -206,26 +263,61 @@ class LiberationControlsPlaythroughTest {
             }
         }
 
-        for (String line : codeOnly.split("\\R")) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("package ") || trimmed.startsWith("import ")) {
-                continue;
-            }
-            Matcher fqnMatcher = INLINE_OPEN_REUNION_FQN.matcher(line);
-            while (fqnMatcher.find()) {
-                String fqn = fqnMatcher.group();
-                if (!isAllowlistedSymbol(fqn, isPlaythroughHarness)) {
-                    violations.add(relativePath + ": disallowed inline FQN '" + fqn + "'");
-                } else {
-                    violations.add(relativePath + ": unexpected inline FQN '" + fqn + "' (use explicit import)");
-                }
+        String withoutHeaderDecls = PACKAGE_STATEMENT
+                .matcher(IMPORT_STATEMENT.matcher(normalisedCode).replaceAll(" "))
+                .replaceAll(" ");
+        Matcher fqnMatcher = INLINE_OPEN_REUNION_FQN.matcher(withoutHeaderDecls);
+        while (fqnMatcher.find()) {
+            String fqn = fqnMatcher.group();
+            if (!isAllowlistedSymbol(fqn, isPlaythroughHarness)) {
+                violations.add(relativePath + ": disallowed inline FQN '" + fqn + "'");
+            } else {
+                violations.add(relativePath + ": unexpected inline FQN '" + fqn + "' (use explicit import)");
             }
         }
         return violations;
     }
 
+    private static String decodeUnicodeEscapes(String raw) {
+        var out = new StringBuilder(raw.length());
+        int n = raw.length();
+        int i = 0;
+        while (i < n) {
+            if (raw.charAt(i) == '\\' && i + 1 < n && raw.charAt(i + 1) == 'u') {
+                int bs = i;
+                int backslashes = 0;
+                while (bs > 0 && raw.charAt(bs - 1) == '\\') {
+                    backslashes++;
+                    bs--;
+                }
+                if (backslashes % 2 == 0) {
+                    int j = i + 2;
+                    while (j < n && raw.charAt(j) == 'u') {
+                        j++;
+                    }
+                    if (j + 4 <= n) {
+                        String hex = raw.substring(j, j + 4);
+                        try {
+                            out.append((char) Integer.parseInt(hex, 16));
+                            i = j + 4;
+                            continue;
+                        } catch (NumberFormatException _) {
+                            // Leave malformed escape intact.
+                        }
+                    }
+                }
+            }
+            out.append(raw.charAt(i));
+            i++;
+        }
+        return out.toString();
+    }
+
     private static boolean isAllowlistedSymbol(String target, boolean isPlaythroughHarness) {
-        if (target.contains("CampaignDiagnostics")) {
+        if (target.contains("CampaignDiagnostics")
+                || target.startsWith("java.lang.reflect.")
+                || target.startsWith("java.lang.invoke.")
+                || target.startsWith("java.lang.instrument.")) {
             return false;
         }
         if (target.startsWith("java.")) {

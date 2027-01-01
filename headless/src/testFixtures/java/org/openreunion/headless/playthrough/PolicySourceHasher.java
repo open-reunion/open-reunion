@@ -49,10 +49,15 @@ public final class PolicySourceHasher {
             throw new IllegalArgumentException("policyDir is not a directory: " + policyDir);
         }
         List<Path> javaFiles;
-        try (Stream<Path> entries = Files.list(policyDir)) {
+        try (Stream<Path> entries = Files.walk(policyDir)) {
             javaFiles = entries.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().endsWith(".java"))
-                    .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                    .filter(p -> {
+                        String rel = policyDir.relativize(p).toString().replace('\\', '/');
+                        return !rel.equals("playthrough") && !rel.startsWith("playthrough/");
+                    })
+                    .sorted(Comparator.comparing(
+                            p -> policyDir.relativize(p).toString().replace('\\', '/')))
                     .toList();
         } catch (IOException ex) {
             throw new UncheckedIOException("Failed listing policy sources in " + policyDir, ex);
@@ -63,7 +68,7 @@ public final class PolicySourceHasher {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             for (Path file : javaFiles) {
-                String name = file.getFileName().toString();
+                String name = policyDir.relativize(file).toString().replace('\\', '/');
                 String content = Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n");
                 digest.update(name.getBytes(StandardCharsets.UTF_8));
                 digest.update((byte) '\0');

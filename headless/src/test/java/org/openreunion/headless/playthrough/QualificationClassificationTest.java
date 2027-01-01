@@ -88,6 +88,26 @@ class QualificationClassificationTest {
                                 "disk")
                         .adjudication())
                 .isEqualTo(RunAdjudication.INFRASTRUCTURE_BLOCKED);
+        assertThat(PlaythroughScenarioResult.adjudicated(
+                                s,
+                                ExecutionOutcome.VICTORY,
+                                RunAdjudication.UNADJUDICATED_ANOMALY,
+                                50L,
+                                1,
+                                "victory with unexpected rejection",
+                                "rejected")
+                        .adjudication())
+                .isEqualTo(RunAdjudication.UNADJUDICATED_ANOMALY);
+        assertThat(PlaythroughScenarioResult.adjudicated(
+                                s,
+                                ExecutionOutcome.VICTORY,
+                                RunAdjudication.ENGINE_DEFECT,
+                                50L,
+                                1,
+                                "victory with invariant violation",
+                                "violated")
+                        .adjudication())
+                .isEqualTo(RunAdjudication.ENGINE_DEFECT);
 
         // Incoherent pairs must fail fast
         assertThatThrownBy(() -> PlaythroughScenarioResult.adjudicated(

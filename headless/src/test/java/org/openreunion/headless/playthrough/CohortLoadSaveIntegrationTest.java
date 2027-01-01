@@ -6,9 +6,11 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openreunion.headless.LiberationLandmark;
 import org.openreunion.headless.LiberationPolicy;
 import org.openreunion.headless.LiberationPolicyConfig;
 import org.openreunion.headless.PolicyRunHook;
+import org.openreunion.headless.playthrough.CohortLoadSaveDriver.Act4AutosaveOutcome;
 import org.openreunion.headless.playthrough.CohortLoadSaveDriver.DriverResult;
 import org.openreunion.headless.playthrough.PlaythroughScenarioContext.MediaBinding;
 import org.openreunion.io.catalogue.DefinitionCatalogueLoader;
@@ -181,5 +183,56 @@ class CohortLoadSaveIntegrationTest {
         assertThat(observer.violations())
                 .extracting(SessionInvariantObserver.InvariantViolation::invariantId)
                 .containsExactly("LOAD_SAVE_PARITY_MISMATCH");
+    }
+
+    @Test
+    @DisplayName(
+            "CohortLoadSaveDriver handles a non-midnight screen-entry rolling AUTOSAVE cleanly with exact HOUR_READY parity")
+    void handlesNonMidnightScreenEntryRollingAutosave() {
+        var catalogue = DefinitionCatalogueLoader.loadDefault();
+        var seed = NewGameSeedLoader.loadStandard(catalogue);
+        var context = new PlaythroughScenarioContext(
+                catalogue,
+                seed,
+                tempDir.resolve("screen-work"),
+                tempDir.resolve("screen-saves"),
+                new MediaBinding.Synthetic());
+        var storage = context.createIsolatedSaveStorage("screen-entry-autosave");
+        var improvements = ImprovementSelections.allOn();
+        PlaySession session = context.createBoundSession(
+                improvements, REAL_MEDIA_RECIPE, ENHANCED_SEED, storage, () -> ENHANCED_SEED);
+        var collector = new CampaignDiagnosticCollector();
+        var observer = new SessionInvariantObserver();
+        var hook = PolicyRunHook.bounded(collector.andThen(observer));
+        var policy = new LiberationPolicy(LiberationPolicyConfig.enhanced(HeroId.HERO_ONE));
+
+        // Advance into Act 1 (past storyGrade >= 1) and invoke performAct4AutosaveReload so it intercepts an early
+        // screen-entry rolling AUTOSAVE (e.g., ALIEN_TALK or SPACE_COMBAT) at whatever hour it fires.
+        var warmup = policy.advanceUntil(
+                session,
+                LiberationLandmark.VICTORY_ENDING,
+                proj -> proj.campaign() instanceof CampaignView.Active a && a.elapsedHours() >= 100,
+                5_000,
+                hook);
+        assertThat(warmup.stopped()).as(warmup.detail()).isTrue();
+
+        Act4AutosaveOutcome outcome = CohortLoadSaveDriver.performAct4AutosaveReload(
+                session,
+                policy,
+                context,
+                REAL_MEDIA_RECIPE,
+                improvements,
+                ENHANCED_SEED,
+                storage,
+                hook,
+                observer,
+                25_000);
+        assertThat(outcome.earlyStop()).isNull();
+        assertThat(outcome.roundTripsAdded())
+                .as("Violations: %s", observer.violations())
+                .isEqualTo(1);
+        assertThat(observer.isClean())
+                .as("Violations: %s", observer.violations())
+                .isTrue();
     }
 }

@@ -93,8 +93,9 @@ public final class PairedSeedManifest {
     }
 
     /**
-     * Generates a v2 manifest using {@link #SAMPLING_PROTOCOL} and an empty {@code policySourceSha256} placeholder
-     * (prefer the overload supplying {@link PolicySourceHasher#computeCurrentSha256()} for frozen cohorts).
+     * Generates a v2 manifest using {@link #SAMPLING_PROTOCOL} and the live
+     * {@link PolicySourceHasher#computeCurrentSha256()} fingerprint (prefer the explicit 6-arg overload when locking a
+     * pre-computed digest).
      */
     public static PairedSeedManifest generate(
             int totalSeeds, int developmentPrefixSize, long generatorSeed, Set<Long> excludedSeeds, String policyId) {
@@ -249,6 +250,23 @@ public final class PairedSeedManifest {
         }
     }
 
+    /**
+     * Verifies that no {@link CohortRole#HELDOUT} seed in this manifest overlaps {@code exposedSeeds}.
+     *
+     * @throws IllegalStateException if any held-out entry has already been exposed
+     */
+    public void verifyHeldOutDisjointFromExposed(Set<Long> exposedSeeds) {
+        Objects.requireNonNull(exposedSeeds, "exposedSeeds");
+        for (Entry entry : entries) {
+            if (entry.role() == CohortRole.HELDOUT && exposedSeeds.contains(entry.seed())) {
+                throw new IllegalStateException("Held-out seed overlap with ExposedSeedsRegistry: index="
+                        + entry.index()
+                        + " seedHex="
+                        + entry.seedHex());
+            }
+        }
+    }
+
     /** Encodes this manifest as compact canonical JSON via {@link StrictJson}. */
     public String toJson() {
         var entryDtos = entries.stream()
@@ -279,16 +297,27 @@ public final class PairedSeedManifest {
         if (version != MANIFEST_VERSION) {
             throw new IllegalArgumentException("Expected manifestVersion=" + MANIFEST_VERSION + ", got " + version);
         }
-        String generatorSeedHex = obj.requireString("generatorSeedHex");
-        String policyId = obj.requireString("policyId");
-        String policySourceSha256 = obj.requireString("policySourceSha256");
-        String samplingProtocol = obj.requireString("samplingProtocol");
+        String generatorSeedHex = requireNonBlank(obj.requireString("generatorSeedHex"), "generatorSeedHex");
+        String policyId = requireNonBlank(obj.requireString("policyId"), "policyId");
+        String policySourceSha256 = requireNonBlank(obj.requireString("policySourceSha256"), "policySourceSha256");
+        String samplingProtocol = requireNonBlank(obj.requireString("samplingProtocol"), "samplingProtocol");
         int exposedCount = obj.requireInt("exposedSeedsCount");
-        String exposedHash = obj.requireString("exposedSeedsSha256");
+        if (exposedCount < 0) {
+            throw new IllegalArgumentException("exposedSeedsCount must be >= 0, got " + exposedCount);
+        }
+        String exposedHash = requireNonBlank(obj.requireString("exposedSeedsSha256"), "exposedSeedsSha256");
         int devPrefix = obj.requireInt("developmentPrefixSize");
-        List<Entry> entries = new ArrayList<>();
+        List<ParsedJsonObject> rawEntries = obj.requireObjectList("entries");
+        if (rawEntries.isEmpty()) {
+            throw new IllegalArgumentException("Manifest entries must not be empty");
+        }
+        if (devPrefix < 0 || devPrefix > rawEntries.size()) {
+            throw new IllegalArgumentException(
+                    "developmentPrefixSize must be within [0, " + rawEntries.size() + "], got " + devPrefix);
+        }
+        List<Entry> entries = new ArrayList<>(rawEntries.size());
         Set<Long> seenSeeds = new HashSet<>();
-        for (ParsedJsonObject e : obj.requireObjectList("entries")) {
+        for (ParsedJsonObject e : rawEntries) {
             int idx = e.requireInt("index");
             if (idx != entries.size()) {
                 throw new IllegalArgumentException(
@@ -298,14 +327,19 @@ public final class PairedSeedManifest {
             if (!seenSeeds.add(seed)) {
                 throw new IllegalArgumentException("Duplicate seed in manifest: " + seed);
             }
-            entries.add(new Entry(idx, seed, e.requireString("seedHex"), CohortRole.valueOf(e.requireString("role"))));
-        }
-        if (entries.isEmpty()) {
-            throw new IllegalArgumentException("Manifest entries must not be empty");
-        }
-        if (devPrefix < 0 || devPrefix > entries.size()) {
-            throw new IllegalArgumentException(
-                    "developmentPrefixSize must be within [0, " + entries.size() + "], got " + devPrefix);
+            String expectedHex = String.format(Locale.ROOT, "0x%08X", seed);
+            String actualHex = e.requireString("seedHex");
+            if (!expectedHex.equals(actualHex)) {
+                throw new IllegalArgumentException("Manifest entry seedHex mismatch at index " + idx + ": expected "
+                        + expectedHex + ", got " + actualHex);
+            }
+            CohortRole expectedRole = idx < devPrefix ? CohortRole.DEVELOPMENT : CohortRole.HELDOUT;
+            CohortRole actualRole = CohortRole.valueOf(e.requireString("role"));
+            if (expectedRole != actualRole) {
+                throw new IllegalArgumentException("Manifest entry role mismatch at index " + idx + ": expected "
+                        + expectedRole + ", got " + actualRole);
+            }
+            entries.add(new Entry(idx, seed, actualHex, actualRole));
         }
         return new PairedSeedManifest(
                 version,
@@ -317,6 +351,14 @@ public final class PairedSeedManifest {
                 exposedHash,
                 devPrefix,
                 entries);
+    }
+
+    private static String requireNonBlank(String value, String label) {
+        Objects.requireNonNull(value, label);
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(label + " must not be blank");
+        }
+        return value;
     }
 
     /** Loads and validates a Schema v2 manifest from {@code path}. */

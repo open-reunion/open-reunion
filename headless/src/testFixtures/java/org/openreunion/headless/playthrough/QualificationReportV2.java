@@ -137,12 +137,14 @@ public final class QualificationReportV2 {
             Map<ExecutionOutcome, Long> outcomeCounts,
             Map<RunAdjudication, Long> adjudicationCounts,
             String unconditionalHeldOutUcb95,
-            SurvivalConditionedStageExposure survivalConditionedStageExposure) {
+            SurvivalConditionedStageExposure survivalConditionedStageExposure,
+            SurvivalConditionedStageExposure heldOutStageExposure) {
         public ProfileSummary {
             Objects.requireNonNull(profile, "profile");
             outcomeCounts = UnmodifiableEnumMap.copyOf(ExecutionOutcome.class, outcomeCounts);
             adjudicationCounts = UnmodifiableEnumMap.copyOf(RunAdjudication.class, adjudicationCounts);
             Objects.requireNonNull(survivalConditionedStageExposure, "survivalConditionedStageExposure");
+            Objects.requireNonNull(heldOutStageExposure, "heldOutStageExposure");
         }
 
         /** Parses {@link #unconditionalHeldOutUcb95()} as a {@code Double}, or {@code null} if absent. */
@@ -328,12 +330,17 @@ public final class QualificationReportV2 {
         long grade4Plus = 0L;
         long grade5Plus = 0L;
         long victories = 0L;
+        long heldOutGrade3Plus = 0L;
+        long heldOutGrade4Plus = 0L;
+        long heldOutGrade5Plus = 0L;
+        long heldOutVictories = 0L;
         for (ScenarioEntry entry : entries) {
             outcomes.merge(entry.outcome(), 1L, Long::sum);
             adjudications.merge(entry.adjudication(), 1L, Long::sum);
             if (entry.outcome() != ExecutionOutcome.SKIPPED) {
                 executed++;
             }
+            boolean isVerifiedVictory = entry.adjudication() == RunAdjudication.VERIFIED_VICTORY;
             if (entry.highestStoryGrade() >= 3) {
                 grade3Plus++;
             }
@@ -343,11 +350,23 @@ public final class QualificationReportV2 {
             if (entry.highestStoryGrade() >= 5) {
                 grade5Plus++;
             }
-            if (entry.outcome() == ExecutionOutcome.VICTORY) {
+            if (isVerifiedVictory) {
                 victories++;
             }
             if ("HELDOUT".equals(entry.cohortRole())) {
                 heldOutCount++;
+                if (entry.highestStoryGrade() >= 3) {
+                    heldOutGrade3Plus++;
+                }
+                if (entry.highestStoryGrade() >= 4) {
+                    heldOutGrade4Plus++;
+                }
+                if (entry.highestStoryGrade() >= 5) {
+                    heldOutGrade5Plus++;
+                }
+                if (isVerifiedVictory) {
+                    heldOutVictories++;
+                }
                 if (entry.adjudication() == RunAdjudication.ENGINE_DEFECT
                         || entry.adjudication() == RunAdjudication.INFRASTRUCTURE_BLOCKED
                         || entry.adjudication() == RunAdjudication.UNADJUDICATED_ANOMALY) {
@@ -368,7 +387,13 @@ public final class QualificationReportV2 {
                 UnmodifiableEnumMap.copyOf(RunAdjudication.class, adjudications),
                 ucb95,
                 new SurvivalConditionedStageExposure(
-                        SURVIVAL_CONDITIONED_LABEL, grade3Plus, grade4Plus, grade5Plus, victories));
+                        SURVIVAL_CONDITIONED_LABEL, grade3Plus, grade4Plus, grade5Plus, victories),
+                new SurvivalConditionedStageExposure(
+                        SURVIVAL_CONDITIONED_LABEL,
+                        heldOutGrade3Plus,
+                        heldOutGrade4Plus,
+                        heldOutGrade5Plus,
+                        heldOutVictories));
     }
 
     public int qualificationReportSchemaVersion() {
@@ -407,7 +432,8 @@ public final class QualificationReportV2 {
                             outcomeMap,
                             adjMap,
                             p.unconditionalHeldOutUcb95(),
-                            p.survivalConditionedStageExposure());
+                            p.survivalConditionedStageExposure(),
+                            p.heldOutStageExposure());
                 })
                 .toList();
         var dto = new ReportV2Dto(qualificationReportSchemaVersion, provenance, execution, profileDtos, scenarios);
@@ -477,15 +503,17 @@ public final class QualificationReportV2 {
                 .append(String.format(Locale.ROOT, "%.2fx", execution.parallelSpeedupRatio()))
                 .append("\n\n");
         sb.append(
-                "| Profile | Requested | Executed | Held-Out n | Victory | Clean Defeat | Engine Defect | Anomaly | Infra Blocked | Unconditional Held-Out UCB95 | G3+ | G4+ | G5+ | Victory (survival-conditioned) |\n");
-        sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+                "| Profile | Requested | Executed | Held-Out n | Verified Victory | Clean Defeat | Engine Defect | Anomaly | Infra Blocked | Unconditional Held-Out UCB95 | Held-Out G3+ | Held-Out G4+ | Held-Out G5+ | Held-Out Verified Victory | All G5+ | All Verified Victory |\n");
+        sb.append(
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         for (ProfileSummary p : profileSummaries) {
             Double ucbVal = p.unconditionalHeldOutUcb95Value();
             String ucb = ucbVal != null ? String.format(Locale.ROOT, "%.2f%%", ucbVal * 100.0) : "n/a";
             var exp = p.survivalConditionedStageExposure();
+            var held = p.heldOutStageExposure();
             sb.append(String.format(
                     Locale.ROOT,
-                    "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %s | %d | %d | %d | %d |\n",
+                    "| %s | %d | %d | %d | %d | %d | %d | %d | %d | %s | %d | %d | %d | %d | %d | %d |\n",
                     p.profile(),
                     p.requested(),
                     p.executed(),
@@ -496,8 +524,10 @@ public final class QualificationReportV2 {
                     p.adjudicationCounts().getOrDefault(RunAdjudication.UNADJUDICATED_ANOMALY, 0L),
                     p.adjudicationCounts().getOrDefault(RunAdjudication.INFRASTRUCTURE_BLOCKED, 0L),
                     ucb,
-                    exp.reachedGrade3Plus(),
-                    exp.reachedGrade4Plus(),
+                    held.reachedGrade3Plus(),
+                    held.reachedGrade4Plus(),
+                    held.reachedGrade5Plus(),
+                    held.reachedVictory(),
                     exp.reachedGrade5Plus(),
                     exp.reachedVictory()));
         }
@@ -548,7 +578,8 @@ public final class QualificationReportV2 {
                     outcomes,
                     adjs,
                     po.unconditionalHeldOutUcb95(),
-                    po.survivalConditionedStageExposure()));
+                    po.survivalConditionedStageExposure(),
+                    po.heldOutStageExposure()));
         }
         return new QualificationReportV2(
                 dto.qualificationReportSchemaVersion(), dto.provenance(), dto.execution(), profiles, dto.scenarios());
@@ -562,7 +593,8 @@ public final class QualificationReportV2 {
             Map<String, Long> outcomeCounts,
             Map<String, Long> adjudicationCounts,
             String unconditionalHeldOutUcb95,
-            SurvivalConditionedStageExposure survivalConditionedStageExposure) {}
+            SurvivalConditionedStageExposure survivalConditionedStageExposure,
+            SurvivalConditionedStageExposure heldOutStageExposure) {}
 
     private record ReportV2Dto(
             int qualificationReportSchemaVersion,

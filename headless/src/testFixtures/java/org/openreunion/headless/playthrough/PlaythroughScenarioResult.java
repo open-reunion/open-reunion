@@ -57,7 +57,10 @@ public final class PlaythroughScenarioResult {
     /** Validates that {@code outcome} and {@code adjudication} form a coherent non-circular verdict pair. */
     static void validatePair(ExecutionOutcome outcome, RunAdjudication adjudication) {
         boolean coherent = switch (outcome) {
-            case VICTORY -> adjudication == RunAdjudication.VERIFIED_VICTORY;
+            case VICTORY ->
+                adjudication == RunAdjudication.VERIFIED_VICTORY
+                        || adjudication == RunAdjudication.UNADJUDICATED_ANOMALY
+                        || adjudication == RunAdjudication.ENGINE_DEFECT;
             case DEFEAT ->
                 adjudication == RunAdjudication.INVARIANT_CLEAN_DEFEAT
                         || adjudication == RunAdjudication.ENGINE_DEFECT
