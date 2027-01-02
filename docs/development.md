@@ -192,19 +192,21 @@ An opt-in paired-seed qualification harness (`qualification-harness-v2`, policy 
 - **Media modes:** supports synthetic `ProceduralSyntheticMediaFixture` (`procedural`, deterministic CI proxy with zero original game assets) alongside user-supplied English Floppy (`floppy`) and Official English CD (`cd`) directories; media-backed tests skip cleanly via JUnit `Assumptions` when unset.
 
 ```sh
-./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=procedural -Dopenreunion.cohort.seeds=100 -Dopenreunion.cohort.profile=both
-./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=cd -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/heldout/cohort-manifest.json -Dopenreunion.cohort.reportDir=build/reports/heldout -Dopenreunion.cohort.profile=both
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=procedural -Dopenreunion.cohort.seeds=10 -Dopenreunion.cohort.generatorSeed=random -Dopenreunion.cohort.profile=both
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=cd -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.seeds=50 -Dopenreunion.cohort.generatorSeed=random -Dopenreunion.cohort.profile=both -Dopenreunion.cohort.reportDir=build/reports/release-cohort
 ./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.ImprovementMatrixQualificationTest' -Dopenreunion.cohort.mediaMode=procedural
-./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.DualEditionCohortParityTest' -Dopenreunion.mediaDir=/path/to/floppy -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/heldout/cohort-manifest.json -Dopenreunion.cohort.seeds=10
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.DualEditionCohortParityTest' -Dopenreunion.mediaDir=/path/to/floppy -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/release-cohort/cohort-manifest.json -Dopenreunion.cohort.seeds=10
 ```
 
-Routine media-free `:headless:test` also runs the deterministic Gate A/B checks (`CanonicalProfilesPlaythroughTest`, `MultiActDifferentialPersistenceTest`, parameterised across Procedural-Synthetic, Floppy, and Official English CD), synthetic frozen `v1.0.0` golden-save regression checks (`FrozenV1GoldenSaveRegressionTest`), `EXTENDED_BUILDINGS` (`> 100` facilities, `ExtendedBuildingsIntegrationTest`), and the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`).
+Routine media-free `:headless:test` also runs the deterministic Gate A/B checks (`CanonicalProfilesPlaythroughTest`, `MultiActDifferentialPersistenceTest`, parameterised across Procedural-Synthetic, Floppy, and Official English CD), synthetic frozen `v1.0.0` golden-save regression checks (`FrozenV1GoldenSaveRegressionTest`), `EXTENDED_BUILDINGS` (`> 100` facilities, `ExtendedBuildingsIntegrationTest`), and the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`). A standalone nightly workflow (`.github/workflows/nightly-cohort.yml`) runs `10` fresh paired procedural-synthetic seeds daily at `03:00 UTC` on GitHub Actions `ubuntu-24.04` (`4` vCPUs) and uploads the manifest, reports, and any failure bundles as artefacts; point/minor releases (`1.0.x` / `1.1.0`) run `50` paired Official English CD seeds locally alongside Gate A/B, targeted suites, and `:lwjgl3:verifyDesktopSmokes` (reserving `100+` seeds for major core-simulation rewrites and `10`-seed Floppy ↔ CD parity for media/init changes).
 
 Supported system properties:
 
 - `-Dopenreunion.cohort.mediaMode=cd|floppy|procedural|synthetic` — media source selection
 - `-Dopenreunion.cohort.manifest=<path>` — frozen Schema v2 manifest path (enforces `policySourceSha256` lock and held-out disjointness against `ExposedSeedsRegistry`)
 - `-Dopenreunion.cohort.seeds=<N>` — number of paired seeds (default `50` when generating inline, or subset size for `DualEditionCohortParityTest`)
+- `-Dopenreunion.cohort.generatorSeed=<hex|random>` — optional 64-bit hexadecimal generator seed or `random` (draws via `SecureRandom` and records the exact `generatorSeedHex` in `cohort-manifest.json` for reproduction; ignored when `-Dopenreunion.cohort.manifest` is supplied)
+- `-Dopenreunion.cohort.devPrefix=<N>` — optional leading `DEVELOPMENT` prefix size when generating inline (defaults to `0` when `-Dopenreunion.cohort.generatorSeed` is supplied, otherwise `min(5, seeds)`)
 - `-Dopenreunion.cohort.profile=both|classic|enhanced` — profile selection
 - `-Dopenreunion.cohort.reportDir=<dir>` — output directory for manifest and Schema v2 reports (default `headless/build/reports/qualification`)
 - `-Dopenreunion.playthrough.maxConcurrency=<N>` — worker thread override

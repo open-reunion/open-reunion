@@ -1,0 +1,75 @@
+name: Nightly Cohort
+
+on:
+  schedule:
+    # Daily 03:00 UTC media-free fresh-seed qualification soak on public GitHub Actions runners.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Number of paired seeds to run (2x campaigns total)"
+        required: false
+        default: "10"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-cohort-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly-cohort:
+    name: Nightly Procedural Cohort (linux-x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Java 25 and Gradle
+        uses: ./.github/actions/setup-java-gradle
+
+      - name: Validate requested seed count
+        id: config
+        shell: bash
+        env:
+          RAW_SEEDS: ${{ inputs.seeds }}
+        run: |
+          set -euo pipefail
+          SEEDS="${RAW_SEEDS:-10}"
+          if [[ ! "${SEEDS}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid seeds input '${SEEDS}': expected a positive integer." >&2
+            exit 1
+          fi
+          echo "seeds=${SEEDS}" >> "${GITHUB_OUTPUT}"
+
+      - name: Run fresh-seed procedural-synthetic cohort
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :headless:qualifyCampaignCohort \
+            --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' \
+            -Dopenreunion.cohort.mediaMode=procedural \
+            -Dopenreunion.cohort.seeds="${{ steps.config.outputs.seeds }}" \
+            -Dopenreunion.cohort.generatorSeed=random \
+            -Dopenreunion.cohort.profile=both \
+            -Dopenreunion.playthrough.maxConcurrency=4
+
+      - name: Upload cohort manifest, reports, and failure bundles
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-cohort-report
+          path: |
+            headless/build/reports/qualification/cohort-manifest.json
+            headless/build/reports/qualification/cohort-report.md
+            headless/build/reports/qualification/cohort-summary.md
+            headless/build/reports/qualification/cohort-report.json
+            headless/build/reports/qualification/failures/**
+          if-no-files-found: warn
+          retention-days: 30

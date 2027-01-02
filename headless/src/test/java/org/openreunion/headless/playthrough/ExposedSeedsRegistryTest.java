@@ -194,4 +194,36 @@ class ExposedSeedsRegistryTest {
         Files.writeString(policyFile, "class SamplePolicy { int x = 2; }\n");
         assertThat(PolicySourceHasher.computeSha256(dir)).isNotEqualTo(first);
     }
+
+    @Test
+    @DisplayName(
+            "CampaignCohortQualificationTest parses default, hex, and random generator seeds and defaults devPrefix to 0 for custom seeds")
+    void parsesGeneratorSeedAndDevelopmentPrefixOptions() {
+        assertThat(CampaignCohortQualificationTest.parseGeneratorSeed(null))
+                .isEqualTo(PairedSeedManifest.DEFAULT_GENERATOR_SEED);
+        assertThat(CampaignCohortQualificationTest.parseGeneratorSeed("0x4845_4C44_4F55_5402"))
+                .isEqualTo(0x4845_4C44_4F55_5402L);
+        long firstRandom = CampaignCohortQualificationTest.parseGeneratorSeed("random");
+        long secondRandom = CampaignCohortQualificationTest.parseGeneratorSeed("RANDOM");
+        assertThat(firstRandom)
+                .as("Two consecutive SecureRandom generator seeds should differ")
+                .isNotEqualTo(secondRandom);
+        assertThatThrownBy(() -> CampaignCohortQualificationTest.parseGeneratorSeed("   "))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CampaignCohortQualificationTest.parseGeneratorSeed("not-hex"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(CampaignCohortQualificationTest.parseDevelopmentPrefixSize(null, 10, true))
+                .isZero();
+        assertThat(CampaignCohortQualificationTest.parseDevelopmentPrefixSize(null, 10, false))
+                .isEqualTo(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE);
+        assertThat(CampaignCohortQualificationTest.parseDevelopmentPrefixSize("3", 10, true))
+                .isEqualTo(3);
+        assertThatThrownBy(() -> CampaignCohortQualificationTest.parseDevelopmentPrefixSize("-1", 10, true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CampaignCohortQualificationTest.parseDevelopmentPrefixSize("11", 10, true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CampaignCohortQualificationTest.parseDevelopmentPrefixSize("  ", 10, true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
