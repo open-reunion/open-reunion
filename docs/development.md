@@ -184,20 +184,33 @@ Pass `-Dopenreunion.captureDir=/path/to/output` to write canonical `320x200` and
 
 ## Campaign qualification cohort
 
-An opt-in paired-seed qualification cohort runs canonical `CLASSIC` and `ENHANCED` campaigns across available CPU cores. It is tagged `qualification-cohort` and excluded from routine `:headless:test` and `./gradlew check`:
+An opt-in paired-seed qualification harness (`qualification-harness-v2`, policy `LiberationPolicy-v1.1-qual`) runs canonical `CLASSIC` (all Improvements off) and `ENHANCED` (all Improvements on) campaigns across available CPU cores. It is tagged `qualification-cohort` and excluded from routine `:headless:test` and `./gradlew check`:
+
+- **Schema v2 artefacts:** `cohort-manifest.json` (`UNIFORM_WITHOUT_REPLACEMENT_UINT32_MINUS_EXPOSED`, `policySourceSha256` freeze lock against `ExposedSeedsRegistry`), `cohort-report.json`, `cohort-report.md`, `cohort-summary.md`, profile-scoped `failures/{classic,enhanced}/`, and offline human-reviewed `triage.json`.
+- **Non-circular adjudication:** separates `ExecutionOutcome` from `RunAdjudication` (`VERIFIED_VICTORY`, `INVARIANT_CLEAN_DEFEAT`, `ENGINE_DEFECT`, `UNADJUDICATED_ANOMALY`, `INFRASTRUCTURE_BLOCKED`) under the settled-boundary `SessionInvariantObserver`, failing closed on unexpected `CommandStatus.REJECTED` outcomes.
+- **Stratified live `LoadSave`:** exercises live save/reload round-trips on `10%` of paired seeds (`entryIndex % 10 == 0`; Act 2 and Act 4 manual saves on `CLASSIC`, `QuickSave` and midnight-committed rolling `AUTOSAVE` on `ENHANCED`).
+- **Media modes:** supports clean-room `ProceduralSyntheticMediaFixture` (`procedural`, deterministic CI proxy with zero original game assets) alongside user-supplied English Floppy (`floppy`) and Official English CD (`cd`) directories; media-backed tests skip cleanly via JUnit `Assumptions` when unset.
 
 ```sh
-./gradlew :headless:qualifyCampaignCohort
-./gradlew :headless:qualifyCampaignCohort -Dopenreunion.cohort.seeds=50 -Dopenreunion.cohort.profile=both
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=procedural -Dopenreunion.cohort.seeds=100 -Dopenreunion.cohort.profile=both
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=cd -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/heldout/cohort-manifest.json -Dopenreunion.cohort.reportDir=build/reports/heldout -Dopenreunion.cohort.profile=both
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.ImprovementMatrixQualificationTest' -Dopenreunion.cohort.mediaMode=procedural
+./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.DualEditionCohortParityTest' -Dopenreunion.mediaDir=/path/to/floppy -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/heldout/cohort-manifest.json -Dopenreunion.cohort.seeds=10
 ```
+
+Routine media-free `:headless:test` also runs the deterministic Gate A/B checks (`CanonicalProfilesPlaythroughTest`, `MultiActDifferentialPersistenceTest`, parameterised across Procedural-Synthetic, Floppy, and Official English CD), clean-room frozen `v1.0.0` golden-save regression checks (`FrozenV1GoldenSaveRegressionTest`), `EXTENDED_BUILDINGS` (`> 100` facilities, `ExtendedBuildingsIntegrationTest`), and the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`).
 
 Supported system properties:
 
-- `-Dopenreunion.cohort.seeds=<N>` — number of paired seeds (default `50`)
+- `-Dopenreunion.cohort.mediaMode=cd|floppy|procedural|synthetic` — media source selection
+- `-Dopenreunion.cohort.manifest=<path>` — frozen Schema v2 manifest path (enforces `policySourceSha256` lock and held-out disjointness against `ExposedSeedsRegistry`)
+- `-Dopenreunion.cohort.seeds=<N>` — number of paired seeds (default `50` when generating inline, or subset size for `DualEditionCohortParityTest`)
 - `-Dopenreunion.cohort.profile=both|classic|enhanced` — profile selection
-- `-Dopenreunion.cohort.reportDir=<dir>` — output directory for manifest and result reports (default `headless/build/reports/qualification`)
+- `-Dopenreunion.cohort.reportDir=<dir>` — output directory for manifest and Schema v2 reports (default `headless/build/reports/qualification`)
 - `-Dopenreunion.playthrough.maxConcurrency=<N>` — worker thread override
 - `-Dopenreunion.mediaDir=<dir>` and `-Dopenreunion.cdMediaDir=<dir>` — optional real-media directories for edition-backed runs
+
+Statistical and scope limits: `CLASSIC` and `ENHANCED` share identical seeds and are never pooled into a single binomial confidence bound. One-sided 95% upper confidence bounds (`1 - 0.05^(1/n)`) apply strictly to fixed single-profile held-out splits with zero defects, anomalies, infrastructure blocks, or skips. Observing zero `ENGINE_DEFECT` verdicts under the single automated policy `LiberationPolicy-v1.1-qual` does **not** prove a defect-free engine, does **not** bound human-play failure rates, and does **not** cover the full 256-combination Improvement matrix; it complements—rather than replaces—unit/integration tests and `:lwjgl3:verifyDesktopSmokes` for desktop UI, rendering, and input behaviour.
 
 ## Diagnostics and logging
 
