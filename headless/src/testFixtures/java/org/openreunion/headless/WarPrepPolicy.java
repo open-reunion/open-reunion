@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,6 +13,7 @@ import org.openreunion.model.ResearchKnowledge;
 import org.openreunion.model.SatelliteState;
 import org.openreunion.model.StaffRole;
 import org.openreunion.model.SystemKnowledge;
+import org.openreunion.preferences.Improvement;
 import org.openreunion.session.PlaySession;
 import org.openreunion.session.command.CommandEnvelope;
 import org.openreunion.session.command.CommandSource;
@@ -69,16 +69,26 @@ public final class WarPrepPolicy {
     private static final int WAR_PREP_TARGET_HUNTERS = 60;
 
     private final CampaignPlaythroughPolicy prefix;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private int nextLandmark;
     private int placementCell;
     private boolean needUniversity;
 
     public WarPrepPolicy() {
-        prefix = new CampaignPlaythroughPolicy();
+        this(false, null);
     }
 
-    private WarPrepPolicy(WarPrepPolicy source) {
-        prefix = source.prefix.copy();
+    WarPrepPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new CampaignPlaythroughPolicy(qualificationMode, tracker);
+    }
+
+    private WarPrepPolicy(WarPrepPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
         nextLandmark = source.nextLandmark;
         placementCell = source.placementCell;
         needUniversity = source.needUniversity;
@@ -86,7 +96,11 @@ public final class WarPrepPolicy {
 
     /** Returns an independent policy holding the same retained public history, for continuing from a checkpoint. */
     public WarPrepPolicy copy() {
-        return new WarPrepPolicy(this);
+        return new WarPrepPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    WarPrepPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new WarPrepPolicy(this, sharedTracker);
     }
 
     /** Advances through the requested landmark or reports the visible condition that prevented reaching it. */
@@ -97,59 +111,89 @@ public final class WarPrepPolicy {
     /** Also stops before issuing a command at an intermediate observation matched by the caller. */
     public RunResult advanceUntil(
             PlaySession session, WarPrepLandmark target, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, target, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            WarPrepLandmark target,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
         var gateway = session.gateway();
         var projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
+            if (tracker != null) {
+                tracker.observe(projection);
+            }
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
             if (nextLandmark > target.ordinal() || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached requested observation", projection);
+                return hook.finish(true, baseCount, "Reached requested observation", projection);
             }
             WarPrepLandmark goal = LANDMARKS[nextLandmark];
-            if (commands.size() == maxSteps) {
+            if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING && target != WarPrepLandmark.CLEAN_EXIT) {
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
+            }
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String visible = projection.campaign() instanceof CampaignView.Active active
                         ? " at hour " + active.elapsedHours() + ", " + active.resources() + ", notice "
                                 + active.pendingNotice()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + visible,
                         projection);
             }
             if (goal == WarPrepLandmark.JAANOSIAN_DISTRESS_ANSWERED) {
                 var run = prefix.advanceUntil(
-                        session, CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED, pause, maxSteps - commands.size());
-                commands.addAll(run.commands());
+                        session,
+                        CampaignLandmark.JAANOSIAN_DISTRESS_ANSWERED,
+                        pause,
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = run.projection();
                 if (!run.stopped()) {
-                    return new RunResult(false, commands, run.detail(), projection);
+                    return hook.finish(false, baseCount, run.detail(), projection);
                 }
                 continue;
             }
+            var before = projection;
             var command = choose(goal, projection);
-            commands.add(command);
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            if (command instanceof GameCommand.PlaceFacility) {
+            boolean trackerRetry = tracker != null && tracker.recordCommandOutcome(command, outcome, projection);
+            boolean localSpatialRetry = !trackerRetry
+                    && command instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+                    && placementCell + 1 < PLACEMENT_COLUMNS * PLACEMENT_ROWS;
+            boolean spatialRetry = trackerRetry || localSpatialRetry;
+            hook.record(command, before, outcome, spatialRetry);
+            if (command instanceof GameCommand.PlaceFacility && !trackerRetry) {
                 if (outcome.status() == CommandStatus.APPLIED) {
                     placementCell = 0;
-                } else if (ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
-                        && placementCell + 1 < PLACEMENT_COLUMNS * PLACEMENT_ROWS) {
+                } else if (localSpatialRetry) {
                     placementCell++;
                     continue;
                 }
             }
-            if (command instanceof GameCommand.RequestCourseQuote
+            if (trackerRetry) {
+                continue;
+            }
+            if (!qualificationMode
+                    && command instanceof GameCommand.RequestCourseQuote
                     && outcome.status() == CommandStatus.REJECTED
                     && outcome.detail().contains("NO_UNIVERSITY")) {
                 needUniversity = true;
@@ -157,7 +201,7 @@ public final class WarPrepPolicy {
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }
@@ -218,9 +262,25 @@ public final class WarPrepPolicy {
         if (urgent != null) {
             return urgent;
         }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
         return switch (goal) {
             case JAANOSIAN_FELL, DEVICE_REVEALED -> {
-                long reserve = goal == WarPrepLandmark.DEVICE_REVEALED ? 65_000L : 5_000L;
+                long reserve = 5_000L;
+                if (goal == WarPrepLandmark.DEVICE_REVEALED) {
+                    int equippedHunters = DefenceSupport.findFleet(active, DefenceSupport.VANGUARD)
+                            .map(f -> DefenceSupport.fleetUnitCount(f, 0, 0))
+                            .orElse(0);
+                    if (qualificationMode) {
+                        reserve = equippedHunters < 20 ? 0L : 5_000L;
+                    } else {
+                        reserve = 65_000L;
+                    }
+                }
                 GameCommand prep = DefenceSupport.prepareHomeDefenceAndFreight(
                         active,
                         screen,
@@ -230,11 +290,12 @@ public final class WarPrepPolicy {
                         true,
                         false,
                         reserve,
-                        4);
+                        4,
+                        qualificationMode);
                 yield prep != null ? prep : waitForHour(active, screen);
             }
             case JADE_MORGRUL_CONTACTED -> dockJadeForRadioOrPrepare(active, screen);
-            case GALLEON_AND_CARRIER_READY -> prepareOutboundAndMilitary(active, screen);
+            case GALLEON_AND_CARRIER_READY -> prepareOutboundAndMilitary(projection, active, screen);
             case PHOENIX_EXPLORED -> explorePhoenixOrPrepare(active, screen);
             case CLEAN_EXIT -> exitFrom(active, screen);
             case JAANOSIAN_DISTRESS_ANSWERED -> throw new AssertionError(goal);
@@ -261,7 +322,8 @@ public final class WarPrepPolicy {
                     true,
                     false,
                     5_000L,
-                    4);
+                    4,
+                    qualificationMode);
             return prep != null ? prep : waitForHour(active, screen);
         }
         return dockJadeForRadio(active, screen);
@@ -318,7 +380,8 @@ public final class WarPrepPolicy {
                 : new GameCommand.OpenDestinationPicker();
     }
 
-    private GameCommand prepareOutboundAndMilitary(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand prepareOutboundAndMilitary(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
         var skills = active.economy().personnel().developerSkills();
         int maths = skills.getOrDefault(ResearchDiscipline.MATHEMATICS, 0);
         int phys = skills.getOrDefault(ResearchDiscipline.PHYSICS, 0);
@@ -346,7 +409,7 @@ public final class WarPrepPolicy {
             }
         }
         if (maths < 5 || phys < 5 || elec < 4) {
-            return trainDeveloperForOutbound(active, screen, maths);
+            return trainDeveloperForOutbound(projection, active, screen, maths);
         }
         if (!done(active, HYPERSPACE_DRIVE)) {
             return research(active, screen, HYPERSPACE_DRIVE, 5_000L);
@@ -403,8 +466,14 @@ public final class WarPrepPolicy {
         return prepareHomeOrWait(active, screen, 5_000L);
     }
 
-    private GameCommand trainDeveloperForOutbound(CampaignView.Active active, NavigationScreen screen, int maths) {
+    private GameCommand trainDeveloperForOutbound(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen, int maths) {
         var personnel = active.economy().personnel();
+        if (qualificationMode
+                && projection.improvementSelections().isEnabled(Improvement.UNIVERSITY_COURSES)
+                && EnhancedExerciseTracker.countFinishedPoweredUniversities(active) == 0) {
+            needUniversity = true;
+        }
         long reserve = needUniversity && !hasFacility(active, UNIVERSITY) ? 65_000L : 15_000L;
         if (DefenceSupport.isDeveloperOnCourse(personnel)) {
             return prepareHomeOrWait(active, screen, reserve);
@@ -441,6 +510,11 @@ public final class WarPrepPolicy {
             return screen == NavigationScreen.PERSONNEL
                     ? new GameCommand.ConfirmCourseQuote()
                     : new GameCommand.OpenPersonnel();
+        }
+        if (qualificationMode
+                && !EnhancedExerciseTracker.canRequestCourseQuote(
+                        projection, active, StaffRole.DEVELOPER, desiredCourse)) {
+            return prepareHomeOrWait(active, screen, reserve);
         }
         return screen == NavigationScreen.PERSONNEL
                 ? new GameCommand.RequestCourseQuote(StaffRole.DEVELOPER, desiredCourse)
@@ -548,7 +622,8 @@ public final class WarPrepPolicy {
                 true,
                 false,
                 reserveCredits,
-                4);
+                4,
+                qualificationMode);
         return prep != null ? prep : waitForHour(active, screen);
     }
 

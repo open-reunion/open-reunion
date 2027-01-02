@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Defensive space-combat roster collection now executes when entering Screen 29 rather than mid-hour inside `HourSequence`, preserving same-hour arriving defenders without phantom losses on unarmed retreat (PR #10).
+
+### Changed
+
+- Upgraded the opt-in campaign qualification harness to v2 (`LiberationPolicy-v1.1-qual`, Schema v2 reports, settled-boundary `SessionInvariantObserver`, non-circular `ExecutionOutcome × RunAdjudication` taxonomy with offline `triage.json`, `10%` stratified live `LoadSave` round-trips, `ExposedSeedsRegistry` excluding `1,430` retired seeds, and `policySourceSha256` freeze lock).
+- Added the independently generated `ProceduralSyntheticMediaFixture` (`MediaRecipe` CI proxy), parameterised Gate B (`MultiActDifferentialPersistenceTest`) across Procedural-Synthetic, English Floppy, and Official English CD editions, added two synthetic frozen `v1.0.0` golden-save regression fixtures (`FrozenV1GoldenSaveRegressionTest`), added the 3-profile headless-active Improvement matrix (`ImprovementMatrixQualificationTest`) and `EXTENDED_BUILDINGS` (`> 100` facilities) check, added the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`), and added paired Floppy ↔ Official English CD bit-identical parity verification (`DualEditionCohortParityTest`).
+- Verified the frozen `LiberationPolicy-v1.1-qual` policy on sealed `HELDOUT-v2` Official English CD (`n = 500` paired seeds, `1,000` runs): `CLASSIC 454/500 (90.8%, UCB95 0.60%)`, `ENHANCED 460/500 (92.0%, UCB95 0.60%)`, `0` engine defects, `0` unadjudicated anomalies, `0` infrastructure blocks, `0` skips, `100/100` stratified `LoadSave` seeds verified, and `10/10` (`20/20` profile pairs) bit-identical Floppy ↔ CD parity.
+
 ## [1.0.0] - 2026-12-31
 
 Initial `1.0` public release of Open Reunion:

@@ -112,7 +112,7 @@ class EndToEndCampaignPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             floppy.checkpoints + cd.checkpoints,
@@ -120,7 +120,7 @@ class EndToEndCampaignPlaythroughTest {
                 }
                 var synthetic = new Journey(context);
                 synthetic.play();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         synthetic.steps,
                         synthetic.checkpoints,

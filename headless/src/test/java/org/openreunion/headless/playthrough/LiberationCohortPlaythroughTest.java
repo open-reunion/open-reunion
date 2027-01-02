@@ -64,14 +64,14 @@ class LiberationCohortPlaythroughTest {
                 .as(cohortReport.toMarkdownSummary())
                 .hasSize(COHORT_SEEDS.size())
                 .allSatisfy(result -> {
-                    assertThat(result.classification())
-                            .isIn(PlaythroughClassification.VERIFIED, PlaythroughClassification.POLICY_FAILURE);
+                    assertThat(result.adjudication())
+                            .isIn(RunAdjudication.VERIFIED_VICTORY, RunAdjudication.INVARIANT_CLEAN_DEFEAT);
                     assertThat(result.mediaMode()).isEqualTo(PlaythroughMediaMode.SYNTHETIC);
                 });
 
         // Replay a separately winning seed strictly distinct from PRIMARY_SEED in an isolated New Game run.
         long replaySeed = cohortReport.results().stream()
-                .filter(r -> r.classification() == PlaythroughClassification.VERIFIED
+                .filter(r -> r.adjudication() == RunAdjudication.VERIFIED_VICTORY
                         && r.seed() != LiberationPlaythroughTest.PRIMARY_SEED)
                 .mapToLong(r -> r.seed())
                 .findFirst()
@@ -180,16 +180,22 @@ class LiberationCohortPlaythroughTest {
             try {
                 result = policy.advanceTo(session, LiberationLandmark.VICTORY_ENDING, 500_000);
             } catch (RuntimeException error) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
+                        0L,
+                        0,
                         "Unhandled error during liberation cohort run: " + error.getMessage(),
                         error.getMessage());
             }
             if (result.projection().health() == SessionHealth.SESSION_FAULTED) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
+                        result.commandsExecuted(),
+                        0,
                         "Session faulted during liberation cohort run: " + result.detail(),
                         result.detail());
             }
@@ -219,9 +225,18 @@ class LiberationCohortPlaythroughTest {
                             + active.economy().fleets().playerFleets().size()
                             + "]";
                 }
-                return PlaythroughScenarioResult.failed(
+                ExecutionOutcome outcome = result.projection().activeScreen() == NavigationScreen.DEFEAT_ENDING
+                        ? ExecutionOutcome.DEFEAT
+                        : ExecutionOutcome.BUDGET_EXHAUSTED;
+                RunAdjudication adjudication = outcome == ExecutionOutcome.DEFEAT
+                        ? RunAdjudication.INVARIANT_CLEAN_DEFEAT
+                        : RunAdjudication.UNADJUDICATED_ANOMALY;
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.POLICY_FAILURE,
+                        outcome,
+                        adjudication,
+                        result.commandsExecuted(),
+                        0,
                         "Did not reach VICTORY_ENDING: " + result.detail() + extra,
                         result.detail() + extra);
             }
@@ -231,9 +246,12 @@ class LiberationCohortPlaythroughTest {
                 if (exitResult.projection().health() == SessionHealth.SESSION_FAULTED
                         || !exitResult.stopped()
                         || exitResult.projection().activeScreen() != NavigationScreen.EXITED) {
-                    return PlaythroughScenarioResult.failed(
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.GAME_DEFECT,
+                            ExecutionOutcome.FAULTED,
+                            RunAdjudication.ENGINE_DEFECT,
+                            result.commandsExecuted() + exitResult.commandsExecuted(),
+                            0,
                             "Did not reach EXITED cleanly after settled victory: " + exitResult.detail(),
                             exitResult.detail());
                 }
@@ -246,7 +264,7 @@ class LiberationCohortPlaythroughTest {
                         new CohortRunTrace(
                                 List.copyOf(allCommands),
                                 session.campaignDiagnostics().orElseThrow().randomState()));
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         allCommands.size(),
                         1,
@@ -256,9 +274,12 @@ class LiberationCohortPlaythroughTest {
                                 + allCommands.size()
                                 + " cmds)");
             } catch (AssertionError | RuntimeException defect) {
-                return PlaythroughScenarioResult.failed(
+                return PlaythroughScenarioResult.adjudicated(
                         this,
-                        PlaythroughClassification.GAME_DEFECT,
+                        ExecutionOutcome.FAULTED,
+                        RunAdjudication.ENGINE_DEFECT,
+                        result.commandsExecuted(),
+                        0,
                         "Victory settlement invariant failure: " + defect.getMessage(),
                         defect.getMessage());
             }

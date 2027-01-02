@@ -151,7 +151,7 @@ class PaidColonyExpansionPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             4,
@@ -159,7 +159,7 @@ class PaidColonyExpansionPlaythroughTest {
                 }
                 var single = new Journey(context, stationExpansion);
                 single.run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, single.steps, 2, "Paid colony and Station Expansion scenario settled cleanly");
             }
         };

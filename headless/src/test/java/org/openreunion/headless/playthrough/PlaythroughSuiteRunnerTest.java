@@ -135,7 +135,7 @@ class PlaythroughSuiteRunnerTest {
                     arrived.countDown();
                     assertThat(arrived.await(5, TimeUnit.SECONDS)).isTrue();
                     Files.writeString(context.saveDir().resolve("marker.txt"), "z");
-                    return PlaythroughScenarioResult.passed(this, 3, 1, "Concurrent worker 1 passed");
+                    return PlaythroughScenarioResult.verifiedVictory(this, 3, 1, "Concurrent worker 1 passed");
                 } finally {
                     activeWorkers.decrementAndGet();
                 }
@@ -171,7 +171,7 @@ class PlaythroughSuiteRunnerTest {
                     arrived.countDown();
                     assertThat(arrived.await(5, TimeUnit.SECONDS)).isTrue();
                     Files.writeString(context.saveDir().resolve("marker.txt"), "a");
-                    return PlaythroughScenarioResult.passed(this, 5, 2, "Concurrent worker 2 passed");
+                    return PlaythroughScenarioResult.verifiedVictory(this, 5, 2, "Concurrent worker 2 passed");
                 } finally {
                     activeWorkers.decrementAndGet();
                 }
@@ -252,15 +252,14 @@ class PlaythroughSuiteRunnerTest {
                 .containsExactly("a-barrier-second", "c-missing-cd", "m-isolated-failure", "z-barrier-first");
 
         PlaythroughScenarioResult failedResult = report.results().get(2);
-        assertThat(failedResult.status()).isEqualTo(PlaythroughStatus.FAILED);
-        assertThat(failedResult.classification()).isEqualTo(PlaythroughClassification.GAME_DEFECT);
+        assertThat(failedResult.outcome()).isEqualTo(ExecutionOutcome.FAULTED);
+        assertThat(failedResult.adjudication()).isEqualTo(RunAdjudication.ENGINE_DEFECT);
         assertThat(failedResult.failureDetail()).contains("Simulated isolated defect");
         assertThat(failedResult.failureCause()).isPresent();
 
         PlaythroughScenarioResult skippedResult = report.results().get(1);
-        assertThat(skippedResult.status()).isEqualTo(PlaythroughStatus.SKIPPED);
-        assertThat(skippedResult.classification())
-                .isEqualTo(PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE);
+        assertThat(skippedResult.outcome()).isEqualTo(ExecutionOutcome.SKIPPED);
+        assertThat(skippedResult.adjudication()).isEqualTo(RunAdjudication.INFRASTRUCTURE_BLOCKED);
 
         String markdown = report.toMarkdownSummary();
         assertThat(markdown).contains("a-barrier-second", "m-isolated-failure", "z-barrier-first", "scenarioMs=");
@@ -340,7 +339,7 @@ class PlaythroughSuiteRunnerTest {
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
                 assertThat(Thread.currentThread().isInterrupted()).isFalse();
-                return PlaythroughScenarioResult.passed(this, 1, 0, "Clean pooled worker verified");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 0, "Clean pooled worker verified");
             }
         };
 
@@ -382,9 +381,9 @@ class PlaythroughSuiteRunnerTest {
         assertThat(report.passedCount()).isEqualTo(1L);
         assertThat(report.failedCount()).isEqualTo(1L);
         assertThat(report.skippedCount()).isEqualTo(1L);
-        assertThat(report.results().get(0).status()).isEqualTo(PlaythroughStatus.FAILED);
-        assertThat(report.results().get(1).status()).isEqualTo(PlaythroughStatus.PASSED);
-        assertThat(report.results().get(2).status()).isEqualTo(PlaythroughStatus.SKIPPED);
+        assertThat(report.results().get(0).outcome()).isEqualTo(ExecutionOutcome.FAULTED);
+        assertThat(report.results().get(1).outcome()).isEqualTo(ExecutionOutcome.VICTORY);
+        assertThat(report.results().get(2).outcome()).isEqualTo(ExecutionOutcome.SKIPPED);
     }
 
     @Test
@@ -541,7 +540,7 @@ class PlaythroughSuiteRunnerTest {
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) throws Exception {
                 slowStarted.countDown();
                 assertThat(releaseSlow.await(5, TimeUnit.SECONDS)).isTrue();
-                return PlaythroughScenarioResult.passed(this, 2, 1, "Slow barrier finished");
+                return PlaythroughScenarioResult.verifiedVictory(this, 2, 1, "Slow barrier finished");
             }
         };
 
@@ -569,7 +568,7 @@ class PlaythroughSuiteRunnerTest {
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) throws Exception {
                 assertThat(slowStarted.await(5, TimeUnit.SECONDS)).isTrue();
-                return PlaythroughScenarioResult.passed(this, 1, 1, "Fast worker finished");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 1, "Fast worker finished");
             }
         };
 
@@ -673,13 +672,12 @@ class PlaythroughSuiteRunnerTest {
 
         assertThat(report.wallClockMillis()).isGreaterThanOrEqualTo(0L);
         assertThat(report.parallelSpeedupRatio()).isGreaterThanOrEqualTo(0.0);
-        assertThat(report.countByClassification(PlaythroughClassification.VERIFIED))
-                .isEqualTo(1L);
-        assertThat(report.countByClassification(PlaythroughClassification.GAME_DEFECT))
-                .isEqualTo(1L);
-        assertThat(report.countByClassification(PlaythroughClassification.POLICY_FAILURE))
+        assertThat(report.countByAdjudication(RunAdjudication.VERIFIED_VICTORY)).isEqualTo(1L);
+        assertThat(report.countByAdjudication(RunAdjudication.ENGINE_DEFECT)).isEqualTo(1L);
+        assertThat(report.countByAdjudication(RunAdjudication.INVARIANT_CLEAN_DEFEAT))
                 .isZero();
-        assertThatThrownBy(() -> report.countByClassification(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> report.countByAdjudication(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> report.countByOutcome(null)).isInstanceOf(NullPointerException.class);
 
         Path failureFile = diagnosticsDir.resolve("failure-team_02-failing.json");
         assertThat(failureFile).isRegularFile();
@@ -691,8 +689,8 @@ class PlaythroughSuiteRunnerTest {
         assertThat(failureJson.requireString("scenarioId")).isEqualTo("team/02-failing");
         assertThat(failureJson.requireString("description"))
                 .isEqualTo("Fails to verify immediate diagnostic bundle persistence");
-        assertThat(failureJson.requireString("status")).isEqualTo("FAILED");
-        assertThat(failureJson.requireString("classification")).isEqualTo("GAME_DEFECT");
+        assertThat(failureJson.requireString("outcome")).isEqualTo("FAULTED");
+        assertThat(failureJson.requireString("adjudication")).isEqualTo("ENGINE_DEFECT");
         assertThat(failureJson.requireString("mediaMode")).isEqualTo("SYNTHETIC");
         assertThat(failureJson.requireLong("seed")).isEqualTo(22L);
         assertThat(failureJson.requireString("failureDetail")).contains("Simulated defect for diagnostic bundle");
@@ -755,8 +753,8 @@ class PlaythroughSuiteRunnerTest {
 
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
-                return PlaythroughScenarioResult.failed(
-                        this, PlaythroughClassification.POLICY_FAILURE, "Policy mismatch", "Expected parity");
+                return PlaythroughScenarioResult.invariantCleanDefeat(
+                        this, 0L, 0, "Invariant-clean defeat", "Expected parity");
             }
         };
 
@@ -775,7 +773,7 @@ class PlaythroughSuiteRunnerTest {
                 Files.readString(diagnosticsDir.resolve("failure-no-cause-fail.json")),
                 JsonBudget.COMMAND_RESPONSE,
                 NullPolicy.FORBID_ALL);
-        assertThat(noCauseJson.requireString("classification")).isEqualTo("POLICY_FAILURE");
+        assertThat(noCauseJson.requireString("adjudication")).isEqualTo("INVARIANT_CLEAN_DEFEAT");
         assertThat(noCauseJson.has("failureCause")).isFalse();
 
         Path blockingFile = tempDir.resolve("not-a-directory");
@@ -834,13 +832,16 @@ class PlaythroughSuiteRunnerTest {
                     releaseBlocker.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException _) {
                     blockerInterrupted.countDown();
-                    return PlaythroughScenarioResult.failed(
+                    return PlaythroughScenarioResult.adjudicated(
                             this,
-                            PlaythroughClassification.INFRASTRUCTURE_ADMISSION_FAILURE,
+                            ExecutionOutcome.FAULTED,
+                            RunAdjudication.INFRASTRUCTURE_BLOCKED,
+                            0L,
+                            0,
                             "Interrupted",
                             "Cancelled");
                 }
-                return PlaythroughScenarioResult.passed(this, 1, 0, "released");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 0, "released");
             }
         };
         PlaythroughScenario queued = new PlaythroughScenario() {
@@ -867,7 +868,7 @@ class PlaythroughSuiteRunnerTest {
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
                 queuedStarted.countDown();
-                return PlaythroughScenarioResult.passed(this, 1, 0, "should not run");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 0, "should not run");
             }
         };
 
@@ -901,24 +902,32 @@ class PlaythroughSuiteRunnerTest {
 
     @Test
     @DisplayName(
-            "PairedSeedManifest generates deterministic, unique, primary-excluded unsigned 32-bit seeds split into DEVELOPMENT and HELDOUT roles")
+            "PairedSeedManifest v2 generates deterministic, unique, excluded-disjoint unsigned 32-bit seeds split into DEVELOPMENT and HELDOUT roles")
     void pairedSeedManifestDeterminismUniquenessBoundsAndJson() throws Exception {
+        Set<Long> excluded = Set.of(808L);
+        String policySha = "a".repeat(64);
         PairedSeedManifest first = PairedSeedManifest.generate(
                 12,
                 PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE,
                 PairedSeedManifest.DEFAULT_GENERATOR_SEED,
-                Set.of(PairedSeedManifest.EXCLUDED_PRIMARY_SEED),
-                "classic-vs-enhanced");
+                excluded,
+                "classic-vs-enhanced",
+                policySha);
         PairedSeedManifest second = PairedSeedManifest.generate(
                 12,
                 PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE,
                 PairedSeedManifest.DEFAULT_GENERATOR_SEED,
-                Set.of(PairedSeedManifest.EXCLUDED_PRIMARY_SEED),
-                "classic-vs-enhanced");
+                excluded,
+                "classic-vs-enhanced",
+                policySha);
 
-        assertThat(first.manifestVersion()).isEqualTo(PairedSeedManifest.MANIFEST_VERSION);
+        assertThat(first.manifestVersion())
+                .isEqualTo(PairedSeedManifest.MANIFEST_VERSION)
+                .isEqualTo(2);
         assertThat(first.generatorSeedHex()).isEqualTo("0x4F50454E5245554E");
         assertThat(first.policyId()).isEqualTo("classic-vs-enhanced");
+        assertThat(first.policySourceSha256()).isEqualTo(policySha);
+        assertThat(first.samplingProtocol()).isEqualTo(PairedSeedManifest.SAMPLING_PROTOCOL);
         assertThat(first.developmentPrefixSize()).isEqualTo(5);
         assertThat(first.entries()).isEqualTo(second.entries()).hasSize(12);
 
@@ -926,19 +935,19 @@ class PlaythroughSuiteRunnerTest {
         for (int i = 0; i < first.entries().size(); i++) {
             PairedSeedManifest.Entry entry = first.entries().get(i);
             assertThat(entry.index()).isEqualTo(i);
-            assertThat(entry.seed()).isBetween(1L, 0xFFFF_FFFFL);
-            assertThat(entry.seed()).isNotEqualTo(PairedSeedManifest.EXCLUDED_PRIMARY_SEED);
+            assertThat(entry.seed()).isBetween(0L, 0xFFFF_FFFFL);
+            assertThat(entry.seed()).isNotEqualTo(808L);
             assertThat(entry.seedHex()).isEqualTo(String.format(Locale.ROOT, "0x%08X", entry.seed()));
             assertThat(uniqueSeeds.add(entry.seed())).isTrue();
             assertThat(entry.role()).isEqualTo(i < 5 ? CohortRole.DEVELOPMENT : CohortRole.HELDOUT);
         }
 
-        PairedSeedManifest allHeldout = PairedSeedManifest.generate(4, 0, 99L, Set.of(), "all-heldout");
+        PairedSeedManifest allHeldout = PairedSeedManifest.generate(4, 0, 99L, Set.of(), "all-heldout", policySha);
         assertThat(allHeldout.entries())
                 .extracting(PairedSeedManifest.Entry::role)
                 .containsOnly(CohortRole.HELDOUT);
 
-        PairedSeedManifest allDevelopment = PairedSeedManifest.generate(4, 4, 99L, Set.of(), "all-dev");
+        PairedSeedManifest allDevelopment = PairedSeedManifest.generate(4, 4, 99L, Set.of(), "all-dev", policySha);
         assertThat(allDevelopment.entries())
                 .extracting(PairedSeedManifest.Entry::role)
                 .containsOnly(CohortRole.DEVELOPMENT);
@@ -948,23 +957,23 @@ class PlaythroughSuiteRunnerTest {
         String jsonText = Files.readString(manifestPath);
         assertThat(jsonText).isEqualTo(first.toJson());
         var parsed = StrictJson.parseObject(jsonText, JsonBudget.COMMAND_RESPONSE, NullPolicy.FORBID_ALL);
-        assertThat(parsed.requireInt("manifestVersion")).isEqualTo(1);
+        assertThat(parsed.requireInt("manifestVersion")).isEqualTo(2);
         assertThat(parsed.requireString("generatorSeedHex")).isEqualTo("0x4F50454E5245554E");
         assertThat(parsed.requireString("policyId")).isEqualTo("classic-vs-enhanced");
+        assertThat(parsed.requireString("policySourceSha256")).isEqualTo(policySha);
+        assertThat(parsed.requireString("samplingProtocol")).isEqualTo(PairedSeedManifest.SAMPLING_PROTOCOL);
         assertThat(parsed.requireInt("developmentPrefixSize")).isEqualTo(5);
         assertThat(parsed.requireObjectList("entries")).hasSize(12);
 
-        assertThatThrownBy(() -> PairedSeedManifest.generate(0, 0, 1L, Set.of(), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(0, 0, 1L, Set.of(), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 4, 1L, Set.of(), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 4, 1L, Set.of(), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(), "  "))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(), "  ", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0L), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(-5L), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(-5L), "policy"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0x1_0000_0000L), "policy"))
+        assertThatThrownBy(() -> PairedSeedManifest.generate(3, 1, 1L, Set.of(0x1_0000_0000L), "policy", policySha))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -998,7 +1007,7 @@ class PlaythroughSuiteRunnerTest {
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
                 launchOrder.add(id);
-                return PlaythroughScenarioResult.passed(this, 1, 0, "OK");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 0, "OK");
             }
         };
     }
@@ -1027,7 +1036,7 @@ class PlaythroughSuiteRunnerTest {
 
             @Override
             public PlaythroughScenarioResult execute(PlaythroughScenarioContext context) {
-                return PlaythroughScenarioResult.passed(this, 1, 0, "OK");
+                return PlaythroughScenarioResult.verifiedVictory(this, 1, 0, "OK");
             }
         };
     }

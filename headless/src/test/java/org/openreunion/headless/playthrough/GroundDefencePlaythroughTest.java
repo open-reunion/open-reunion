@@ -193,14 +193,15 @@ class GroundDefencePlaythroughTest {
                     int cdSteps = new NaturalJourney(
                                     edition(context, dual.englishCdRoot(), PlaythroughMediaMode.ENGLISH_CD))
                             .run();
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppySteps + cdSteps,
                             2,
                             "Floppy (" + floppySteps + " cmds) & CD (" + cdSteps + " cmds) conquered Morgrul cleanly");
                 }
                 int steps = new NaturalJourney(context).run();
-                return PlaythroughScenarioResult.passed(this, steps, 2, "Synthetic campaign conquered Morgrul cleanly");
+                return PlaythroughScenarioResult.verifiedVictory(
+                        this, steps, 2, "Synthetic campaign conquered Morgrul cleanly");
             }
         };
     }
@@ -235,14 +236,14 @@ class GroundDefencePlaythroughTest {
                     int cdSteps = new ControlsJourney(
                                     edition(context, dual.englishCdRoot(), PlaythroughMediaMode.ENGLISH_CD))
                             .run();
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppySteps + cdSteps,
                             4,
                             "Floppy (" + floppySteps + ") & CD (" + cdSteps + ") ground controls passed");
                 }
                 int steps = new ControlsJourney(context).run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 4, "Synthetic ground defence bounded controls passed");
             }
         };

@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +52,7 @@ public final class PaidIntelligencePolicy {
     private static final String MIRACH = "mirach";
     private static final String PHOENIX = "phoenix";
     private static final String PHOENIX_2 = "phoenix.p2";
+    private static final String PHOENIX_3 = "phoenix.p3";
     private static final String PHOENIX_5 = "phoenix.p5";
     private static final String OBSERVATORY = "observatory";
     private static final String CONTROL_CENTRE = "control-centre";
@@ -110,28 +110,46 @@ public final class PaidIntelligencePolicy {
             7, Map.of(1, 1, 2, 2, 3, 4, 5, 9));
 
     private final MorgrulDefencePolicy prefix;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private int nextLandmark;
     private int placementCell;
     private boolean bartenderIntroducedSpy;
+    private int morgrulAttacksObserved;
+    private long lastCountedMorgrulBattleId = -1L;
     private String lastDefeatSummary = "";
     private String lastCombatSnapshot = "";
 
     public PaidIntelligencePolicy() {
-        this.prefix = new MorgrulDefencePolicy();
+        this(false, null);
     }
 
-    private PaidIntelligencePolicy(PaidIntelligencePolicy source) {
-        this.prefix = source.prefix.copy();
+    PaidIntelligencePolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new MorgrulDefencePolicy(qualificationMode, tracker);
+    }
+
+    private PaidIntelligencePolicy(PaidIntelligencePolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
         this.nextLandmark = source.nextLandmark;
         this.placementCell = source.placementCell;
         this.bartenderIntroducedSpy = source.bartenderIntroducedSpy;
+        this.morgrulAttacksObserved = source.morgrulAttacksObserved;
+        this.lastCountedMorgrulBattleId = source.lastCountedMorgrulBattleId;
         this.lastDefeatSummary = source.lastDefeatSummary;
         this.lastCombatSnapshot = source.lastCombatSnapshot;
     }
 
     /** Returns an independent copy holding identical public policy history. */
     public PaidIntelligencePolicy copy() {
-        return new PaidIntelligencePolicy(this);
+        return new PaidIntelligencePolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    PaidIntelligencePolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new PaidIntelligencePolicy(this, sharedTracker);
     }
 
     /** Advances to {@code target} or stops on exhaustion/unrecoverable rejection. */
@@ -142,24 +160,39 @@ public final class PaidIntelligencePolicy {
     /** Advances to {@code target} or until {@code pause} evaluates true on public state. */
     public RunResult advanceUntil(
             PlaySession session, PaidIntelligenceLandmark target, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, target, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            PaidIntelligenceLandmark target,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
+            observeProjection(projection);
             while (nextLandmark <= target.ordinal() && reached(LANDMARKS[nextLandmark], projection)) {
                 nextLandmark++;
             }
             if (nextLandmark > target.ordinal() || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached requested observation", projection);
+                return hook.finish(true, baseCount, "Reached requested observation", projection);
             }
             PaidIntelligenceLandmark goal = LANDMARKS[nextLandmark];
-            if (commands.size() == maxSteps) {
+            if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
+                    && target != PaidIntelligenceLandmark.CLEAN_EXIT) {
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING" + lastDefeatSummary, projection);
+            }
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String visible = projection.campaign() instanceof CampaignView.Active active
                         ? " at hour " + active.elapsedHours() + ", " + active.resources()
                                 + ", mirach="
@@ -231,9 +264,9 @@ public final class PaidIntelligencePolicy {
                                 + ", quote=" + active.economy().personnel().activeQuote()
                                 + ", notice " + active.pendingNotice()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + visible,
                         projection);
             }
@@ -242,32 +275,34 @@ public final class PaidIntelligencePolicy {
                         session,
                         MorgrulDefenceLandmark.WAVE_3_DEFENDED_SPY_UNLOCKED,
                         pause,
-                        maxSteps - commands.size());
-                commands.addAll(run.commands());
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = run.projection();
                 if (!run.stopped()) {
-                    return new RunResult(false, commands, run.detail(), projection);
+                    return hook.finish(false, baseCount, run.detail(), projection);
                 }
                 if (pause.test(projection) && !reached(goal, projection)) {
-                    return new RunResult(true, commands, run.detail(), projection);
+                    return hook.finish(true, baseCount, run.detail(), projection);
                 }
                 continue;
             }
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             var outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            if (recordCommandOutcome(command, outcome, projection)) {
+            boolean spatialRetry = recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetry);
+            if (spatialRetry) {
                 continue;
             }
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != PaidIntelligenceLandmark.CLEAN_EXIT) {
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         goal
                                 + ": Campaign exited before reaching goal after "
-                                + commands.size()
+                                + (hook.commandsExecuted() - baseCount)
                                 + " cmds (last="
                                 + command
                                 + ")"
@@ -276,7 +311,7 @@ public final class PaidIntelligencePolicy {
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }
@@ -298,7 +333,7 @@ public final class PaidIntelligencePolicy {
             return false;
         }
         return switch (goal) {
-            case WAVE_3_DEFENDED_SPY_UNLOCKED -> MorgrulDefencePolicy.reachedWave3Defended(active);
+            case WAVE_3_DEFENDED_SPY_UNLOCKED -> MorgrulDefencePolicy.reachedWave3Defended(active, true);
             case MIRACH_AND_BATTLE_TANK_READY ->
                 active.economy().starMap().systemKnowledge().getOrDefault(MIRACH, SystemKnowledge.HIDDEN)
                                 != SystemKnowledge.HIDDEN
@@ -332,6 +367,34 @@ public final class PaidIntelligencePolicy {
         return DefenceSupport.fleetUnitCount(vanguard, 0, 2) >= TARGET_DESTROYERS
                 && DefenceSupport.fleetUnitCount(vanguard, 0, 1) >= 43
                 && DefenceSupport.fleetUnitCount(vanguard, 1, 1) >= TARGET_TANKS;
+    }
+
+    private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
+        if (!(projection.campaign() instanceof CampaignView.Active active)) {
+            return;
+        }
+        if (active.storyGrade() >= 4 && morgrulAttacksObserved < 3) {
+            morgrulAttacksObserved = 3;
+        }
+        var pending = active.economy().spaceCombat().pendingEncounter();
+        if (pending.active()
+                && HOME.equals(pending.battleBodyId())
+                && "morgrul".equals(pending.attackerFactionId())
+                && pending.battleId() != lastCountedMorgrulBattleId) {
+            lastCountedMorgrulBattleId = pending.battleId();
+            morgrulAttacksObserved++;
+        }
+        var result = active.economy().spaceCombat().result();
+        if (result.active()
+                && HOME.equals(result.battleBodyId())
+                && "morgrul".equals(result.attackerFactionId())
+                && result.battleId() != lastCountedMorgrulBattleId) {
+            lastCountedMorgrulBattleId = result.battleId();
+            morgrulAttacksObserved++;
+        }
     }
 
     private GameCommand choose(PaidIntelligenceLandmark goal, SessionProjection projection) {
@@ -437,6 +500,14 @@ public final class PaidIntelligencePolicy {
         long totalReserve = Math.max(preInvasionReserve, nextInvasionReserve(active));
         long editorCreditReserve = countHomeSpaceDefenceHunters(active) < urgentHunters ? 0L : preInvasionReserve;
 
+        // Complete any in-flight Enhanced overlay before sibling helpers can cancel it.
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
+
         // Complete any open manufacturing, course quote, colonisation, or carrier deployment overlays cleanly first.
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
             return finishManufacturingEditor(active, editor, editorCreditReserve);
@@ -457,7 +528,7 @@ public final class PaidIntelligencePolicy {
                         .map(f -> HOME.equals(f.targetBodyId()) && f.status() == FleetStatus.DOCKED)
                         .orElse(true)) {
             GameCommand homeDefenceFirst = DefenceSupport.prepareHomeDefenceAndFreight(
-                    active, screen, placementCell, 9, desiredHunters, true, false, 0L, 8);
+                    active, screen, placementCell, 9, desiredHunters, true, false, 0L, 8, qualificationMode);
             if (homeDefenceFirst != null) {
                 return homeDefenceFirst;
             }
@@ -479,7 +550,7 @@ public final class PaidIntelligencePolicy {
             }
             return new GameCommand.ReturnToCommandRoom();
         }
-        if (goal == PaidIntelligenceLandmark.MIRACH_AND_BATTLE_TANK_READY
+        if ((goal == PaidIntelligenceLandmark.MIRACH_AND_BATTLE_TANK_READY || qualificationMode)
                 && !DefenceSupport.done(active, BATTLE_TANK)) {
             GameCommand phelonianCmd = contactPheloniansForBattleTank(active, screen);
             if (phelonianCmd != null) {
@@ -499,9 +570,24 @@ public final class PaidIntelligencePolicy {
             if (intelTechCmd != null) {
                 return intelTechCmd;
             }
-            GameCommand staffCmd = maintainSeniorAdvisors(active, screen, placementCell, true, phelReserve);
+            GameCommand staffCmd = maintainSeniorAdvisors(projection, active, screen, placementCell, true, phelReserve);
             if (staffCmd != null) {
                 return staffCmd;
+            }
+            if (qualificationMode && tracker != null && active.resources().credits() >= 90_000L) {
+                boolean phelKnownOrTankDone = DefenceSupport.done(active, BATTLE_TANK)
+                        || active.economy().diplomacy().contactedFactions().stream()
+                                .anyMatch(f -> "phelonian".equals(f.factionId()));
+                if (phelKnownOrTankDone) {
+                    GameCommand stationCmd = tracker.maybeExpandApolloMinerStation(projection, active, screen, 15_000L);
+                    if (stationCmd != null) {
+                        return stationCmd;
+                    }
+                    GameCommand routeCmd = tracker.maybeStartApolloTradeRoute(projection, active, screen);
+                    if (routeCmd != null) {
+                        return routeCmd;
+                    }
+                }
             }
             GameCommand penelopeColonyCmd = maintainSingleRemoteColony(active, screen, PENELOPE);
             if (penelopeColonyCmd != null) {
@@ -510,6 +596,12 @@ public final class PaidIntelligencePolicy {
             GameCommand carrierCmd = manageCarrierRecon(active, screen, phelReserve);
             if (carrierCmd != null) {
                 return carrierCmd;
+            }
+            if (qualificationMode) {
+                GameCommand kallCmd = contactKallForStarfighters(active, screen);
+                if (kallCmd != null) {
+                    return kallCmd;
+                }
             }
             GameCommand envoyCmd = managePenelopeAndExplorer1(active, screen);
             if (envoyCmd != null) {
@@ -529,9 +621,16 @@ public final class PaidIntelligencePolicy {
                 return invasionCmd;
             }
         } else {
-            GameCommand staffCmd = maintainSeniorAdvisors(active, screen, placementCell, false, phelReserve);
+            GameCommand staffCmd =
+                    maintainSeniorAdvisors(projection, active, screen, placementCell, false, phelReserve);
             if (staffCmd != null) {
                 return staffCmd;
+            }
+            if (qualificationMode) {
+                GameCommand kallCmd = contactKallForStarfighters(active, screen);
+                if (kallCmd != null) {
+                    return kallCmd;
+                }
             }
             GameCommand envoyCmd = managePenelopeAndExplorer1(active, screen);
             if (envoyCmd != null) {
@@ -547,7 +646,7 @@ public final class PaidIntelligencePolicy {
             targetHunters = 0;
         }
         GameCommand prepCmd = DefenceSupport.prepareHomeDefenceAndFreight(
-                active, screen, placementCell, 9, targetHunters, true, false, reserve, 8);
+                active, screen, placementCell, 9, targetHunters, true, false, reserve, 8, qualificationMode);
         if (prepCmd != null) {
             return prepCmd;
         }
@@ -614,6 +713,47 @@ public final class PaidIntelligencePolicy {
             return new GameCommand.CloseLocalDialogue();
         }
         return new GameCommand.OpenLocalActor(bartenderIntroducedSpy ? LocalActor.SPY : LocalActor.BARTENDER);
+    }
+
+    /**
+     * Contacts the Kall at {@code phoenix.p3} with {@code Jade Envoy} (a {@code TRADE} ship, since {@code CARRIER}
+     * fleets cannot trigger {@code FirstContactNotification} per {@code HourSequence}) whenever Starfighter knowledge
+     * is still {@code UNKNOWN}, after Phelonian contact is satisfied or not yet ready.
+     */
+    private static GameCommand contactKallForStarfighters(CampaignView.Active active, NavigationScreen screen) {
+        if (DefenceSupport.knowledge(active, DefenceSupport.STARFIGHTER) != ResearchKnowledge.UNKNOWN) {
+            return null;
+        }
+        boolean kallContacted =
+                active.economy().diplomacy().contactedFactions().stream().anyMatch(f -> "kall".equals(f.factionId()));
+        if (kallContacted) {
+            return null;
+        }
+        boolean phelonianContacted = active.economy().diplomacy().contactedFactions().stream()
+                .anyMatch(f -> "phelonian".equals(f.factionId()));
+        // Prioritise Phelonian contact first when phoenix.p5 is already known so Kall timers never cut it off.
+        if (!phelonianContacted && knownBody(active, PHOENIX_5).isPresent()) {
+            return null;
+        }
+        PlayerFleetView envoy = DefenceSupport.findFleet(active, ENVOY).orElse(null);
+        if (envoy != null
+                && DefenceSupport.fleetUnitCount(envoy, 0, 3) > 0
+                && !DefenceSupport.isInTransit(envoy)
+                && knownBody(active, PHOENIX_3).isPresent()) {
+            if (!PHOENIX_3.equals(envoy.targetBodyId())) {
+                return travelInterstellarToBody(active, screen, envoy, PHOENIX, PHOENIX_3);
+            }
+            return null;
+        }
+        PlayerFleetView pathfinder =
+                DefenceSupport.findFleet(active, PATHFINDER).orElse(null);
+        if (pathfinder != null
+                && !DefenceSupport.isInTransit(pathfinder)
+                && knownBody(active, PHOENIX_3).isEmpty()
+                && !PHOENIX_3.equals(pathfinder.targetBodyId())) {
+            return travelInterstellarToBody(active, screen, pathfinder, PHOENIX, PHOENIX_3);
+        }
+        return null;
     }
 
     private GameCommand contactPheloniansForBattleTank(CampaignView.Active active, NavigationScreen screen) {
@@ -774,7 +914,8 @@ public final class PaidIntelligencePolicy {
         return deployViaStarMap(active, screen, systemId, bodyId, new GameCommand.DeployCarriedSatellite(bodyId));
     }
 
-    private static GameCommand maintainSeniorAdvisors(
+    private GameCommand maintainSeniorAdvisors(
+            SessionProjection projection,
             CampaignView.Active active,
             NavigationScreen screen,
             int placementCell,
@@ -821,6 +962,9 @@ public final class PaidIntelligencePolicy {
                 && active.economy().research().activeInventionId().isEmpty()
                 && !courseOccupied
                 && !quoteActive
+                && (!qualificationMode
+                        || EnhancedExerciseTracker.canRequestCourseQuote(
+                                projection, active, StaffRole.DEVELOPER, desiredCourse))
                 && credits >= 80_000L + creditReserve) {
             GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
             if (cleared != null) {
@@ -834,10 +978,12 @@ public final class PaidIntelligencePolicy {
     }
 
     boolean recordCommandOutcome(GameCommand command, CommandOutcome outcome, SessionProjection projection) {
+        boolean trackerRetry = tracker != null && tracker.recordCommandOutcome(command, outcome, projection);
         if (command instanceof GameCommand.PlaceFacility) {
             if (outcome.status() == CommandStatus.APPLIED) {
                 placementCell = 0;
-            } else if (ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+            } else if (!trackerRetry
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
                     && placementCell + 1 < PLACEMENT_SLOTS) {
                 placementCell++;
                 return true;
@@ -849,20 +995,39 @@ public final class PaidIntelligencePolicy {
                 && activeBeforeLocalActor(projection)) {
             bartenderIntroducedSpy = true;
         }
-        return false;
+        return trackerRetry;
+    }
+
+    GameCommand maintainHomeAndColonyInfrastructure(
+            SessionProjection projection,
+            CampaignView.Active active,
+            NavigationScreen screen,
+            long creditReserve,
+            int targetHomeHunters) {
+        return maintainInfrastructure(projection, active, screen, creditReserve, targetHomeHunters, true);
     }
 
     GameCommand maintainHomeAndColonyInfrastructure(
             CampaignView.Active active, NavigationScreen screen, long creditReserve, int targetHomeHunters) {
-        return maintainInfrastructure(active, screen, creditReserve, targetHomeHunters, true);
+        return maintainInfrastructure(null, active, screen, creditReserve, targetHomeHunters, true);
+    }
+
+    GameCommand maintainColonyInfrastructureWithoutCarrier(
+            SessionProjection projection,
+            CampaignView.Active active,
+            NavigationScreen screen,
+            long creditReserve,
+            int targetHomeHunters) {
+        return maintainInfrastructure(projection, active, screen, creditReserve, targetHomeHunters, false);
     }
 
     GameCommand maintainColonyInfrastructureWithoutCarrier(
             CampaignView.Active active, NavigationScreen screen, long creditReserve, int targetHomeHunters) {
-        return maintainInfrastructure(active, screen, creditReserve, targetHomeHunters, false);
+        return maintainInfrastructure(null, active, screen, creditReserve, targetHomeHunters, false);
     }
 
     private GameCommand maintainInfrastructure(
+            SessionProjection projection,
             CampaignView.Active active,
             NavigationScreen screen,
             long creditReserve,
@@ -876,7 +1041,8 @@ public final class PaidIntelligencePolicy {
         if (intelTechCmd != null) {
             return intelTechCmd;
         }
-        GameCommand staffCmd = maintainSeniorAdvisors(active, screen, placementCell, true, creditReserve);
+        GameCommand staffCmd =
+                maintainSeniorAdvisors(projection, active, screen, placementCell, projection != null, creditReserve);
         if (staffCmd != null) {
             return staffCmd;
         }
@@ -888,6 +1054,12 @@ public final class PaidIntelligencePolicy {
             GameCommand carrierCmd = manageCarrierRecon(active, screen, creditReserve);
             if (carrierCmd != null) {
                 return carrierCmd;
+            }
+            if (qualificationMode) {
+                GameCommand kallCmd = contactKallForStarfighters(active, screen);
+                if (kallCmd != null) {
+                    return kallCmd;
+                }
             }
             GameCommand envoyCmd = managePenelopeAndExplorer1(active, screen);
             if (envoyCmd != null) {
@@ -904,7 +1076,7 @@ public final class PaidIntelligencePolicy {
         }
         int neededHunters = countHomeSpaceDefenceHunters(active) < targetHomeHunters ? targetHomeHunters : 0;
         return DefenceSupport.prepareHomeDefenceAndFreight(
-                active, screen, placementCell, 9, neededHunters, true, false, creditReserve, 8);
+                active, screen, placementCell, 9, neededHunters, true, false, creditReserve, 8, qualificationMode);
     }
 
     static int desiredDeveloperCourse(CampaignView.Active active) {
@@ -1076,9 +1248,18 @@ public final class PaidIntelligencePolicy {
             }
         }
 
-        boolean shouldLoadSpySat =
-                needSpySatDeploy && carriedSpySat == 0 && DefenceSupport.stock(active, SPY_SATELLITE) > 0;
-        boolean shouldLoadSpyShip = needSpyShipDeploy
+        int carriers = DefenceSupport.fleetUnitCount(pathfinder, 0, 0);
+        int totalCarriedPayloads = DefenceSupport.fleetAttachmentCount(pathfinder, 0, 0, 0)
+                + carriedSpySat
+                + carriedSpyShip
+                + DefenceSupport.fleetAttachmentCount(pathfinder, 0, 0, 3);
+        boolean hasPayloadRoom = !qualificationMode || totalCarriedPayloads < carriers;
+        boolean shouldLoadSpySat = hasPayloadRoom
+                && needSpySatDeploy
+                && carriedSpySat == 0
+                && DefenceSupport.stock(active, SPY_SATELLITE) > 0;
+        boolean shouldLoadSpyShip = hasPayloadRoom
+                && needSpyShipDeploy
                 && carriedSpyShip == 0
                 && DefenceSupport.stock(active, SPY_SHIP) > 0
                 && (!needSpySatDeploy || carriedSpySat > 0 || !HOME.equals(pathfinder.targetBodyId()));
@@ -1418,7 +1599,7 @@ public final class PaidIntelligencePolicy {
         return null;
     }
 
-    private static GameCommand prepareAndDeployInvasionFleet(
+    private GameCommand prepareAndDeployInvasionFleet(
             CampaignView.Active active, NavigationScreen screen, boolean allowJump, long creditReserve) {
         if (DefenceSupport.knowledge(active, DESTROYER) == ResearchKnowledge.UNKNOWN
                 && !DefenceSupport.done(active, SPACE_STATION)
@@ -1674,7 +1855,7 @@ public final class PaidIntelligencePolicy {
         return null;
     }
 
-    private static GameCommand equipVanguardForInvasion(
+    private GameCommand equipVanguardForInvasion(
             CampaignView.Active active, NavigationScreen screen, PlayerFleetView vanguard) {
         int tgtDest = targetDestroyers(active);
         int tgtSf = targetStarfighters(active);
@@ -1940,7 +2121,7 @@ public final class PaidIntelligencePolicy {
         return deployCmd;
     }
 
-    private static GameCommand toggleLaunchOrDock(CampaignView.Active active, NavigationScreen screen, String fleetId) {
+    static GameCommand toggleLaunchOrDock(CampaignView.Active active, NavigationScreen screen, String fleetId) {
         GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
         if (cleared != null) {
             return cleared;
@@ -2052,7 +2233,7 @@ public final class PaidIntelligencePolicy {
         return null;
     }
 
-    private static boolean needsPriorityInvasionHardware(CampaignView.Active active) {
+    private boolean needsPriorityInvasionHardware(CampaignView.Active active) {
         if (DefenceSupport.done(active, SPACE_STATION)
                 && DefenceSupport.stock(active, SPACE_STATION) == 0
                 && DefenceSupport.queue(active, SPACE_STATION) == 0) {
@@ -2089,17 +2270,20 @@ public final class PaidIntelligencePolicy {
         return missiles < ((4 * tgtDest) + tgtSf);
     }
 
-    private static long morgrulAttackCount(CampaignView.Active active) {
+    private long morgrulAttackCount(CampaignView.Active active) {
+        if (qualificationMode) {
+            return morgrulAttacksObserved;
+        }
         return active.economy().messages().stream()
                 .filter(m -> "FOREIGN_ATTACK".equals(m.kind()) && "morgrul".equals(m.subjectId()))
                 .count();
     }
 
-    private static int targetDestroyers(CampaignView.Active active) {
+    private int targetDestroyers(CampaignView.Active active) {
         return morgrulAttackCount(active) < 4 ? PRE_WAVE_6_DESTROYERS : TARGET_DESTROYERS;
     }
 
-    private static int targetStarfighters(CampaignView.Active active) {
+    private int targetStarfighters(CampaignView.Active active) {
         return morgrulAttackCount(active) < 4 ? PRE_WAVE_6_STARFIGHTERS : POST_WAVE_6_STARFIGHTERS;
     }
 
@@ -2188,7 +2372,7 @@ public final class PaidIntelligencePolicy {
         return reserve;
     }
 
-    static long nextInvasionReserve(CampaignView.Active active) {
+    long nextInvasionReserve(CampaignView.Active active) {
         long reserve = 0L;
         if (!hasFacility(active, HOME, UNIVERSITY) && desiredDeveloperCourse(active) > 0) {
             reserve = Math.max(reserve, 53_000L);
@@ -2214,7 +2398,7 @@ public final class PaidIntelligencePolicy {
         return reserve;
     }
 
-    private static long nextCreditReserve(CampaignView.Active active, int urgentHunters) {
+    private long nextCreditReserve(CampaignView.Active active, int urgentHunters) {
         if (countHomeSpaceDefenceHunters(active) < urgentHunters) {
             return 0L;
         }

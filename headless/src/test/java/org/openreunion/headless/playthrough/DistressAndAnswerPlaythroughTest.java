@@ -161,7 +161,7 @@ class DistressAndAnswerPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             4,
@@ -169,7 +169,7 @@ class DistressAndAnswerPlaythroughTest {
                 }
                 var single = new Journey(context, branch);
                 single.run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, single.steps, 2, "Distress and Talk 4 (" + branch + ") settled cleanly");
             }
         };

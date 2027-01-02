@@ -28,7 +28,7 @@ final class MediaEditionSupport {
         return switch (mode) {
             case FLOPPY -> resolveFloppyDir();
             case ENGLISH_CD -> resolveEnglishCdDir();
-            case SYNTHETIC, DUAL_EDITION ->
+            case SYNTHETIC, PROCEDURAL_SYNTHETIC, DUAL_EDITION ->
                 throw new IllegalArgumentException("Single media directory requested for mode: " + mode);
         };
     }
@@ -36,7 +36,7 @@ final class MediaEditionSupport {
     /** Returns {@code true} when the requested original media directory is configured and exists on disk. */
     static boolean isAvailable(PlaythroughMediaMode mode) {
         return switch (mode) {
-            case SYNTHETIC -> true;
+            case SYNTHETIC, PROCEDURAL_SYNTHETIC -> true;
             case FLOPPY -> OriginalMediaTestPaths.existingFloppyDir().isPresent();
             case ENGLISH_CD -> OriginalMediaTestPaths.existingEnglishCdDir().isPresent();
             case DUAL_EDITION ->

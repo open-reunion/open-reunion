@@ -196,7 +196,7 @@ class WarPrepPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus|commandRoomHologramCue|commandRoomHologramVecOrdinal)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             floppy.observations.size() + cd.observations.size(),
@@ -204,7 +204,7 @@ class WarPrepPlaythroughTest {
                 }
                 var single = new NaturalJourney(context);
                 single.run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this,
                         single.steps,
                         single.observations.size(),
@@ -248,7 +248,7 @@ class WarPrepPlaythroughTest {
                             .ignoringFieldsMatchingRegexes(
                                     ".*(sessionId|mediaState|campaignId|lastCommandElapsedHours|saveRequestStatus|commandRoomHologramCue|commandRoomHologramVecOrdinal)")
                             .isEqualTo(floppy.observations);
-                    return PlaythroughScenarioResult.passed(
+                    return PlaythroughScenarioResult.verifiedVictory(
                             this,
                             floppy.steps + cd.steps,
                             floppy.observations.size() + cd.observations.size(),
@@ -256,7 +256,7 @@ class WarPrepPlaythroughTest {
                 }
                 var single = new ControlsJourney(context);
                 single.run();
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, single.steps, single.observations.size(), "Bounded war-prep controls passed cleanly");
             }
         };

@@ -85,6 +85,8 @@ public final class LeagueResolutionPolicy {
     private final boolean eranAlliance;
     private final AntaresAndLeaguePolicy prefix;
     private final PaidIntelligencePolicy infraHelper;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean prefixSettled;
 
     /** Creates the default League-resolution policy with Eran Undorling alliance enabled. */
@@ -104,6 +106,14 @@ public final class LeagueResolutionPolicy {
      * @param eranAlliance whether to settle the Eran Menu 2 alliance before recon and invasion
      */
     public LeagueResolutionPolicy(List<String> conquestOrder, boolean eranAlliance) {
+        this(conquestOrder, eranAlliance, false, null);
+    }
+
+    LeagueResolutionPolicy(
+            List<String> conquestOrder,
+            boolean eranAlliance,
+            boolean qualificationMode,
+            EnhancedExerciseTracker tracker) {
         Objects.requireNonNull(conquestOrder, "conquestOrder");
         if (conquestOrder.isEmpty()) {
             throw new IllegalArgumentException("conquestOrder must not be empty");
@@ -126,21 +136,29 @@ public final class LeagueResolutionPolicy {
         }
         this.conquestOrder = List.copyOf(conquestOrder);
         this.eranAlliance = eranAlliance;
-        this.prefix = new AntaresAndLeaguePolicy();
-        this.infraHelper = new PaidIntelligencePolicy();
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.prefix = new AntaresAndLeaguePolicy(qualificationMode, tracker);
+        this.infraHelper = new PaidIntelligencePolicy(qualificationMode, tracker);
     }
 
-    private LeagueResolutionPolicy(LeagueResolutionPolicy source) {
+    private LeagueResolutionPolicy(LeagueResolutionPolicy source, EnhancedExerciseTracker sharedTracker) {
         this.conquestOrder = source.conquestOrder;
         this.eranAlliance = source.eranAlliance;
-        this.prefix = source.prefix.copy();
-        this.infraHelper = source.infraHelper.copy();
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.prefix = source.prefix.copy(sharedTracker);
+        this.infraHelper = source.infraHelper.copy(sharedTracker);
         this.prefixSettled = source.prefixSettled;
     }
 
     /** Returns an independent copy preserving exact public policy progression state. */
     public LeagueResolutionPolicy copy() {
-        return new LeagueResolutionPolicy(this);
+        return new LeagueResolutionPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    LeagueResolutionPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new LeagueResolutionPolicy(this, sharedTracker);
     }
 
     /**
@@ -156,29 +174,42 @@ public final class LeagueResolutionPolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, LeagueResolutionLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            LeagueResolutionLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps < 1) {
             throw new IllegalArgumentException("maxSteps must be positive");
         }
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         var recentCmds = new java.util.ArrayDeque<String>();
         while (true) {
+            if (tracker != null) {
+                tracker.observe(projection);
+            }
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != LeagueResolutionLandmark.CLEAN_EXIT) {
-                return new RunResult(false, commands, goal + ": Reached DEFEAT_ENDING", projection);
+                return hook.finish(false, baseCount, goal + ": Reached DEFEAT_ENDING", projection);
             }
-            if (commands.size() >= maxSteps) {
-                return new RunResult(
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + diagnosticTail(projection) + " recent=" + recentCmds,
                         projection);
             }
@@ -189,25 +220,25 @@ public final class LeagueResolutionPolicy {
                     AntaresAndLeagueLandmark prefixGoal = eranAlliance
                             ? AntaresAndLeagueLandmark.ERAN_DEAL_SETTLED
                             : AntaresAndLeagueLandmark.LEAGUE_CONTACTED_AND_TIP_PAID;
-                    RunResult prefixRun = prefix.advanceUntil(session, prefixGoal, pause, maxSteps - commands.size());
-                    commands.addAll(prefixRun.commands());
+                    RunResult prefixRun = prefix.advanceUntil(
+                            session, prefixGoal, pause, hook.remainingDelegateSteps(baseCount, maxSteps), hook);
                     projection = prefixRun.projection();
                     if (!prefixRun.stopped()) {
-                        return new RunResult(false, commands, prefixRun.detail(), projection);
+                        return hook.finish(false, baseCount, prefixRun.detail(), projection);
                     }
                     if (pause.test(projection)) {
-                        return new RunResult(true, commands, "Paused before " + goal, projection);
+                        return hook.finish(true, baseCount, "Paused before " + goal, projection);
                     }
                     prefixSettled = true;
                     if (reached(goal, projection)) {
-                        return new RunResult(true, commands, "Reached " + goal, projection);
+                        return hook.finish(true, baseCount, "Reached " + goal, projection);
                     }
                     continue;
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             recentCmds.addLast(command.toString());
             if (recentCmds.size() > 8) {
                 recentCmds.removeFirst();
@@ -215,18 +246,17 @@ public final class LeagueResolutionPolicy {
             CommandOutcome outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             projection = outcome.projection();
-            infraHelper.recordCommandOutcome(command, outcome, projection);
+            boolean spatialRetry = infraHelper.recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetry);
+            if (outcome.status() == CommandStatus.REJECTED && spatialRetry) {
+                continue;
+            }
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != LeagueResolutionLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                if (command instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())) {
-                    continue;
-                }
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }
@@ -448,6 +478,12 @@ public final class LeagueResolutionPolicy {
             GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
             return cleared != null ? cleared : DefenceSupport.waitForHour(active, screen);
         }
+        if (qualificationMode && tracker != null) {
+            GameCommand pendingOverlay = tracker.finishPendingEnhancedOverlay(projection, active, screen);
+            if (pendingOverlay != null) {
+                return pendingOverlay;
+            }
+        }
         if (active.economy().manufacturing().editor() instanceof ActiveManufacturingEditorView.Open editor) {
             return finishManufacturingEditor(active, editor);
         }
@@ -468,19 +504,35 @@ public final class LeagueResolutionPolicy {
             return envoyPark;
         }
 
-        GameCommand aircraftTech = ensureAircraftResearch(active, screen);
+        GameCommand aircraftTech = ensureAircraftResearch(projection, active, screen);
         if (aircraftTech != null) {
             return aircraftTech;
         }
+
+        if (qualificationMode
+                && tracker != null
+                && (DefenceSupport.done(active, AIRCRAFT)
+                        || !active.economy().research().activeInventionId().isEmpty()
+                        || active.economy().personnel().courses().size() == 1)) {
+            GameCommand uniCmd = tracker.maybeRunConcurrentUniversityCourse(projection, active, screen, 80_000L);
+            if (uniCmd != null) {
+                return uniCmd;
+            }
+        }
+
+        boolean savingForCourses =
+                qualificationMode && tracker != null && tracker.isSavingForConcurrentCourses(projection, active);
 
         GameCommand reconCmd = manageLeagueSpyRecon(active, screen);
         if (reconCmd != null) {
             return reconCmd;
         }
 
-        GameCommand assaultCmd = manageStrikeRefitAndInvasion(active, screen);
-        if (assaultCmd != null) {
-            return assaultCmd;
+        if (!savingForCourses) {
+            GameCommand assaultCmd = manageStrikeRefitAndInvasion(active, screen);
+            if (assaultCmd != null) {
+                return assaultCmd;
+            }
         }
 
         GameCommand haulerCmd = haulApolloEnergon(active, screen);
@@ -491,8 +543,11 @@ public final class LeagueResolutionPolicy {
         long infraReserve = active.resources().credits() >= 320_000L && !FIGHTER_HIGH.equals(fighterAppointment(active))
                 ? FIGHTER_HIGH_COST
                 : 30_000L;
+        if (savingForCourses) {
+            infraReserve = Math.max(infraReserve, 200_000L);
+        }
         GameCommand infra = infraHelper.maintainColonyInfrastructureWithoutCarrier(
-                active, screen, infraReserve, TARGET_HOME_HUNTERS);
+                projection, active, screen, infraReserve, TARGET_HOME_HUNTERS);
         return infra != null ? infra : DefenceSupport.waitForHour(active, screen);
     }
 
@@ -553,7 +608,9 @@ public final class LeagueResolutionPolicy {
 
     private static GameCommand haulApolloEnergon(CampaignView.Active active, NavigationScreen screen) {
         PlayerFleetView hauler = DefenceSupport.findFleet(active, HAULER).orElse(null);
-        if (hauler == null || DefenceSupport.isInTransit(hauler)) {
+        if (hauler == null
+                || DefenceSupport.isInTransit(hauler)
+                || EnhancedExerciseTracker.isTradeRouteActive(hauler)) {
             return null;
         }
         CampaignResources homeOres =
@@ -591,7 +648,8 @@ public final class LeagueResolutionPolicy {
         return null;
     }
 
-    private GameCommand ensureAircraftResearch(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand ensureAircraftResearch(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
         if (!eranAlliance || DefenceSupport.done(active, AIRCRAFT)) {
             return null;
         }
@@ -613,6 +671,11 @@ public final class LeagueResolutionPolicy {
                 && !DefenceSupport.isDeveloperOnCourse(active.economy().personnel())
                 && !(active.economy().personnel().activeQuote() instanceof ActiveCourseQuoteView.Quoted)
                 && active.resources().credits() >= 60_000L) {
+            if (qualificationMode
+                    && !EnhancedExerciseTracker.canRequestCourseQuote(
+                            projection, active, StaffRole.DEVELOPER, neededCourse)) {
+                return null;
+            }
             GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
             if (cleared != null) {
                 return cleared;
@@ -1260,7 +1323,9 @@ public final class LeagueResolutionPolicy {
         }
         boolean eliminatedInMessages = active.economy().messages().stream()
                 .anyMatch(m -> "FACTION_ELIMINATED".equals(m.kind()) && factionId.equals(m.subjectId()));
-        return !eliminatedInMessages && !isFactionContacted(active, factionId);
+        boolean eliminatedByView = active.economy().diplomacy().contactedFactions().stream()
+                .anyMatch(f -> factionId.equals(f.factionId()) && !f.alive());
+        return !eliminatedInMessages && !eliminatedByView && !isFactionContacted(active, factionId);
     }
 
     private static boolean isFactionContacted(CampaignView.Active active, String factionId) {

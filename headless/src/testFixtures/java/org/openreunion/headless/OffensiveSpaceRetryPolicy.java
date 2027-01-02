@@ -1,6 +1,5 @@
 package org.openreunion.headless;
 
-import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -52,6 +51,8 @@ public final class OffensiveSpaceRetryPolicy {
     private static final int MIN_POST_LOSS_PAID_ORDERS = 2;
 
     private final PaidIntelligencePolicy paidIntel;
+    private final boolean qualificationMode;
+    private final EnhancedExerciseTracker tracker;
     private boolean mirachReconCompleted;
     private boolean homeInvasionStagingReady;
     private long activeMirachBattleId;
@@ -68,11 +69,19 @@ public final class OffensiveSpaceRetryPolicy {
 
     /** Creates a policy starting before initial spy reconnaissance with fresh internal progression state. */
     public OffensiveSpaceRetryPolicy() {
-        this.paidIntel = new PaidIntelligencePolicy();
+        this(false, null);
     }
 
-    private OffensiveSpaceRetryPolicy(OffensiveSpaceRetryPolicy source) {
-        this.paidIntel = source.paidIntel.copy();
+    OffensiveSpaceRetryPolicy(boolean qualificationMode, EnhancedExerciseTracker tracker) {
+        this.qualificationMode = qualificationMode;
+        this.tracker = tracker;
+        this.paidIntel = new PaidIntelligencePolicy(qualificationMode, tracker);
+    }
+
+    private OffensiveSpaceRetryPolicy(OffensiveSpaceRetryPolicy source, EnhancedExerciseTracker sharedTracker) {
+        this.qualificationMode = source.qualificationMode;
+        this.tracker = sharedTracker;
+        this.paidIntel = source.paidIntel.copy(sharedTracker);
         this.mirachReconCompleted = source.mirachReconCompleted;
         this.homeInvasionStagingReady = source.homeInvasionStagingReady;
         this.activeMirachBattleId = source.activeMirachBattleId;
@@ -90,7 +99,11 @@ public final class OffensiveSpaceRetryPolicy {
 
     /** Returns an independent copy preserving exact public observation history. */
     public OffensiveSpaceRetryPolicy copy() {
-        return new OffensiveSpaceRetryPolicy(this);
+        return new OffensiveSpaceRetryPolicy(this, tracker != null ? tracker.copy() : null);
+    }
+
+    OffensiveSpaceRetryPolicy copy(EnhancedExerciseTracker sharedTracker) {
+        return new OffensiveSpaceRetryPolicy(this, sharedTracker);
     }
 
     /**
@@ -106,28 +119,38 @@ public final class OffensiveSpaceRetryPolicy {
      */
     public RunResult advanceUntil(
             PlaySession session, OffensiveSpaceRetryLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    RunResult advanceUntil(
+            PlaySession session,
+            OffensiveSpaceRetryLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
 
         var gateway = session.gateway();
         SessionProjection projection = gateway.readProjection();
-        var commands = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         while (true) {
             observeProjection(projection);
             if (reached(goal, projection) || pause.test(projection)) {
-                return new RunResult(true, commands, "Reached " + goal, projection);
+                return hook.finish(true, baseCount, "Reached " + goal, projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING
                     && goal != OffensiveSpaceRetryLandmark.CLEAN_EXIT
                     && projection.campaign() instanceof CampaignView.Active activeDefeat) {
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         goal + ": Reached DEFEAT_ENDING " + defeatDiagnostics(activeDefeat, lastSpaceCombatSnapshot),
                         projection);
             }
-            if (commands.size() >= maxSteps) {
+            if (hook.remainingSteps(baseCount, maxSteps) == 0L) {
                 String diag = projection.campaign() instanceof CampaignView.Active a
                         ? " stage[b1=" + battle1DefeatEndedToStarMap
                                 + ", dock=" + recalledAndDockedAtHome
@@ -152,9 +175,9 @@ public final class OffensiveSpaceRetryPolicy {
                                 + " res="
                                 + a.resources()
                         : "";
-                return new RunResult(
+                return hook.finish(
                         false,
-                        commands,
+                        baseCount,
                         "Step budget exhausted before " + goal + " on " + projection.activeScreen() + diag,
                         projection);
             }
@@ -171,14 +194,14 @@ public final class OffensiveSpaceRetryPolicy {
                         session,
                         PaidIntelligenceLandmark.MIRACH_SPY_RECON_AND_EXPLORER1_READY,
                         pause,
-                        maxSteps - commands.size());
-                commands.addAll(prefixRun.commands());
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = prefixRun.projection();
                 if (!prefixRun.stopped()) {
-                    return new RunResult(false, commands, prefixRun.detail(), projection);
+                    return hook.finish(false, baseCount, prefixRun.detail(), projection);
                 }
                 observeProjection(projection);
-                if (!prefixRun.commands().isEmpty()) {
+                if (prefixRun.commandsExecuted() > 0L) {
                     continue;
                 }
                 mirachReconCompleted = true;
@@ -195,46 +218,50 @@ public final class OffensiveSpaceRetryPolicy {
                         session,
                         PaidIntelligenceLandmark.OFFENSIVE_ASSAULT_READY,
                         p -> pause.test(p) || isVanguardStagedAtHome(p),
-                        maxSteps - commands.size());
-                commands.addAll(stageRun.commands());
+                        hook.remainingDelegateSteps(baseCount, maxSteps),
+                        hook);
                 projection = stageRun.projection();
                 if (!stageRun.stopped()) {
-                    return new RunResult(false, commands, stageRun.detail(), projection);
+                    return hook.finish(false, baseCount, stageRun.detail(), projection);
                 }
                 observeProjection(projection);
                 if (pause.test(projection)) {
-                    return new RunResult(true, commands, "Paused before " + goal, projection);
+                    return hook.finish(true, baseCount, "Paused before " + goal, projection);
                 }
-                if (isVanguardStagedAtHome(projection) || stageRun.commands().isEmpty()) {
+                if (isVanguardStagedAtHome(projection) || stageRun.commandsExecuted() == 0L) {
                     homeInvasionStagingReady = true;
                 }
-                if (!stageRun.commands().isEmpty()) {
+                if (stageRun.commandsExecuted() > 0L) {
                     continue;
                 }
             }
 
+            var before = projection;
             GameCommand command = choose(goal, projection);
-            commands.add(command);
             CommandOutcome outcome = gateway.submit(CommandEnvelope.atRevision(
                     projection.sessionId(), projection.revision(), CommandSource.HEADLESS, command));
             recordOutcome(command, outcome, projection);
             projection = outcome.projection();
-            if (paidIntel.recordCommandOutcome(command, outcome, projection)) {
+            boolean spatialRetry = paidIntel.recordCommandOutcome(command, outcome, projection);
+            hook.record(command, before, outcome, spatialRetry);
+            if (spatialRetry) {
                 continue;
             }
             if (projection.activeScreen() == NavigationScreen.EXITED
                     && goal != OffensiveSpaceRetryLandmark.CLEAN_EXIT) {
-                return new RunResult(
-                        false, commands, goal + ": Campaign exited unexpectedly on " + command, projection);
+                return hook.finish(false, baseCount, goal + ": Campaign exited unexpectedly on " + command, projection);
             }
             if (outcome.status() != CommandStatus.APPLIED
                     && !(command instanceof GameCommand.RequestExit && outcome.status() == CommandStatus.TERMINAL)) {
-                return new RunResult(false, commands, goal + ": " + command + ": " + outcome.detail(), projection);
+                return hook.finish(false, baseCount, goal + ": " + command + ": " + outcome.detail(), projection);
             }
         }
     }
 
     private void observeProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
         if (!(projection.campaign() instanceof CampaignView.Active active)) {
             return;
         }
@@ -411,9 +438,14 @@ public final class OffensiveSpaceRetryPolicy {
         }
 
         if (!battle1DefeatEndedToStarMap) {
-            GameCommand probeCmd = manageBattle1Probe(active, screen);
-            if (probeCmd != null) {
-                return probeCmd;
+            if (qualificationMode) {
+                battle1DefeatEndedToStarMap = true;
+                recalledAndDockedAtHome = true;
+            } else {
+                GameCommand probeCmd = manageBattle1Probe(active, screen);
+                if (probeCmd != null) {
+                    return probeCmd;
+                }
             }
         } else if (!recalledAndDockedAtHome) {
             GameCommand recallCmd = waitAndDockStrikeRecall(active, screen);
@@ -1076,7 +1108,7 @@ public final class OffensiveSpaceRetryPolicy {
         return "kyle-douglas".equals(fighter) || "mach".equals(fighter);
     }
 
-    private static boolean isVanguardStagedAtHome(SessionProjection projection) {
+    static boolean isVanguardStagedAtHome(SessionProjection projection) {
         if (!(projection.campaign() instanceof CampaignView.Active active)
                 || !(active.pendingNotice() instanceof PendingNoticeView.None)
                 || isBusyTransientScreen(projection.activeScreen(), active)

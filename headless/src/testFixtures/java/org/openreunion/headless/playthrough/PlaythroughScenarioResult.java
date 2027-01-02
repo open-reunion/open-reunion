@@ -6,17 +6,17 @@ import java.util.Optional;
 /**
  * Immutable verdict produced by running a single {@link PlaythroughScenario}.
  *
- * <p>Failures capture an explicit {@link PlaythroughClassification} and optional cause without propagating across
- * sibling scenario worker threads.
+ * <p>Records the objective {@link ExecutionOutcome} alongside a strictly machine-provable {@link RunAdjudication}
+ * without propagating exceptions across sibling worker threads or auto-assigning offline human triage blame.
  */
 public final class PlaythroughScenarioResult {
     private final String scenarioId;
     private final String description;
-    private final PlaythroughStatus status;
-    private final PlaythroughClassification classification;
+    private final ExecutionOutcome outcome;
+    private final RunAdjudication adjudication;
     private final PlaythroughMediaMode mediaMode;
     private final long seed;
-    private final int stepsExecuted;
+    private final long commandsExecuted;
     private final int checkpointsVerified;
     private final long elapsedMillis;
     private final String workerThread;
@@ -27,11 +27,11 @@ public final class PlaythroughScenarioResult {
     private PlaythroughScenarioResult(
             String scenarioId,
             String description,
-            PlaythroughStatus status,
-            PlaythroughClassification classification,
+            ExecutionOutcome outcome,
+            RunAdjudication adjudication,
             PlaythroughMediaMode mediaMode,
             long seed,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -40,11 +40,12 @@ public final class PlaythroughScenarioResult {
             Throwable failureCause) {
         this.scenarioId = requireNonBlank(scenarioId, "scenarioId");
         this.description = Objects.requireNonNull(description, "description");
-        this.status = Objects.requireNonNull(status, "status");
-        this.classification = Objects.requireNonNull(classification, "classification");
+        this.outcome = Objects.requireNonNull(outcome, "outcome");
+        this.adjudication = Objects.requireNonNull(adjudication, "adjudication");
+        validatePair(outcome, adjudication);
         this.mediaMode = Objects.requireNonNull(mediaMode, "mediaMode");
         this.seed = seed;
-        this.stepsExecuted = Math.max(0, stepsExecuted);
+        this.commandsExecuted = Math.max(0L, commandsExecuted);
         this.checkpointsVerified = Math.max(0, checkpointsVerified);
         this.elapsedMillis = Math.max(0L, elapsedMillis);
         this.workerThread = requireNonBlank(workerThread, "workerThread");
@@ -53,22 +54,45 @@ public final class PlaythroughScenarioResult {
         this.failureCause = failureCause;
     }
 
-    /** Creates a verified passing scenario result whose timing and worker thread are stamped by the suite runner. */
-    public static PlaythroughScenarioResult passed(
-            PlaythroughScenario scenario, int stepsExecuted, int checkpointsVerified, String summary) {
-        return passed(
+    /** Validates that {@code outcome} and {@code adjudication} form a coherent non-circular verdict pair. */
+    static void validatePair(ExecutionOutcome outcome, RunAdjudication adjudication) {
+        boolean coherent = switch (outcome) {
+            case VICTORY ->
+                adjudication == RunAdjudication.VERIFIED_VICTORY
+                        || adjudication == RunAdjudication.UNADJUDICATED_ANOMALY
+                        || adjudication == RunAdjudication.ENGINE_DEFECT;
+            case DEFEAT ->
+                adjudication == RunAdjudication.INVARIANT_CLEAN_DEFEAT
+                        || adjudication == RunAdjudication.ENGINE_DEFECT
+                        || adjudication == RunAdjudication.UNADJUDICATED_ANOMALY;
+            case BUDGET_EXHAUSTED, PREMATURE_EXIT ->
+                adjudication == RunAdjudication.UNADJUDICATED_ANOMALY || adjudication == RunAdjudication.ENGINE_DEFECT;
+            case FAULTED ->
+                adjudication == RunAdjudication.ENGINE_DEFECT || adjudication == RunAdjudication.INFRASTRUCTURE_BLOCKED;
+            case SKIPPED -> adjudication == RunAdjudication.INFRASTRUCTURE_BLOCKED;
+        };
+        if (!coherent) {
+            throw new IllegalArgumentException(
+                    "Incoherent (ExecutionOutcome, RunAdjudication) pair: (" + outcome + ", " + adjudication + ")");
+        }
+    }
+
+    /** Creates a verified passing victory result whose timing and worker thread are stamped by the suite runner. */
+    public static PlaythroughScenarioResult verifiedVictory(
+            PlaythroughScenario scenario, long commandsExecuted, int checkpointsVerified, String summary) {
+        return verifiedVictory(
                 scenario,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 0L,
                 Thread.currentThread().getName(),
                 summary);
     }
 
-    /** Creates a verified passing scenario result. */
-    static PlaythroughScenarioResult passed(
+    /** Creates a verified passing victory result with explicit runner timing metadata. */
+    static PlaythroughScenarioResult verifiedVictory(
             PlaythroughScenario scenario,
-            int stepsExecuted,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -77,11 +101,11 @@ public final class PlaythroughScenarioResult {
         return new PlaythroughScenarioResult(
                 scenario.scenarioId(),
                 scenario.description(),
-                PlaythroughStatus.PASSED,
-                PlaythroughClassification.VERIFIED,
+                ExecutionOutcome.VICTORY,
+                RunAdjudication.VERIFIED_VICTORY,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -90,20 +114,50 @@ public final class PlaythroughScenarioResult {
                 null);
     }
 
-    /** Creates a failing scenario result without an underlying throwable. */
-    public static PlaythroughScenarioResult failed(
+    /** Creates an invariant-clean defeat result (unattributed until offline human triage). */
+    public static PlaythroughScenarioResult invariantCleanDefeat(
             PlaythroughScenario scenario,
-            PlaythroughClassification classification,
+            long commandsExecuted,
+            int checkpointsVerified,
             String summary,
             String failureDetail) {
-        return failed(scenario, classification, 0, 0, 0L, Thread.currentThread().getName(), summary, failureDetail);
+        return adjudicated(
+                scenario,
+                ExecutionOutcome.DEFEAT,
+                RunAdjudication.INVARIANT_CLEAN_DEFEAT,
+                commandsExecuted,
+                checkpointsVerified,
+                summary,
+                failureDetail);
     }
 
-    /** Creates a failing scenario result without an underlying throwable. */
-    static PlaythroughScenarioResult failed(
+    /** Creates a scenario result with an explicit coherent {@code (outcome, adjudication)} pair. */
+    public static PlaythroughScenarioResult adjudicated(
             PlaythroughScenario scenario,
-            PlaythroughClassification classification,
-            int stepsExecuted,
+            ExecutionOutcome outcome,
+            RunAdjudication adjudication,
+            long commandsExecuted,
+            int checkpointsVerified,
+            String summary,
+            String failureDetail) {
+        return adjudicated(
+                scenario,
+                outcome,
+                adjudication,
+                commandsExecuted,
+                checkpointsVerified,
+                0L,
+                Thread.currentThread().getName(),
+                summary,
+                failureDetail);
+    }
+
+    /** Creates a scenario result with explicit timing and worker thread metadata. */
+    static PlaythroughScenarioResult adjudicated(
+            PlaythroughScenario scenario,
+            ExecutionOutcome outcome,
+            RunAdjudication adjudication,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -113,11 +167,11 @@ public final class PlaythroughScenarioResult {
         return new PlaythroughScenarioResult(
                 scenario.scenarioId(),
                 scenario.description(),
-                PlaythroughStatus.FAILED,
-                classification,
+                outcome,
+                adjudication,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -126,11 +180,12 @@ public final class PlaythroughScenarioResult {
                 null);
     }
 
-    /** Creates a failing scenario result preserving the original {@code failureCause}. */
-    static PlaythroughScenarioResult failed(
+    /** Creates a scenario result preserving the original {@code failureCause}. */
+    static PlaythroughScenarioResult adjudicated(
             PlaythroughScenario scenario,
-            PlaythroughClassification classification,
-            int stepsExecuted,
+            ExecutionOutcome outcome,
+            RunAdjudication adjudication,
+            long commandsExecuted,
             int checkpointsVerified,
             long elapsedMillis,
             String workerThread,
@@ -142,11 +197,11 @@ public final class PlaythroughScenarioResult {
         return new PlaythroughScenarioResult(
                 scenario.scenarioId(),
                 scenario.description(),
-                PlaythroughStatus.FAILED,
-                classification,
+                outcome,
+                adjudication,
                 scenario.mediaMode(),
                 scenario.seed(),
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -157,20 +212,16 @@ public final class PlaythroughScenarioResult {
 
     /** Creates a skipped scenario result when external admission prerequisites are absent. */
     static PlaythroughScenarioResult skipped(
-            PlaythroughScenario scenario,
-            PlaythroughClassification classification,
-            long elapsedMillis,
-            String workerThread,
-            String reason) {
+            PlaythroughScenario scenario, long elapsedMillis, String workerThread, String reason) {
         Objects.requireNonNull(scenario, "scenario");
         return new PlaythroughScenarioResult(
                 scenario.scenarioId(),
                 scenario.description(),
-                PlaythroughStatus.SKIPPED,
-                classification,
+                ExecutionOutcome.SKIPPED,
+                RunAdjudication.INFRASTRUCTURE_BLOCKED,
                 scenario.mediaMode(),
                 scenario.seed(),
-                0,
+                0L,
                 0,
                 elapsedMillis,
                 workerThread,
@@ -184,11 +235,11 @@ public final class PlaythroughScenarioResult {
         return new PlaythroughScenarioResult(
                 scenarioId,
                 description,
-                status,
-                classification,
+                outcome,
+                adjudication,
                 mediaMode,
                 seed,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 measuredElapsedMillis,
                 executingThread,
@@ -207,14 +258,14 @@ public final class PlaythroughScenarioResult {
         return description;
     }
 
-    /** Returns the final terminal execution outcome of this scenario. */
-    public PlaythroughStatus status() {
-        return status;
+    /** Returns the objective terminal execution outcome of this scenario. */
+    public ExecutionOutcome outcome() {
+        return outcome;
     }
 
-    /** Returns the verification classification explaining the outcome. */
-    public PlaythroughClassification classification() {
-        return classification;
+    /** Returns the strictly machine-provable adjudication for this scenario. */
+    public RunAdjudication adjudication() {
+        return adjudication;
     }
 
     /** Returns the media mode requested by this scenario. */
@@ -227,9 +278,14 @@ public final class PlaythroughScenarioResult {
         return seed;
     }
 
+    /** Returns the exact number of gameplay or command steps executed by this scenario. */
+    public long commandsExecuted() {
+        return commandsExecuted;
+    }
+
     /** Returns the number of gameplay or command steps executed by this scenario. */
     public int stepsExecuted() {
-        return stepsExecuted;
+        return Math.toIntExact(commandsExecuted);
     }
 
     /** Returns the number of ephemeral checkpoints verified by this scenario. */
@@ -252,7 +308,7 @@ public final class PlaythroughScenarioResult {
         return summary;
     }
 
-    /** Returns failure detail text when {@link #status()} is non-passing, or empty string otherwise. */
+    /** Returns failure detail text when non-victory, or empty string otherwise. */
     public String failureDetail() {
         return failureDetail;
     }
@@ -274,13 +330,13 @@ public final class PlaythroughScenarioResult {
     public boolean equals(Object other) {
         return other instanceof PlaythroughScenarioResult that
                 && seed == that.seed
-                && stepsExecuted == that.stepsExecuted
+                && commandsExecuted == that.commandsExecuted
                 && checkpointsVerified == that.checkpointsVerified
                 && elapsedMillis == that.elapsedMillis
                 && scenarioId.equals(that.scenarioId)
                 && description.equals(that.description)
-                && status == that.status
-                && classification == that.classification
+                && outcome == that.outcome
+                && adjudication == that.adjudication
                 && mediaMode == that.mediaMode
                 && workerThread.equals(that.workerThread)
                 && summary.equals(that.summary)
@@ -292,11 +348,11 @@ public final class PlaythroughScenarioResult {
         return Objects.hash(
                 scenarioId,
                 description,
-                status,
-                classification,
+                outcome,
+                adjudication,
                 mediaMode,
                 seed,
-                stepsExecuted,
+                commandsExecuted,
                 checkpointsVerified,
                 elapsedMillis,
                 workerThread,
@@ -308,11 +364,11 @@ public final class PlaythroughScenarioResult {
     public String toString() {
         return "PlaythroughScenarioResult["
                 + "scenarioId=" + scenarioId
-                + ", status=" + status
-                + ", classification=" + classification
+                + ", outcome=" + outcome
+                + ", adjudication=" + adjudication
                 + ", mediaMode=" + mediaMode
                 + ", seed=" + seed
-                + ", stepsExecuted=" + stepsExecuted
+                + ", commandsExecuted=" + commandsExecuted
                 + ", checkpointsVerified=" + checkpointsVerified
                 + ", elapsedMillis=" + elapsedMillis
                 + ", workerThread=" + workerThread

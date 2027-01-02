@@ -6,15 +6,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import org.openreunion.collections.UnmodifiableEnumMap;
 import org.openreunion.io.json.StrictJson;
 
 /**
  * Single aggregated assessment report produced by {@link PlaythroughSuiteRunner}.
  *
  * <p>Results are always ordered deterministically by canonical {@link PlaythroughScenarioResult#scenarioId()},
- * independent of concurrent worker completion order.
+ * independent of concurrent worker completion order. {@link #allPassed()} returns {@code true} strictly when every
+ * non-skipped scenario achieves {@link RunAdjudication#VERIFIED_VICTORY}.
  */
 public final class PlaythroughAssessmentReport {
     private final String concurrencySetting;
@@ -22,6 +26,8 @@ public final class PlaythroughAssessmentReport {
     private final long wallClockMillis;
     private final long summedScenarioMillis;
     private final List<PlaythroughScenarioResult> results;
+    private final Map<ExecutionOutcome, Long> outcomeCounts;
+    private final Map<RunAdjudication, Long> adjudicationCounts;
 
     PlaythroughAssessmentReport(
             String concurrencySetting,
@@ -36,6 +42,20 @@ public final class PlaythroughAssessmentReport {
         this.results = Objects.requireNonNull(results, "results").stream()
                 .sorted(Comparator.comparing(PlaythroughScenarioResult::scenarioId))
                 .toList();
+        var outcomes = new EnumMap<ExecutionOutcome, Long>(ExecutionOutcome.class);
+        var adjudications = new EnumMap<RunAdjudication, Long>(RunAdjudication.class);
+        for (ExecutionOutcome o : ExecutionOutcome.values()) {
+            outcomes.put(o, 0L);
+        }
+        for (RunAdjudication a : RunAdjudication.values()) {
+            adjudications.put(a, 0L);
+        }
+        for (PlaythroughScenarioResult r : this.results) {
+            outcomes.merge(r.outcome(), 1L, Long::sum);
+            adjudications.merge(r.adjudication(), 1L, Long::sum);
+        }
+        this.outcomeCounts = UnmodifiableEnumMap.copyOf(ExecutionOutcome.class, outcomes);
+        this.adjudicationCounts = UnmodifiableEnumMap.copyOf(RunAdjudication.class, adjudications);
     }
 
     /** Returns the requested concurrency configuration label (for example {@code auto} or {@code fixed(4)}). */
@@ -68,38 +88,53 @@ public final class PlaythroughAssessmentReport {
         return results;
     }
 
-    /** Returns the number of scenarios recorded with {@code classification}. */
-    public long countByClassification(PlaythroughClassification classification) {
-        Objects.requireNonNull(classification, "classification");
-        return results.stream()
-                .filter(r -> r.classification() == classification)
-                .count();
+    /** Returns the immutable count map indexed by {@link ExecutionOutcome}. */
+    public Map<ExecutionOutcome, Long> outcomeCounts() {
+        return outcomeCounts;
     }
 
-    /** Returns the number of scenarios that finished with {@link PlaythroughStatus#PASSED}. */
+    /** Returns the immutable count map indexed by {@link RunAdjudication}. */
+    public Map<RunAdjudication, Long> adjudicationCounts() {
+        return adjudicationCounts;
+    }
+
+    /** Returns the number of scenarios recorded with {@code outcome}. */
+    public long countByOutcome(ExecutionOutcome outcome) {
+        Objects.requireNonNull(outcome, "outcome");
+        return outcomeCounts.getOrDefault(outcome, 0L);
+    }
+
+    /** Returns the number of scenarios recorded with {@code adjudication}. */
+    public long countByAdjudication(RunAdjudication adjudication) {
+        Objects.requireNonNull(adjudication, "adjudication");
+        return adjudicationCounts.getOrDefault(adjudication, 0L);
+    }
+
+    /** Returns the number of scenarios that achieved {@link RunAdjudication#VERIFIED_VICTORY}. */
     public long passedCount() {
-        return results.stream()
-                .filter(r -> r.status() == PlaythroughStatus.PASSED)
-                .count();
+        return countByAdjudication(RunAdjudication.VERIFIED_VICTORY);
     }
 
-    /** Returns the number of scenarios that finished with {@link PlaythroughStatus#FAILED}. */
+    /** Returns the number of non-skipped scenarios that did not achieve {@link RunAdjudication#VERIFIED_VICTORY}. */
     public long failedCount() {
         return results.stream()
-                .filter(r -> r.status() == PlaythroughStatus.FAILED)
+                .filter(r ->
+                        r.outcome() != ExecutionOutcome.SKIPPED && r.adjudication() != RunAdjudication.VERIFIED_VICTORY)
                 .count();
     }
 
-    /** Returns the number of scenarios that finished with {@link PlaythroughStatus#SKIPPED}. */
+    /** Returns the number of scenarios skipped because external media roots were unavailable. */
     public long skippedCount() {
-        return results.stream()
-                .filter(r -> r.status() == PlaythroughStatus.SKIPPED)
-                .count();
+        return countByOutcome(ExecutionOutcome.SKIPPED);
     }
 
-    /** Returns {@code true} when zero scenarios failed (all scenarios passed or skipped admission). */
+    /**
+     * Returns {@code true} strictly when every non-skipped scenario achieved {@link RunAdjudication#VERIFIED_VICTORY}
+     * (never allowing {@link RunAdjudication#INVARIANT_CLEAN_DEFEAT} or {@link RunAdjudication#UNADJUDICATED_ANOMALY}
+     * to pass).
+     */
     public boolean allPassed() {
-        return failedCount() == 0;
+        return failedCount() == 0L;
     }
 
     /**
@@ -155,23 +190,24 @@ public final class PlaythroughAssessmentReport {
                 .append(summedScenarioMillis)
                 .append(")\n");
         sb.append(
-                "| Scenario | Status | Classification | Edition | Steps | Checkpoints | Worker | Elapsed (ms) | Summary |\n");
+                "| Scenario | Outcome | Adjudication | Edition | Commands | Checkpoints | Worker | Elapsed (ms) | Summary |\n");
         sb.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
         for (PlaythroughScenarioResult r : results) {
-            String note =
-                    r.status() == PlaythroughStatus.FAILED && !r.failureDetail().isEmpty()
-                            ? r.failureDetail()
-                            : r.summary();
+            String note = r.outcome() != ExecutionOutcome.VICTORY
+                            && r.outcome() != ExecutionOutcome.SKIPPED
+                            && !r.failureDetail().isEmpty()
+                    ? r.failureDetail()
+                    : r.summary();
             sb.append("| ")
                     .append(r.scenarioId())
                     .append(" | ")
-                    .append(r.status())
+                    .append(r.outcome())
                     .append(" | ")
-                    .append(r.classification())
+                    .append(r.adjudication())
                     .append(" | ")
                     .append(r.mediaMode())
                     .append(" | ")
-                    .append(r.stepsExecuted())
+                    .append(r.commandsExecuted())
                     .append(" | ")
                     .append(r.checkpointsVerified())
                     .append(" | ")
@@ -191,10 +227,11 @@ public final class PlaythroughAssessmentReport {
                 .map(r -> new ScenarioResultDto(
                         r.scenarioId(),
                         r.description(),
-                        r.status().name(),
-                        r.classification().name(),
+                        r.outcome().name(),
+                        r.adjudication().name(),
                         r.mediaMode().name(),
                         r.seed(),
+                        r.commandsExecuted(),
                         r.stepsExecuted(),
                         r.checkpointsVerified(),
                         r.elapsedMillis(),
@@ -227,10 +264,11 @@ public final class PlaythroughAssessmentReport {
     private record ScenarioResultDto(
             String scenarioId,
             String description,
-            String status,
-            String classification,
+            String outcome,
+            String adjudication,
             String mediaMode,
             long seed,
+            long commandsExecuted,
             int stepsExecuted,
             int checkpointsVerified,
             long elapsedMillis,

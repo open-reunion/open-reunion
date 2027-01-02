@@ -475,7 +475,7 @@ class LocalFlightWorkflowPlaythroughTest {
                         .isEqualTo(1);
                 assertThat(session.gateway().readProjection().activeScreen()).isEqualTo(NavigationScreen.SHIP_INFO);
 
-                return PlaythroughScenarioResult.passed(
+                return PlaythroughScenarioResult.verifiedVictory(
                         this, steps, 2, "Local flight lifecycle & differential verification passed");
             }
         };

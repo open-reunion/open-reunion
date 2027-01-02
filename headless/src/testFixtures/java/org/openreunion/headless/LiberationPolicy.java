@@ -73,6 +73,11 @@ public final class LiberationPolicy {
     private static final int HOME_LOCAL_TANKS = 65;
     private static final int HOME_LOCAL_AIRCRAFT = 50;
     private static final int HOME_LOCAL_ML = 45;
+    // In qualificationMode, use combined-arms 65 BT + 35..60 Aircraft + 25 ML (3+6+5 = 14 <= 20 Home ground slots).
+    private static final int QUAL_HOME_LOCAL_TANKS = 65;
+    private static final int QUAL_HOME_LOCAL_AIRCRAFT_FLOOR = 35;
+    private static final int QUAL_HOME_LOCAL_AIRCRAFT = 60;
+    private static final int QUAL_HOME_LOCAL_ML = 25;
 
     private static final String STRIKE = "Strike";
     private static final String ENVOY = "Jade Envoy";
@@ -125,6 +130,12 @@ public final class LiberationPolicy {
     private static final int WAVE2_TANKS = 55;
     private static final int WAVE2_AIRCRAFT = 55;
     private static final int WAVE2_ML = 35;
+
+    // Qualification single-wave decisive Earth liberation army: 30T(1) + 60BT(2) + 80A(8) + 45ML(9) = 20 slots exact.
+    private static final int QUAL_WAVE1_TROOPERS = 30;
+    private static final int QUAL_WAVE1_TANKS = 60;
+    private static final int QUAL_WAVE1_AIRCRAFT = 80;
+    private static final int QUAL_WAVE1_ML = 45;
 
     private record ProductionCost(
             String recipeId,
@@ -237,6 +248,8 @@ public final class LiberationPolicy {
     private boolean storageAlertObserved;
     private boolean autosaveEnabled;
 
+    private final EnhancedExerciseTracker tracker;
+
     /** Creates a public-observation liberation policy with the standard energy-shield default. */
     public LiberationPolicy() {
         this(LiberationPolicyConfig.referenceDefaults());
@@ -253,13 +266,19 @@ public final class LiberationPolicy {
     /** Creates a public-observation liberation policy configured by {@code config}. */
     public LiberationPolicy(LiberationPolicyConfig config) {
         this.config = Objects.requireNonNull(config, "config");
-        var leaguePrefix = new LeagueResolutionPolicy(config.leagueConquestOrder(), config.eranAlliance());
-        this.prefix = new RigelToEarthPolicy(config.buildEnergyShield(), leaguePrefix);
+        this.tracker = (config.qualificationMode() && config.exerciseEnhancedImprovements())
+                ? new EnhancedExerciseTracker()
+                : null;
+        var leaguePrefix = new LeagueResolutionPolicy(
+                config.leagueConquestOrder(), config.eranAlliance(), config.qualificationMode(), this.tracker);
+        this.prefix = new RigelToEarthPolicy(
+                config.buildEnergyShield(), leaguePrefix, config.qualificationMode(), this.tracker);
     }
 
     private LiberationPolicy(LiberationPolicy other) {
         this.config = other.config;
-        this.prefix = other.prefix.copy();
+        this.tracker = other.tracker != null ? other.tracker.copy() : null;
+        this.prefix = other.prefix.copy(this.tracker);
         this.prefixSettled = other.prefixSettled;
         this.homeDefenceBattlesWon = other.homeDefenceBattlesWon;
         this.wave1HomeFortified = other.wave1HomeFortified;
@@ -295,13 +314,29 @@ public final class LiberationPolicy {
 
     /** Returns an immutable snapshot of enhanced-improvement exercise evidence gathered during this run. */
     public EnhancedExerciseEvidence enhancedEvidence() {
+        if (tracker == null) {
+            return new EnhancedExerciseEvidence(
+                    maxConcurrentUniversityCourses,
+                    maxMinerStationsOnOutpost,
+                    stationExpansionBodyId,
+                    automatedTradeRouteTransferred,
+                    storageAlertObserved,
+                    autosaveEnabled);
+        }
+        EnhancedExerciseEvidence tracked = tracker.toEvidence();
+        int maxUni = Math.max(maxConcurrentUniversityCourses, tracked.maxConcurrentUniversityCourses());
+        int maxMiners = Math.max(maxMinerStationsOnOutpost, tracked.maxMinerStationsOnOutpost());
+        String bodyId = tracked.maxMinerStationsOnOutpost() >= maxMinerStationsOnOutpost
+                        && !tracked.stationExpansionBodyId().isEmpty()
+                ? tracked.stationExpansionBodyId()
+                : stationExpansionBodyId;
         return new EnhancedExerciseEvidence(
-                maxConcurrentUniversityCourses,
-                maxMinerStationsOnOutpost,
-                stationExpansionBodyId,
-                automatedTradeRouteTransferred,
-                storageAlertObserved,
-                autosaveEnabled);
+                maxUni,
+                maxMiners,
+                bodyId,
+                automatedTradeRouteTransferred || tracked.automatedTradeRouteTransferred(),
+                storageAlertObserved || tracked.storageAlertObserved(),
+                autosaveEnabled || tracked.autosaveEnabled());
     }
 
     private void recordEvent(String event) {
@@ -321,69 +356,86 @@ public final class LiberationPolicy {
         return advanceUntil(session, goal, _ -> false, maxSteps);
     }
 
+    /** Advances {@code session} within {@code maxSteps} until reaching {@code goal}, reporting via {@code hook}. */
+    public CampaignPlaythroughPolicy.RunResult advanceTo(
+            PlaySession session, LiberationLandmark goal, int maxSteps, PolicyRunHook hook) {
+        return advanceUntil(session, goal, _ -> false, maxSteps, hook);
+    }
+
     /**
      * Advances {@code session} within {@code maxSteps} until either {@code goal} or {@code pause} evaluates true on
      * public observations.
      */
     public CampaignPlaythroughPolicy.RunResult advanceUntil(
             PlaySession session, LiberationLandmark goal, Predicate<SessionProjection> pause, int maxSteps) {
+        return advanceUntil(session, goal, pause, maxSteps, PolicyRunHook.unbounded());
+    }
+
+    /**
+     * Advances {@code session} within {@code maxSteps} until either {@code goal} or {@code pause} evaluates true on
+     * public observations, recording commands and observations into {@code hook}.
+     */
+    public CampaignPlaythroughPolicy.RunResult advanceUntil(
+            PlaySession session,
+            LiberationLandmark goal,
+            Predicate<SessionProjection> pause,
+            int maxSteps,
+            PolicyRunHook hook) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(goal, "goal");
         Objects.requireNonNull(pause, "pause");
+        Objects.requireNonNull(hook, "hook");
         if (maxSteps <= 0) {
             throw new IllegalArgumentException("maxSteps must be positive: " + maxSteps);
         }
 
-        var executed = new ArrayList<GameCommand>();
+        long baseCount = hook.commandsExecuted();
         SessionProjection projection = session.gateway().readProjection();
         syncStateFromProjection(projection);
         if (reached(goal, projection) || pause.test(projection)) {
-            return new CampaignPlaythroughPolicy.RunResult(
-                    true, List.copyOf(executed), "Reached " + goal + " immediately", projection);
+            return hook.finish(true, baseCount, "Reached " + goal + " immediately", projection);
         }
 
         if (!prefixSettled && !isAlreadyPastEarthReady(projection)) {
-            while (!(projection.campaign() instanceof CampaignView.Active) && executed.size() < maxSteps) {
+            while (!(projection.campaign() instanceof CampaignView.Active)
+                    && hook.remainingSteps(baseCount, maxSteps) > 0L) {
+                var before = projection;
                 GameCommand intro = choose(goal, projection);
-                executed.add(intro);
                 CommandOutcome outcome = session.gateway()
                         .submit(CommandEnvelope.of(session.sessionId(), CommandSource.HEADLESS, intro));
                 projection = outcome.projection();
+                hook.record(intro, before, outcome, false);
                 if (outcome.status() != CommandStatus.APPLIED && outcome.status() != CommandStatus.TERMINAL) {
-                    return new CampaignPlaythroughPolicy.RunResult(
+                    return hook.finish(
                             false,
-                            List.copyOf(executed),
+                            baseCount,
                             "Intro command rejected: " + intro + " -> " + outcome.detail(),
                             projection);
                 }
                 syncStateFromProjection(projection);
                 if (reached(goal, projection) || pause.test(projection)) {
-                    return new CampaignPlaythroughPolicy.RunResult(
+                    return hook.finish(
                             true,
-                            List.copyOf(executed),
-                            "Stopped at milestone (" + executed.size() + " cmds)",
+                            baseCount,
+                            "Stopped at milestone (" + (hook.commandsExecuted() - baseCount) + " cmds)",
                             projection);
                 }
             }
             if (!(projection.campaign() instanceof CampaignView.Active)) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        false,
-                        List.copyOf(executed),
-                        "Step budget " + maxSteps + " exhausted before campaign start",
-                        projection);
+                return hook.finish(
+                        false, baseCount, "Step budget " + maxSteps + " exhausted before campaign start", projection);
             }
             Predicate<SessionProjection> prefixStop = proj ->
                     pause.test(proj) || (goal == LiberationLandmark.EARTH_ASSAULT_READY && isEarthAssaultReady(proj));
-            int remainingBudget = Math.max(1, maxSteps - executed.size());
-            CampaignPlaythroughPolicy.RunResult prefixRun =
-                    prefix.advanceUntil(session, RigelToEarthLandmark.EARTH_ASSAULT_READY, prefixStop, remainingBudget);
-            executed.addAll(prefixRun.commands());
+            int remainingBudget = hook.remainingDelegateSteps(baseCount, maxSteps);
+            CampaignPlaythroughPolicy.RunResult prefixRun = prefix.advanceUntil(
+                    session, RigelToEarthLandmark.EARTH_ASSAULT_READY, prefixStop, remainingBudget, hook);
             projection = prefixRun.projection();
             syncStateFromProjection(projection);
             if (!prefixRun.stopped()) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Prefix stalled before EARTH_ASSAULT_READY: " + prefixRun.detail(),
                         projection);
             }
@@ -391,25 +443,25 @@ public final class LiberationPolicy {
                 prefixSettled = true;
             }
             if (reached(goal, projection) || pause.test(projection)) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        true, List.copyOf(executed), "Stopped at milestone (" + executed.size() + " cmds)", projection);
+                return hook.finish(
+                        true,
+                        baseCount,
+                        "Stopped at milestone (" + (hook.commandsExecuted() - baseCount) + " cmds)",
+                        projection);
             }
         } else {
             prefixSettled = true;
         }
 
-        while (executed.size() < maxSteps) {
+        while (hook.remainingSteps(baseCount, maxSteps) > 0L) {
             if (projection.activeScreen() == NavigationScreen.EXITED && goal != LiberationLandmark.CLEAN_EXIT) {
-                return new CampaignPlaythroughPolicy.RunResult(
-                        false,
-                        List.copyOf(executed),
-                        "Session exited unexpectedly at " + projection.revision(),
-                        projection);
+                return hook.finish(
+                        false, baseCount, "Session exited unexpectedly at " + projection.revision(), projection);
             }
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Reached DEFEAT_ENDING before "
                                 + goal
                                 + " homeWins="
@@ -418,6 +470,7 @@ public final class LiberationPolicy {
                                 + traceEvents,
                         projection);
             }
+            var before = projection;
             GameCommand next = choose(goal, projection);
             boolean endingLossBattle = projection.activeScreen() == NavigationScreen.GROUND_COMBAT_RESULT
                     && next instanceof GameCommand.EndGroundBattle
@@ -433,12 +486,19 @@ public final class LiberationPolicy {
                     && active.economy().groundCombat().result().playerWon()
                     && HOME.equals(active.economy().groundCombat().result().battleBodyId());
 
-            executed.add(next);
             CommandOutcome outcome =
                     session.gateway().submit(CommandEnvelope.of(session.sessionId(), CommandSource.HEADLESS, next));
             projection = outcome.projection();
+            boolean spatialRetry = next instanceof GameCommand.PlaceFacility
+                    && outcome.status() == CommandStatus.REJECTED
+                    && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
+                    && placementAttempts + 1 < MAX_PLACEMENT_CELLS;
+            hook.record(next, before, outcome, spatialRetry);
 
             if (outcome.status() == CommandStatus.APPLIED || outcome.status() == CommandStatus.TERMINAL) {
+                if (tracker != null) {
+                    tracker.recordCommandOutcome(next, outcome, projection);
+                }
                 if (next instanceof GameCommand.PlaceFacility) {
                     placementAttempts = 0;
                 }
@@ -469,9 +529,7 @@ public final class LiberationPolicy {
                     wave2OrdersPlaced = true;
                 }
             } else {
-                if (next instanceof GameCommand.PlaceFacility
-                        && ApolloSurveyPolicy.isSpatialPlacementRefusal(outcome.detail())
-                        && placementAttempts + 1 < MAX_PLACEMENT_CELLS) {
+                if (spatialRetry) {
                     placementCell = (placementCell + 1) % MAX_PLACEMENT_CELLS;
                     placementAttempts++;
                     syncStateFromProjection(projection);
@@ -481,9 +539,9 @@ public final class LiberationPolicy {
                     syncStateFromProjection(projection);
                     continue;
                 }
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Rejected command "
                                 + next
                                 + ": "
@@ -498,9 +556,9 @@ public final class LiberationPolicy {
 
             syncStateFromProjection(projection);
             if (projection.activeScreen() == NavigationScreen.DEFEAT_ENDING) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         false,
-                        List.copyOf(executed),
+                        baseCount,
                         "Reached DEFEAT_ENDING after "
                                 + next
                                 + " homeWins="
@@ -510,16 +568,15 @@ public final class LiberationPolicy {
                         projection);
             }
             if (reached(goal, projection) || pause.test(projection)) {
-                return new CampaignPlaythroughPolicy.RunResult(
+                return hook.finish(
                         true,
-                        List.copyOf(executed),
-                        "Reached " + goal + " in " + executed.size() + " commands",
+                        baseCount,
+                        "Reached " + goal + " in " + (hook.commandsExecuted() - baseCount) + " commands",
                         projection);
             }
         }
 
-        return new CampaignPlaythroughPolicy.RunResult(
-                false, List.copyOf(executed), buildExhaustionDetail(goal, maxSteps, projection), projection);
+        return hook.finish(false, baseCount, buildExhaustionDetail(goal, maxSteps, projection), projection);
     }
 
     private String buildExhaustionDetail(LiberationLandmark goal, int maxSteps, SessionProjection projection) {
@@ -661,6 +718,9 @@ public final class LiberationPolicy {
     }
 
     private void syncStateFromProjection(SessionProjection projection) {
+        if (tracker != null) {
+            tracker.observe(projection);
+        }
         if (!(projection.campaign() instanceof CampaignView.Active active)) {
             return;
         }
@@ -862,8 +922,7 @@ public final class LiberationPolicy {
                         : chooseWave1Action(active, screen, strike);
             }
             if (config.exerciseEnhancedImprovements() && shouldRunEnhancedExercises(active, strike)) {
-                GameCommand enhancedCmd =
-                        manageEnhancedImprovements(active, screen, projection.improvementSelections());
+                GameCommand enhancedCmd = manageEnhancedImprovements(projection, active, screen);
                 if (enhancedCmd != null) {
                     return enhancedCmd;
                 }
@@ -897,8 +956,8 @@ public final class LiberationPolicy {
 
         if (config.exerciseEnhancedImprovements()
                 && shouldRunEnhancedExercises(active, strike)
-                && hasPendingEnhancedExercise(projection.improvementSelections())) {
-            GameCommand enhancedCmd = manageEnhancedImprovements(active, screen, projection.improvementSelections());
+                && hasPendingEnhancedExercise(projection)) {
+            GameCommand enhancedCmd = manageEnhancedImprovements(projection, active, screen);
             if (enhancedCmd != null) {
                 return enhancedCmd;
             }
@@ -916,12 +975,16 @@ public final class LiberationPolicy {
         return logistics != null ? logistics : DefenceSupport.waitForHour(active, screen);
     }
 
-    private static GameCommand manageColonyTaxes(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand manageColonyTaxes(CampaignView.Active active, NavigationScreen screen) {
+        int lowerTarget = config.qualificationMode() ? 30 : 20;
+        double lowerMorale = config.qualificationMode() ? 26.0 : 16.0;
+        int raiseTarget = config.qualificationMode() ? 40 : 30;
+        double raiseMorale = config.qualificationMode() ? 35.0 : 25.0;
         for (BodyEconomyView body : active.economy().bodies()) {
             if (body.ownedByPlayer()
                     && body.founded()
                     && body.taxRate() > 0
-                    && (body.moraleTarget() < 20 || body.morale() < 16.0)) {
+                    && (body.moraleTarget() < lowerTarget || body.morale() < lowerMorale)) {
                 GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
                 return cleared != null ? cleared : new GameCommand.SetColonyTax(body.bodyId(), body.taxRate() - 1);
             }
@@ -930,8 +993,8 @@ public final class LiberationPolicy {
             if (body.ownedByPlayer()
                     && body.founded()
                     && body.taxRate() < 7
-                    && body.moraleTarget() >= 30
-                    && body.morale() >= 25.0) {
+                    && body.moraleTarget() >= raiseTarget
+                    && body.morale() >= raiseMorale) {
                 GameCommand cleared = DefenceSupport.clearBlockingOverlay(active, screen);
                 return cleared != null ? cleared : new GameCommand.SetColonyTax(body.bodyId(), body.taxRate() + 1);
             }
@@ -1183,6 +1246,15 @@ public final class LiberationPolicy {
             }
             return new int[] {0, 120, 0, 55};
         }
+        if (config.qualificationMode()) {
+            if (homeDefenceBattlesWon == 2) {
+                return new int[] {0, 0, QUAL_HOME_LOCAL_AIRCRAFT, QUAL_HOME_LOCAL_ML};
+            }
+            if (homeDefenceBattlesWon == 1) {
+                return new int[] {0, 50, QUAL_HOME_LOCAL_AIRCRAFT, QUAL_HOME_LOCAL_ML};
+            }
+            return new int[] {0, QUAL_HOME_LOCAL_TANKS, QUAL_HOME_LOCAL_AIRCRAFT, QUAL_HOME_LOCAL_ML};
+        }
         if (homeDefenceBattlesWon == 2) {
             return new int[] {0, 0, 50, 45};
         }
@@ -1227,7 +1299,7 @@ public final class LiberationPolicy {
                 || homeLocal.units().getOrDefault(UnitClass.MISSILE_LAUNCHER, 0) < desired[3];
     }
 
-    private static GameCommand fortifyHomeLocalFromStock(
+    private GameCommand fortifyHomeLocalFromStock(
             CampaignView.Active active, NavigationScreen screen, int[] desiredCounts) {
         LocalForceView homeLocal = homeLocalForce(active).orElse(null);
         if (homeLocal == null) {
@@ -1237,7 +1309,8 @@ public final class LiberationPolicy {
         UnitClass[] unitClasses = {
             UnitClass.TROOPER, UnitClass.BATTLE_TANK, UnitClass.AIRCRAFT, UnitClass.MISSILE_LAUNCHER
         };
-        for (int slot = 3; slot >= 1; slot--) {
+        int[] unitSlotOrder = config.qualificationMode() ? new int[] {2, 3, 1} : new int[] {3, 2, 1};
+        for (int slot : unitSlotOrder) {
             int current = homeLocal.units().getOrDefault(unitClasses[slot], 0);
             int stock = DefenceSupport.stock(active, recipes[slot]);
             if (current < desiredCounts[slot] && stock > 0) {
@@ -1249,8 +1322,10 @@ public final class LiberationPolicy {
                                 homeLocal.id(), FleetEquipmentCategory.GROUND_UNITS, slot, add);
             }
         }
+        // Always arm Missile Launchers with Missiles before Aircraft consume Missile stock.
+        int[] weaponSlotOrder = {3, 2, 1};
         int[][] weaponCaps = {{0, 0, 0, 0}, {3, 1, 0, 0}, {0, 4, 1, 0}, {0, 0, 5, 0}};
-        for (int slot = 3; slot >= 1; slot--) {
+        for (int slot : weaponSlotOrder) {
             int unitCount = homeLocal.units().getOrDefault(unitClasses[slot], 0);
             if (unitCount <= 0) {
                 continue;
@@ -1636,9 +1711,22 @@ public final class LiberationPolicy {
         needs.add(needForWeapon(active, strike, COST_LASER, 0, weaponTargets[0]));
         needs.add(needForWeapon(active, strike, COST_PLASMA, 3, weaponTargets[3]));
         if (prioritiseHomeDefence) {
-            needs.add(needForUnit(active, strike, COST_ML, 1, 3, effectiveTargets[6] + extraHomeMl));
-            needs.add(needForUnit(active, strike, COST_AIRCRAFT, 1, 2, effectiveTargets[5] + extraHomeAir));
-            needs.add(needForUnit(active, strike, COST_TANK, 1, 1, effectiveTargets[4] + extraHomeTanks));
+            if (config.qualificationMode()) {
+                int homeAir = homeLocal != null ? homeLocal.units().getOrDefault(UnitClass.AIRCRAFT, 0) : 0;
+                int extraAirFloor = Math.max(0, Math.min(desiredHome[2], QUAL_HOME_LOCAL_AIRCRAFT_FLOOR) - homeAir);
+                if (extraAirFloor > 0) {
+                    needs.add(needForUnit(active, strike, COST_AIRCRAFT, 1, 2, effectiveTargets[5] + extraAirFloor));
+                }
+                needs.add(needForUnit(active, strike, COST_ML, 1, 3, effectiveTargets[6] + extraHomeMl));
+                if (extraAirFloor == 0 && extraHomeAir > 0) {
+                    needs.add(needForUnit(active, strike, COST_AIRCRAFT, 1, 2, effectiveTargets[5] + extraHomeAir));
+                }
+                needs.add(needForUnit(active, strike, COST_TANK, 1, 1, effectiveTargets[4] + extraHomeTanks));
+            } else {
+                needs.add(needForUnit(active, strike, COST_ML, 1, 3, effectiveTargets[6] + extraHomeMl));
+                needs.add(needForUnit(active, strike, COST_AIRCRAFT, 1, 2, effectiveTargets[5] + extraHomeAir));
+                needs.add(needForUnit(active, strike, COST_TANK, 1, 1, effectiveTargets[4] + extraHomeTanks));
+            }
         }
         int missingTradeShips = countMissingHaulerTradeShips(active);
         if (missingTradeShips > 0) {
@@ -1777,6 +1865,17 @@ public final class LiberationPolicy {
         if (!config.eranAlliance()) {
             return new int[] {WAVE1_CRUISERS, WAVE1_DESTROYERS, WAVE1_STARFIGHTERS, 20, 45, 0, 15};
         }
+        if (config.qualificationMode()) {
+            return new int[] {
+                WAVE1_CRUISERS,
+                WAVE1_DESTROYERS,
+                WAVE1_STARFIGHTERS,
+                QUAL_WAVE1_TROOPERS,
+                QUAL_WAVE1_TANKS,
+                QUAL_WAVE1_AIRCRAFT,
+                QUAL_WAVE1_ML
+            };
+        }
         return new int[] {
             WAVE1_CRUISERS, WAVE1_DESTROYERS, WAVE1_STARFIGHTERS, WAVE1_TROOPERS, WAVE1_TANKS, WAVE1_AIRCRAFT, WAVE1_ML
         };
@@ -1830,6 +1929,17 @@ public final class LiberationPolicy {
                             active.economy().fleets().groupKindPermissions().get(1))
                     && DefenceSupport.stock(active, TRADE_SHIP) > 0) {
                 return DefenceSupport.createFleetGroup(active, screen, "trade", fleetName);
+            }
+            return null;
+        }
+        if (EnhancedExerciseTracker.isTradeRouteActive(shuttle)) {
+            if (config.qualificationMode()
+                    && isEarthContacted(active)
+                    && homeDefenceBattlesWon < 3
+                    && tracker != null
+                    && tracker.automatedTradeRouteTransferred()) {
+                GameCommand nav = DefenceSupport.navigateToGroupComposition(active, screen, shuttle.id());
+                return nav != null ? nav : new GameCommand.DeleteTradeRoute(shuttle.id());
             }
             return null;
         }
@@ -2067,15 +2177,22 @@ public final class LiberationPolicy {
                 && isEarthContacted(active);
     }
 
-    private boolean hasPendingEnhancedExercise(ImprovementSelections selections) {
+    private boolean hasPendingEnhancedExercise(SessionProjection projection) {
+        if (config.qualificationMode() && tracker != null && tracker.allOrganicTargetsAchieved(projection)) {
+            return false;
+        }
+        ImprovementSelections selections = projection.improvementSelections();
         boolean needUniversity = selections.isEnabled(Improvement.UNIVERSITY_COURSES)
                 && maxConcurrentUniversityCourses < 2
+                && (tracker == null || tracker.maxConcurrentUniversityCourses() < 2)
                 && !universityExerciseExhausted;
         boolean needStation = selections.isEnabled(Improvement.STATION_EXPANSION)
                 && maxMinerStationsOnOutpost < 2
+                && (tracker == null || tracker.maxMinerStationsOnOutpost() < 2)
                 && !stationExerciseExhausted;
         boolean needTradeRoute = selections.isEnabled(Improvement.TRADE_ROUTES)
                 && !automatedTradeRouteTransferred
+                && (tracker == null || !tracker.automatedTradeRouteTransferred())
                 && !tradeRouteExerciseExhausted;
         return needUniversity || needStation || needTradeRoute;
     }
@@ -2205,7 +2322,8 @@ public final class LiberationPolicy {
     }
 
     private GameCommand manageEnhancedImprovements(
-            CampaignView.Active active, NavigationScreen screen, ImprovementSelections selections) {
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
+        ImprovementSelections selections = projection.improvementSelections();
         if (screen == NavigationScreen.DESTINATION_PICKER
                 && active.economy().fleets().destinationPicker() instanceof DestinationPickerView.Open picker
                 && picker.mode() == DestinationPickerMode.TRADE_ROUTE) {
@@ -2221,14 +2339,16 @@ public final class LiberationPolicy {
         }
         if (selections.isEnabled(Improvement.UNIVERSITY_COURSES)
                 && maxConcurrentUniversityCourses < 2
+                && (tracker == null || tracker.maxConcurrentUniversityCourses() < 2)
                 && !universityExerciseExhausted) {
-            GameCommand univCmd = manageUniversityCourseExercise(active, screen);
+            GameCommand univCmd = manageUniversityCourseExercise(projection, active, screen);
             if (univCmd != null) {
                 return univCmd;
             }
         }
         if (selections.isEnabled(Improvement.STATION_EXPANSION)
                 && maxMinerStationsOnOutpost < 2
+                && (tracker == null || tracker.maxMinerStationsOnOutpost() < 2)
                 && !stationExerciseExhausted) {
             GameCommand stationCmd = manageStationExpansionExercise(active, screen);
             if (stationCmd != null) {
@@ -2237,6 +2357,7 @@ public final class LiberationPolicy {
         }
         if (selections.isEnabled(Improvement.TRADE_ROUTES)
                 && !automatedTradeRouteTransferred
+                && (tracker == null || !tracker.automatedTradeRouteTransferred())
                 && !tradeRouteExerciseExhausted) {
             GameCommand routeCmd = manageTradeRouteExercise(active, screen);
             if (routeCmd != null) {
@@ -2246,7 +2367,8 @@ public final class LiberationPolicy {
         return null;
     }
 
-    private GameCommand manageUniversityCourseExercise(CampaignView.Active active, NavigationScreen screen) {
+    private GameCommand manageUniversityCourseExercise(
+            SessionProjection projection, CampaignView.Active active, NavigationScreen screen) {
         int finishedPowered = countAllFinishedPoweredUniversities(active);
         boolean universityBuilding = active.economy().facilities().stream()
                 .anyMatch(f -> HOME.equals(f.bodyId()) && UNIVERSITY.equals(f.typeId()) && f.remainingWork() > 0);
@@ -2330,6 +2452,12 @@ public final class LiberationPolicy {
         }
         if (screen != NavigationScreen.PERSONNEL) {
             return new GameCommand.OpenPersonnel();
+        }
+        if (config.qualificationMode()
+                && !EnhancedExerciseTracker.canRequestCourseQuote(
+                        projection, active, choice.role(), choice.developerCourse())) {
+            universityExerciseExhausted = true;
+            return null;
         }
         pendingEnhancedCourseRole = choice.role();
         pendingEnhancedCourseCode = choice.developerCourse();
@@ -2432,11 +2560,13 @@ public final class LiberationPolicy {
             if (alreadyOnCourse) {
                 continue;
             }
+            int incumbentGrade = EnhancedExerciseTracker.incumbentGrade(personnel, role);
             CandidateView best = null;
             for (CandidateView candidate : personnel.candidates()) {
                 if (candidate.role() == role
                         && !candidate.hired()
                         && !candidate.away()
+                        && candidate.grade() > incumbentGrade
                         && candidate.experience() < candidate.experienceCap()) {
                     if (best == null || candidate.grade() > best.grade()) {
                         best = candidate;

@@ -497,6 +497,8 @@ final class CampaignPlaythroughStages {
             case MediaBinding.Synthetic() -> context.createSyntheticLoadSession(999L, storage, () -> loadEntropySeed);
             case MediaBinding.AdmittedDirectory(Path _, PlaythroughMediaMode _) ->
                 context.createMediaSession(improvements, mediaRecipe, 999L, storage, () -> loadEntropySeed);
+            case MediaBinding.ProceduralSynthetic(Path _, MediaRecipe boundRecipe, String _) ->
+                context.createMediaSession(improvements, boundRecipe, 999L, storage, () -> loadEntropySeed);
             case MediaBinding.DualDirectories(Path floppyRoot, Path _) ->
                 context.createMediaSessionForRoot(
                         floppyRoot, improvements, mediaRecipe, 999L, storage, () -> loadEntropySeed);
