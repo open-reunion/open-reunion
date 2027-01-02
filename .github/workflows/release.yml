@@ -113,7 +113,13 @@ jobs:
           # 2 & 3. Verify strict 2-parent up-to-date merge commit, tree identity, and green full 3-OS CI.
           python3 -B .github/scripts/verify_release_ci.py --repo "$REPO" --commit "$COMMIT_SHA"
 
-          # 4. Guard against overwriting any already-published GitHub release for this tag.
+          # 4. Validate concise release notes (docs/releases/v<version>.md) and CHANGELOG.md entry.
+          python3 -B .github/scripts/release_notes.py validate \
+            --version "$INPUT_VERSION" \
+            --repo "$REPO" \
+            --repo-root .
+
+          # 5. Guard against overwriting any already-published GitHub release for this tag.
           # contents: read returns published releases; publish-draft reconciles drafts with contents: write.
           VALIDATE_RELEASES_FILE="${RUNNER_TEMP}/validate-releases.json"
           if ! gh api --paginate --slurp \
@@ -171,6 +177,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout tagged revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit_sha }}
+          path: repo
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Download platform artefacts
         uses: actions/download-artifact@v8
         with:
@@ -210,6 +224,22 @@ jobs:
           sha256sum -- "${EXPECTED[@]}" | LC_ALL=C sort -k2 > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Render release notes
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          COMMIT_SHA: ${{ needs.validate.outputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          python3 -B repo/.github/scripts/release_notes.py render \
+            --version "$RELEASE_VERSION" \
+            --commit "$COMMIT_SHA" \
+            --repo "$REPO" \
+            --runtime-meta-dir "runtime-meta" \
+            --repo-root "repo" \
+            --output "${RUNNER_TEMP}/release-notes.md"
+
       - name: Create or update GitHub draft release
         shell: bash
         env:
@@ -222,102 +252,7 @@ jobs:
           set -euo pipefail
           TAG="v${RELEASE_VERSION}"
           NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
-
-          cat > "$NOTES_FILE" << EOF
-          # Open Reunion ${RELEASE_VERSION}
-
-          Open-source engine reimplementation for *Reunion* (1994). Running the game requires your own read-only copy of the original DOS release (Floppy or Official English CD); no proprietary game assets are included.
-
-          ## Downloads
-
-          | Platform | Bundled Java 25 Runtime | System Java 25+ Required (\`no-jre\`) |
-          | --- | --- | --- |
-          | Windows x86-64 | \`open-reunion-${RELEASE_VERSION}-windows-x86_64-setup.exe\` | \`open-reunion-${RELEASE_VERSION}-windows-x86_64-no-jre.7z\` |
-          | macOS ARM64 | \`open-reunion-${RELEASE_VERSION}-macos-arm64.dmg\` | \`open-reunion-${RELEASE_VERSION}-macos-arm64-no-jre.dmg\` |
-          | Linux x86-64 | \`open-reunion-${RELEASE_VERSION}-linux-x86_64.tar.xz\` | \`open-reunion-${RELEASE_VERSION}-linux-x86_64-no-jre.tar.xz\` |
-
-          Verify downloads against \`SHA256SUMS.txt\`.
-
-          ## Notes
-
-          - **Java requirement:** \`no-jre\` packages require Java 25 or newer installed locally (ARM64 Java 25+ on Apple Silicon macOS).
-          - **Unsigned binaries:**
-            - Windows: SmartScreen may prompt once ("More info" -> "Run anyway").
-            - macOS: Drag \`Open Reunion.app\` to \`Applications\`, then run \`xattr -cr "/Applications/Open Reunion.app"\` before first launch.
-          - **Built from commit:** \`${COMMIT_SHA}\`
-          EOF
-
-          NOTES_FILE="$NOTES_FILE" \
-            COMMIT_SHA="$COMMIT_SHA" \
-            REPO="$REPO" \
-            RUNTIME_META_DIR="runtime-meta" \
-            python3 -c '
-          import json, os, pathlib, sys, urllib.parse
-
-          meta_dir = pathlib.Path(os.environ["RUNTIME_META_DIR"])
-          platforms = ["linux-x86_64", "windows-x86_64", "macos-arm64"]
-          rows = []
-          for platform in platforms:
-              meta_file = meta_dir / f"runtime-{platform}.json"
-              if not meta_file.is_file():
-                  sys.stderr.write(f"Error: Missing runtime metadata file: {meta_file}\n")
-                  sys.exit(1)
-              data = json.loads(meta_file.read_text(encoding="utf-8"))
-              runtime_version = str(data.get("java_runtime_version", "")).strip()
-              implementor = str(data.get("implementor", "")).strip()
-              impl_version = str(data.get("implementor_version", "")).strip()
-              source_rev = str(data.get("source", "")).strip()
-              if not runtime_version or not implementor or not impl_version or not source_rev:
-                  sys.stderr.write(f"Error: Incomplete runtime metadata in {meta_file}: {data!r}\n")
-                  sys.exit(1)
-              def md_cell(value):
-                  return (
-                      value.replace("\\", "\\\\")
-                      .replace("|", "\\|")
-                      .replace("`", "\\`")
-                      .replace("[", "\\[")
-                      .replace("]", "\\]")
-                      .replace("\r", " ")
-                      .replace("\n", " ")
-                  )
-              if "adoptium" in implementor.lower():
-                  tag_version = runtime_version[:-4] if runtime_version.endswith("-LTS") else runtime_version
-                  tag_name = f"jdk-{tag_version}"
-                  encoded_tag = urllib.parse.quote(tag_name, safe="-._~")
-                  tag_url = f"https://github.com/adoptium/temurin25-binaries/releases/tag/{encoded_tag}"
-                  tag_cell = f"[`{md_cell(tag_name)}`]({tag_url})"
-              else:
-                  sys.stderr.write(f"Warning: Non-Adoptium runtime implementor for {platform}: {implementor!r}\n")
-                  tag_cell = "—"
-              rows.append(
-                  f"| {md_cell(platform)} | {md_cell(implementor)} | `{md_cell(runtime_version)}` | `{md_cell(impl_version)}` | `{md_cell(source_rev)}` | {tag_cell} |"
-              )
-
-          commit_sha = os.environ["COMMIT_SHA"]
-          repo = os.environ["REPO"]
-          section = "\n".join([
-              "",
-              "## Corresponding Source & Bundled Runtime",
-              "",
-              "Bundled runtime editions include Eclipse Temurin 25 (GPL-2.0-only with Classpath Exception). Exact build metadata is also recorded inside each bundle\x27s `runtime/release` file:",
-              "",
-              "| Platform | `IMPLEMENTOR` | `JAVA_RUNTIME_VERSION` | `IMPLEMENTOR_VERSION` | `SOURCE` | Adoptium Tag |",
-              "| --- | --- | --- | --- | --- | --- |",
-              *rows,
-              "",
-              "Pinned upstream corresponding-source links (see `THIRD-PARTY-NOTICES.txt` Section C for the 3-year Written Offer):",
-              "",
-              f"- **Open Reunion (`GPL-3.0-or-later`, incl. `Opl2Synthesizer.java` Nuked OPL3 v1.8 port):** https://github.com/{repo}/tree/{commit_sha} · upstream: https://github.com/nukeykt/Nuked-OPL3",
-              "- **Eclipse Temurin 25 / OpenJDK 25:** https://github.com/adoptium/temurin25-binaries/releases · https://github.com/openjdk/jdk25u",
-              "- **Logback `1.6.10` (`LGPL-2.1-only`, redistributed under LGPL-2.1 Section 3):** https://github.com/qos-ch/logback/tree/v_1.6.10 · https://repo1.maven.org/maven2/ch/qos/logback/logback-classic/1.6.10/logback-classic-1.6.10-sources.jar · https://repo1.maven.org/maven2/ch/qos/logback/logback-core/1.6.10/logback-core-1.6.10-sources.jar",
-              "- **LWJGL `3.4.3` & OpenAL Soft (`LGPL-2.0-or-later`, elected `LGPL-2.1`):** https://github.com/LWJGL/lwjgl3/releases/tag/3.4.3 · https://github.com/kcat/openal-soft/tree/7f9c6de1162b1d4604b9a2f8bcd6c53021566221",
-              "- **JLayer `1.0.1-gdx` (`LGPL-2.0-or-later`, elected `LGPL-2.1`):** https://github.com/libgdx/jlayer-gdx · https://repo1.maven.org/maven2/com/badlogicgames/jlayer/jlayer/1.0.1-gdx/jlayer-1.0.1-gdx-sources.jar",
-              "- **JOrbis `0.0.17` (`LGPL-2.0-or-later`, elected `LGPL-2.1`):** https://www.jcraft.com/jorbis/ · https://repo1.maven.org/maven2/org/jcraft/jorbis/0.0.17/jorbis-0.0.17-sources.jar",
-              "",
-          ])
-          notes_path = pathlib.Path(os.environ["NOTES_FILE"])
-          notes_path.write_text(notes_path.read_text(encoding="utf-8") + section, encoding="utf-8")
-          '
+          test -s "$NOTES_FILE"
 
           ASSETS=(
             "dist/open-reunion-${RELEASE_VERSION}-windows-x86_64-setup.exe"

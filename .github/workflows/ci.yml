@@ -94,6 +94,28 @@ jobs:
           set -euo pipefail
           python3 -B .github/scripts/ci_scope.py self-test
           python3 -B .github/scripts/verify_release_ci.py self-test
+          python3 -B .github/scripts/release_notes.py self-test
+
+      - name: Validate release notes and changelog entries
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            python3 -B .github/scripts/release_notes.py validate-pr \
+              --repo "$REPO" \
+              --repo-root . \
+              --base-sha "$BASE_SHA" \
+              --head-sha "$HEAD_SHA"
+          else
+            python3 -B .github/scripts/release_notes.py validate-pr \
+              --repo "$REPO" \
+              --repo-root .
+          fi
 
       - name: Determine verification and packaging scope
         id: scope

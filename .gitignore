@@ -13,3 +13,5 @@ out/
 .DS_Store
 *.hprof
 hs_err_pid*.log
+__pycache__/
+*.py[cod]

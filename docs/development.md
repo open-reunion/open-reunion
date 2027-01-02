@@ -122,7 +122,7 @@ flowchart LR
 
 ### Pull request verification (`ci.yml`)
 
-`Detect Change Scope` runs `.github/scripts/ci_scope.py` (alongside the built-in self-tests for `ci_scope.py` and `verify_release_ci.py`) to route each pull request into either the docs-only fast path or full 3-OS verification while preserving five stable cancellation-safe Ruleset check names:
+`Detect Change Scope` runs `.github/scripts/ci_scope.py`, the built-in self-tests for `ci_scope.py`, `verify_release_ci.py`, and `release_notes.py`, and pre-merge `release_notes.py validate-pr` checks to route each pull request into either the docs-only fast path or full 3-OS verification while preserving five stable cancellation-safe Ruleset check names:
 
 | Check | Runner | Scope |
 | --- | --- | --- |
@@ -140,16 +140,16 @@ flowchart LR
 
 1. Merge the up-to-date PR into `main` using a merge commit (`M`, whose tree matches `M^2`).
 2. Tag `M` as `v<SemVer>` (for example `v1.0.0-rc7` or `v1.0.0`) and push the tag.
-3. `release.yml:validate` verifies the tag format, confirms `M` is on `main`, runs `.github/scripts/verify_release_ci.py` to confirm `M` is a strict 2-parent up-to-date merge commit (`M^{tree} == M^2^{tree}`) backed by a green full 3-OS `ci.yml` pass — either directly on `M^2` / `M`, or by walking a strictly verified first-parent chain of docs-only merge commits (such as a pre-release `CHANGELOG.md` update) back to a full 3-OS `ci.yml` pass — and refuses to overwrite any published release.
+3. `release.yml:validate` verifies the tag format, confirms `M` is on `main`, runs `.github/scripts/verify_release_ci.py` to confirm `M` is a strict 2-parent up-to-date merge commit (`M^{tree} == M^2^{tree}`) backed by a green full 3-OS `ci.yml` pass — either directly on `M^2` / `M`, or by walking a strictly verified first-parent chain of docs-only merge commits (such as a pre-release `CHANGELOG.md` and `docs/releases/v<version>.md` update) back to a full 3-OS `ci.yml` pass — runs `.github/scripts/release_notes.py validate` to verify concise release notes and the matching `CHANGELOG.md` entry before packaging begins, and refuses to overwrite any published release.
 4. `package.yml` builds and smoke-probes all six Linux, Windows, and macOS distributions using tracked `ReleaseSmokeProbe.java`, then uploads distribution and runtime-metadata artefacts.
-5. `release.yml:publish-draft` verifies checksums, generates `SHA256SUMS.txt` and the bundled Temurin 25 provenance table, and creates or updates the GitHub draft release.
+5. `release.yml:publish-draft` verifies checksums, generates `SHA256SUMS.txt`, renders the concise GitHub Release body via `.github/scripts/release_notes.py render` (with `docs/releases/v<version>.md`, download links, a pinned `THIRD-PARTY-NOTICES.txt` link, and collapsed Temurin 25 runtime metadata), and creates or updates the GitHub draft release.
 
 ### Day-to-day example (PR, merge, and tag)
 
 `.github/workflows/package.yml` (`Package`) is a reusable `workflow_call` helper; it never runs directly, so its own Actions tab stays empty and its jobs appear inside whichever `CI` or `Release` run called it.
 
 1. **Open a PR and push commits:** `CI` runs automatically on every push to the PR branch (cancelling superseded runs). Docs-only PRs run `DCO Sign-off` and `Docs & Guardrail Check (linux-x86_64)` on Linux only and pass all five Ruleset checks rapidly; ordinary game or UI PRs run full 3-OS verification while skipping `Package`; PRs touching build, Gradle, launcher, icon, notice, `.gitattributes`, workflow, or CI script files also run the full 3-OS `1.0.0-ci` dry-run without uploading artefacts.
-2. **Merge into `main`:** Click **Create a merge commit** once all five checks are green and the branch is up to date. No duplicate CI run fires on `main`; ordinary PRs stop here. A docs-only PR (such as updating `CHANGELOG.md` right before tagging) merged onto verified `main` can be tagged directly for release because `verify_release_ci.py` verifies the docs-only chain back to the preceding full green 3-OS CI pass.
+2. **Merge into `main`:** Click **Create a merge commit** once all five checks are green and the branch is up to date. No duplicate CI run fires on `main`; ordinary PRs stop here. A docs-only PR (such as updating `CHANGELOG.md` and adding concise player-facing notes in `docs/releases/v<version>.md` right before tagging) runs the fast path and can be tagged directly for release because `verify_release_ci.py` verifies the docs-only chain back to the preceding full green 3-OS CI pass.
 3. **Tag `main` when ready to release:** Pull `main`, create an annotated `v*` tag on the merge commit, and push it:
 
    ```sh
@@ -237,3 +237,4 @@ Useful overrides:
   - Shipped player-facing additions → [docs/features.md](features.md)
   - Unshipped planned work (delete when shipped and promote) → [docs/roadmap.md](roadmap.md)
   - Per-release engine deltas starting at `1.0` → [CHANGELOG.md](../CHANGELOG.md)
+  - Concise player-facing GitHub Release notes → `docs/releases/v<version>.md` (plain paragraphs, bullet lists, or `###` subheadings only; file-relative links pinned to the tagged commit on render; paired with a matching `CHANGELOG.md` `## [<version>]` section and compare/tag reference link; validated pre-merge by `release_notes.py validate-pr` and previewable locally via `python3 -B .github/scripts/release_notes.py render --version <version> --commit "$(git rev-parse HEAD)" --placeholder-runtime-meta --output -`)
