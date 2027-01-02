@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,6 +73,8 @@ class CampaignCohortQualificationTest {
     private static final String REPORT_DIR_PROPERTY = "openreunion.cohort.reportDir";
     static final String MEDIA_MODE_PROPERTY = "openreunion.cohort.mediaMode";
     private static final String MANIFEST_PROPERTY = "openreunion.cohort.manifest";
+    private static final String GENERATOR_SEED_PROPERTY = "openreunion.cohort.generatorSeed";
+    private static final String DEV_PREFIX_PROPERTY = "openreunion.cohort.devPrefix";
     private static final int DEFAULT_SEED_COUNT = 50;
     private static final String DEFAULT_REPORT_DIR = "build/reports/qualification";
     private static final String POLICY_ID = "LiberationPolicy-v1.1-qual";
@@ -109,14 +112,13 @@ class CampaignCohortQualificationTest {
             manifest.verifyHeldOutDisjointFromExposed(EXCLUDED_SEEDS);
         } else {
             int seedCount = parseSeedCount(System.getProperty(SEEDS_PROPERTY));
-            int developmentPrefixSize = Math.min(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE, seedCount);
+            String generatorSeedProp = System.getProperty(GENERATOR_SEED_PROPERTY);
+            boolean customGeneratorSeed = generatorSeedProp != null && !generatorSeedProp.isBlank();
+            long generatorSeed = parseGeneratorSeed(generatorSeedProp);
+            int developmentPrefixSize =
+                    parseDevelopmentPrefixSize(System.getProperty(DEV_PREFIX_PROPERTY), seedCount, customGeneratorSeed);
             manifest = PairedSeedManifest.generate(
-                    seedCount,
-                    developmentPrefixSize,
-                    PairedSeedManifest.DEFAULT_GENERATOR_SEED,
-                    EXCLUDED_SEEDS,
-                    POLICY_ID,
-                    livePolicySourceSha256);
+                    seedCount, developmentPrefixSize, generatorSeed, EXCLUDED_SEEDS, POLICY_ID, livePolicySourceSha256);
         }
         int seedCount = manifest.entries().size();
         String manifestSha256 = manifest.sha256();
@@ -286,6 +288,53 @@ class CampaignCohortQualificationTest {
         }
         if (parsed < 1) {
             throw new IllegalArgumentException(SEEDS_PROPERTY + " must be >= 1, got " + parsed);
+        }
+        return parsed;
+    }
+
+    static long parseGeneratorSeed(String raw) {
+        if (raw == null) {
+            return PairedSeedManifest.DEFAULT_GENERATOR_SEED;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException(GENERATOR_SEED_PROPERTY + " must be 'random' or hex, got blank");
+        }
+        if ("random".equalsIgnoreCase(trimmed)) {
+            return new SecureRandom().nextLong();
+        }
+        String hexDigits = trimmed.startsWith("0x") || trimmed.startsWith("0X") ? trimmed.substring(2) : trimmed;
+        String normalised = hexDigits.replace("_", "");
+        if (normalised.isEmpty()) {
+            throw new IllegalArgumentException(
+                    GENERATOR_SEED_PROPERTY + " must be 'random' or a valid 64-bit hex seed, got '" + raw + "'");
+        }
+        try {
+            return Long.parseUnsignedLong(normalised, 16);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(
+                    GENERATOR_SEED_PROPERTY + " must be 'random' or a valid 64-bit hex seed, got '" + raw + "'", ex);
+        }
+    }
+
+    static int parseDevelopmentPrefixSize(String raw, int seedCount, boolean customGeneratorSeed) {
+        if (raw == null) {
+            return customGeneratorSeed ? 0 : Math.min(PairedSeedManifest.DEFAULT_DEVELOPMENT_PREFIX_SIZE, seedCount);
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException(DEV_PREFIX_PROPERTY + " must be a non-negative integer, got blank");
+        }
+        int parsed;
+        try {
+            parsed = Integer.parseInt(trimmed);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(
+                    DEV_PREFIX_PROPERTY + " must be a non-negative integer, got '" + raw + "'", ex);
+        }
+        if (parsed < 0 || parsed > seedCount) {
+            throw new IllegalArgumentException(
+                    DEV_PREFIX_PROPERTY + " must be within [0, " + seedCount + "], got " + parsed);
         }
         return parsed;
     }

@@ -141,6 +141,14 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
 
     @Input
     @Optional
+    final Provider<String> cohortGeneratorSeedProp
+
+    @Input
+    @Optional
+    final Provider<String> cohortDevPrefixProp
+
+    @Input
+    @Optional
     final Provider<String> maxConcurrencyProp
 
     @Input
@@ -160,6 +168,8 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
             Provider<String> cohortReportDirProp,
             Provider<String> cohortMediaModeProp,
             Provider<String> cohortManifestProp,
+            Provider<String> cohortGeneratorSeedProp,
+            Provider<String> cohortDevPrefixProp,
             Provider<String> maxConcurrencyProp,
             Provider<String> mediaDirProp,
             Provider<String> cdMediaDirProp,
@@ -169,6 +179,8 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
         this.cohortReportDirProp = cohortReportDirProp
         this.cohortMediaModeProp = cohortMediaModeProp
         this.cohortManifestProp = cohortManifestProp
+        this.cohortGeneratorSeedProp = cohortGeneratorSeedProp
+        this.cohortDevPrefixProp = cohortDevPrefixProp
         this.maxConcurrencyProp = maxConcurrencyProp
         this.mediaDirProp = mediaDirProp
         this.cdMediaDirProp = cdMediaDirProp
@@ -189,6 +201,12 @@ class CohortPropertiesProvider implements CommandLineArgumentProvider {
         }
         if (cohortManifestProp.orNull != null) {
             args.add("-Dopenreunion.cohort.manifest=${cohortManifestProp.get()}".toString())
+        }
+        if (cohortGeneratorSeedProp.orNull != null) {
+            args.add("-Dopenreunion.cohort.generatorSeed=${cohortGeneratorSeedProp.get()}".toString())
+        }
+        if (cohortDevPrefixProp.orNull != null) {
+            args.add("-Dopenreunion.cohort.devPrefix=${cohortDevPrefixProp.get()}".toString())
         }
         def reportDir = cohortReportDirProp.orNull != null ? cohortReportDirProp.get() : defaultReportDir
         args.add("-Dopenreunion.cohort.reportDir=${reportDir}".toString())
@@ -226,6 +244,8 @@ tasks.register('qualifyCampaignCohort', Test) {
             providers.systemProperty('openreunion.cohort.reportDir'),
             providers.systemProperty('openreunion.cohort.mediaMode'),
             providers.systemProperty('openreunion.cohort.manifest'),
+            providers.systemProperty('openreunion.cohort.generatorSeed'),
+            providers.systemProperty('openreunion.cohort.devPrefix'),
             providers.systemProperty('openreunion.playthrough.maxConcurrency'),
             providers.systemProperty('openreunion.mediaDir'),
             providers.systemProperty('openreunion.cdMediaDir'),
