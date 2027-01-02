@@ -74,7 +74,7 @@ import org.openreunion.time.OpportunityGate.Phase;
  * Gate B 4-way parallel multi-act differential persistence verification running uninterrupted reference campaigns and
  * repeatedly destroyed-and-reloaded {@code FileSaveStorage} campaigns side by side for both canonical {@code CLASSIC}
  * ({@link ImprovementSelections#allOff()}) and canonical {@code ENHANCED} ({@link ImprovementSelections#allOn()})
- * across clean-room {@link PlaythroughMediaMode#PROCEDURAL_SYNTHETIC} (CI default), real English Floppy, and real
+ * across synthetic {@link PlaythroughMediaMode#PROCEDURAL_SYNTHETIC} (CI default), real English Floppy, and real
  * Official English CD editions.
  *
  * <p>Each track advances stage-by-stage across distinct, strictly monotonic campaign hours:

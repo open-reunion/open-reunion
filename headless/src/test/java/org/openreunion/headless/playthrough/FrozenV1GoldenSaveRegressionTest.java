@@ -41,7 +41,7 @@ import org.openreunion.time.OpportunityGate.ClockGesture;
 import org.openreunion.time.OpportunityGate.Phase;
 
 /**
- * Media-free regression suite verifying lossless loading and clean continuation of two clean-room frozen {@code v1.0.0}
+ * Media-free regression suite verifying lossless loading and clean continuation of two synthetic frozen {@code v1.0.0}
  * ({@code d4e59fa}) Native Save v1 fixtures captured against the pinned {@link ProceduralSyntheticMediaFixture} recipe.
  */
 class FrozenV1GoldenSaveRegressionTest {
@@ -58,7 +58,7 @@ class FrozenV1GoldenSaveRegressionTest {
 
     @Test
     @DisplayName(
-            "Clean-room frozen v1.0.0 CLASSIC mid-game manual save decodes losslessly, passes invariants, continues cleanly, and re-saves on HEAD")
+            "Synthetic frozen v1.0.0 CLASSIC mid-game manual save decodes losslessly, passes invariants, continues cleanly, and re-saves on HEAD")
     void classicMidGameFrozenV1GoldenSaveLoadsAndContinuesCleanly() throws IOException {
         byte[] raw = readFixture(CLASSIC_FIXTURE);
         NativeSaveCodec.DecodedSave decoded = NativeSaveCodec.decode(raw, CATALOGUE);
@@ -138,7 +138,7 @@ class FrozenV1GoldenSaveRegressionTest {
 
     @Test
     @DisplayName(
-            "Clean-room frozen v1.0.0 ENHANCED late-game rolling AUTOSAVE preserves active trade route and concurrent university courses across load and continuation")
+            "Synthetic frozen v1.0.0 ENHANCED late-game rolling AUTOSAVE preserves active trade route and concurrent university courses across load and continuation")
     void enhancedLateGameFrozenV1GoldenAutosaveLoadsAndContinuesCleanly() throws IOException {
         byte[] raw = readFixture(ENHANCED_FIXTURE);
         NativeSaveCodec.DecodedSave decoded = NativeSaveCodec.decode(raw, CATALOGUE);

@@ -55,7 +55,7 @@ import org.openreunion.time.OpportunityGate.Phase;
 
 /**
  * Targeted deterministic alternate-branch and colony crisis verification suite using only already-exposed seeds and the
- * clean-room {@link ProceduralSyntheticMediaFixture} recipe (zero new seed contamination).
+ * synthetic {@link ProceduralSyntheticMediaFixture} recipe (zero new seed contamination).
  */
 class AlternateBranchAndCrisisPlaythroughTest {
     private static final DefinitionCatalogue CATALOGUE = DefinitionCatalogueLoader.loadDefault();
