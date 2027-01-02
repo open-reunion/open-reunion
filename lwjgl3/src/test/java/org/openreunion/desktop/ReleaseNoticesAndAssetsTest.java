@@ -119,6 +119,7 @@ class ReleaseNoticesAndAssetsTest {
         for (String relTemplate : List.of(
                 ".github/actions/setup-java-gradle/action.yml",
                 ".github/scripts/ci_scope.py",
+                ".github/scripts/release_notes.py",
                 ".github/scripts/verify_release_ci.py",
                 ".github/workflows/ci.yml",
                 ".github/workflows/package.yml",
@@ -242,11 +243,12 @@ class ReleaseNoticesAndAssetsTest {
 
     @Test
     @DisplayName(
-            "Packaging and release workflows capture bundled Temurin 25 runtime metadata and publish pinned corresponding-source links")
+            "Packaging and release workflows validate concise release notes, capture Temurin 25 metadata, and link pinned THIRD-PARTY-NOTICES.txt")
     void releaseWorkflowCapturesRuntimeMetadataAndCorrespondingSources() throws IOException {
         Path repoRoot = resolveRepoRoot();
         String packageWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/package.yml"));
         String releaseWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/release.yml"));
+        String releaseNotesScript = readUtf8Lf(repoRoot.resolve(".github/scripts/release_notes.py"));
 
         assertThat(packageWorkflow)
                 .contains(
@@ -269,31 +271,48 @@ class ReleaseNoticesAndAssetsTest {
 
         assertThat(releaseWorkflow)
                 .contains(
-                        "pattern: runtime-meta-*",
-                        "Corresponding Source & Bundled Runtime",
-                        "https://github.com/nukeykt/Nuked-OPL3",
-                        "https://github.com/qos-ch/logback/tree/v_1.6.10",
-                        "logback-classic-1.6.10-sources.jar",
-                        "logback-core-1.6.10-sources.jar",
-                        "https://github.com/LWJGL/lwjgl3/releases/tag/3.4.3",
-                        "https://github.com/kcat/openal-soft/tree/7f9c6de1162b1d4604b9a2f8bcd6c53021566221",
-                        "JLayer `1.0.1-gdx` (`LGPL-2.0-or-later`, elected `LGPL-2.1`)",
-                        "1.0.1-gdx-sources.jar",
-                        "JOrbis `0.0.17` (`LGPL-2.0-or-later`, elected `LGPL-2.1`)",
-                        "0.0.17-sources.jar",
-                        "THIRD-PARTY-NOTICES.txt");
+                        "python3 -B .github/scripts/release_notes.py validate",
+                        "--repo \"$REPO\"",
+                        "pattern: runtime-meta-*")
+                .doesNotContain("--placeholder-runtime-meta");
+        int publishIndex = releaseWorkflow.indexOf("\n  publish-draft:\n");
+        assertThat(publishIndex).isGreaterThan(0);
+        String publishDraftJob = releaseWorkflow.substring(publishIndex);
+        assertThat(publishDraftJob)
+                .contains(
+                        "ref: ${{ needs.validate.outputs.commit_sha }}",
+                        "path: repo",
+                        "persist-credentials: false",
+                        "python3 -B repo/.github/scripts/release_notes.py render",
+                        "--repo-root \"repo\"");
+        int renderStepIndex = publishDraftJob.indexOf("Render release notes");
+        int draftStepIndex = publishDraftJob.indexOf("Create or update GitHub draft release");
+        assertThat(renderStepIndex).isGreaterThan(0);
+        assertThat(draftStepIndex).isGreaterThan(renderStepIndex);
+        assertThat(publishDraftJob.substring(renderStepIndex, draftStepIndex)).doesNotContain("GH_TOKEN");
         int shaStepIndex = releaseWorkflow.indexOf("Verify checksums and assemble SHA256SUMS.txt");
-        int notesStepIndex = releaseWorkflow.indexOf("Create or update GitHub draft release");
+        int notesStepIndex = releaseWorkflow.indexOf("Render release notes");
         assertThat(shaStepIndex).isGreaterThan(0);
         assertThat(notesStepIndex).isGreaterThan(shaStepIndex);
         assertThat(releaseWorkflow.substring(shaStepIndex, notesStepIndex)).doesNotContain("runtime-meta");
-        String notesStep = releaseWorkflow.substring(notesStepIndex);
-        assertThat(notesStep)
-                .as("publish-draft notes step must iterate all three release platforms")
+
+        assertThat(releaseNotesScript)
+                .as("release_notes.py must iterate all three release platforms")
                 .containsPattern(
-                        "platforms\\s*=\\s*\\[[\"']linux-x86_64[\"'],\\s*[\"']windows-x86_64[\"'],\\s*[\"']macos-arm64[\"']\\]")
-                .as("publish-draft notes step must read per-platform runtime-<platform>.json metadata")
-                .containsPattern("f[\"']runtime-\\{platform\\}\\.json[\"']");
+                        "PLATFORMS(?::[^=]+)?\\s*=\\s*\\([\"']linux-x86_64[\"'],\\s*[\"']windows-x86_64[\"'],\\s*[\"']macos-arm64[\"']\\)")
+                .as("release_notes.py must read per-platform runtime-<platform>.json metadata")
+                .containsPattern("f[\"']runtime-\\{platform\\}\\.json[\"']")
+                .contains(
+                        "## What's Changed",
+                        "## Source & Licensing",
+                        "<details>",
+                        "<summary>Bundled Java 25 runtime metadata (Eclipse Temurin 25)</summary>",
+                        "GPL-2.0-only")
+                .containsPattern("/blob/\\{[^}]+\\}/THIRD-PARTY-NOTICES\\.txt")
+                .doesNotContain("https://github.com/nukeykt/Nuked-OPL3")
+                .doesNotContain("https://github.com/qos-ch/logback/")
+                .doesNotContain("https://github.com/LWJGL/lwjgl3/")
+                .doesNotContain("https://github.com/kcat/openal-soft/");
     }
 
     @Test
@@ -334,6 +353,8 @@ class ReleaseNoticesAndAssetsTest {
                         "name: Full Test (macos-arm64)",
                         "python3 -B .github/scripts/ci_scope.py self-test",
                         "python3 -B .github/scripts/verify_release_ci.py self-test",
+                        "python3 -B .github/scripts/release_notes.py self-test",
+                        "python3 -B .github/scripts/release_notes.py validate-pr",
                         "python3 -B .github/scripts/ci_scope.py classify-ci",
                         "ubuntu-24.04",
                         "windows-2025",
@@ -459,7 +480,7 @@ class ReleaseNoticesAndAssetsTest {
 
     @Test
     @DisplayName(
-            "Pinned runtime dependency versions in Gradle scripts stay synchronised with THIRD-PARTY-NOTICES.txt and release workflow")
+            "Pinned runtime dependency versions in Gradle scripts stay synchronised with THIRD-PARTY-NOTICES.txt and release notes link the pinned notice file")
     void dependencyVersionsStaySynchronisedWithComplianceNotices() throws IOException {
         Path repoRoot = resolveRepoRoot();
         String coreBuild = Files.readString(repoRoot.resolve("core/build.gradle"), StandardCharsets.UTF_8);
@@ -467,7 +488,7 @@ class ReleaseNoticesAndAssetsTest {
         String headlessBuild = Files.readString(repoRoot.resolve("headless/build.gradle"), StandardCharsets.UTF_8);
         String lwjglBuild = Files.readString(repoRoot.resolve("lwjgl3/build.gradle"), StandardCharsets.UTF_8);
         String thirdParty = readUtf8Lf(repoRoot.resolve("THIRD-PARTY-NOTICES.txt"));
-        String releaseWorkflow = readUtf8Lf(repoRoot.resolve(".github/workflows/release.yml"));
+        String releaseNotesScript = readUtf8Lf(repoRoot.resolve(".github/scripts/release_notes.py"));
 
         String jacksonVersion = extractVersion(ioBuild, "tools\\.jackson:jackson-bom:([0-9.]+)");
         String gdxVersion = extractVersion(lwjglBuild, "com\\.badlogicgames\\.gdx:gdx:([0-9.]+)");
@@ -518,13 +539,13 @@ class ReleaseNoticesAndAssetsTest {
                         "7f9c6de1162b1d4604b9a2f8bcd6c53021566221",
                         "1.0.1-gdx-sources.jar",
                         "0.0.17-sources.jar");
-        assertThat(releaseWorkflow)
-                .contains(
-                        "logback/tree/v_" + logbackVersion,
-                        "logback-classic-" + logbackVersion + "-sources.jar",
-                        "logback-core-" + logbackVersion + "-sources.jar",
-                        "lwjgl3/releases/tag/" + lwjglVersion,
-                        "7f9c6de1162b1d4604b9a2f8bcd6c53021566221");
+        assertThat(releaseNotesScript)
+                .containsPattern("/blob/\\{[^}]+\\}/THIRD-PARTY-NOTICES\\.txt")
+                .doesNotContain("logback/tree/v_" + logbackVersion)
+                .doesNotContain("logback-classic-" + logbackVersion + "-sources.jar")
+                .doesNotContain("logback-core-" + logbackVersion + "-sources.jar")
+                .doesNotContain("lwjgl3/releases/tag/" + lwjglVersion)
+                .doesNotContain("7f9c6de1162b1d4604b9a2f8bcd6c53021566221");
     }
 
     @Test
@@ -732,10 +753,14 @@ class ReleaseNoticesAndAssetsTest {
                 .as("Retired docs/bugfixes.md must not exist")
                 .doesNotExist();
 
+        Path releasesDir = repoRoot.resolve("docs/releases").normalize();
         List<Path> docsToScan = new ArrayList<>(requiredDocs);
         try (Stream<Path> walk = Files.walk(repoRoot.resolve("docs"))) {
             walk.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().endsWith(".md"))
+                    // Historical docs/releases/v*.md snapshots are validated per release by release_notes.py
+                    // so renaming docs in later releases cannot break already-published release notes.
+                    .filter(p -> !p.normalize().startsWith(releasesDir))
                     .sorted()
                     .filter(p -> !docsToScan.contains(p))
                     .forEach(docsToScan::add);
@@ -880,16 +905,19 @@ class ReleaseNoticesAndAssetsTest {
                 "Route.MENTAL_RADAR",
                 "Trinitron",
                 "32,766");
-        List<Path> publicDocs = List.of(
+        List<Path> publicDocs = new ArrayList<>(List.of(
                 repoRoot.resolve("README.md"),
                 repoRoot.resolve("CHANGELOG.md"),
                 repoRoot.resolve("NOTICE"),
                 repoRoot.resolve("THIRD-PARTY-NOTICES.txt"),
-                repoRoot.resolve("lwjgl3/src/release/README.txt"),
-                repoRoot.resolve("docs/departures.md"),
-                repoRoot.resolve("docs/features.md"),
-                repoRoot.resolve("docs/roadmap.md"),
-                repoRoot.resolve("docs/development.md"));
+                repoRoot.resolve("lwjgl3/src/release/README.txt")));
+        try (Stream<Path> walk = Files.walk(repoRoot.resolve("docs"))) {
+            walk.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".md"))
+                    .sorted()
+                    .filter(p -> !publicDocs.contains(p))
+                    .forEach(publicDocs::add);
+        }
         for (Path doc : publicDocs) {
             String content = readUtf8Lf(doc);
             for (String token : forbiddenLeakageTokens) {
