@@ -63,7 +63,11 @@ class ExposedSeedsRegistryTest {
                 0x87D2D4FEL,
                 0x811C0143L,
                 0x67285159L,
-                0xAB74E8FCL));
+                0xAB74E8FCL,
+                0x95D9E9A8L,
+                0x8151FB4AL,
+                0xC23C25FEL,
+                0x211AC1BFL));
         var rng = new SplittableRandom(0x5245_554E_494F_4E0FL);
         for (int i = 0; i < 5; i++) {
             required.add(rng.nextLong(0x1_0000_0000L));
@@ -71,7 +75,10 @@ class ExposedSeedsRegistryTest {
 
         assertThat(ExposedSeedsRegistry.allExposedSeeds()).containsAll(required);
         assertThat(ExposedSeedsRegistry.historicalCohortSeeds()).hasSize(500);
+        assertThat(ExposedSeedsRegistry.heldOutV2CohortSeeds()).hasSize(500);
         assertThat(ExposedSeedsRegistry.allExposedSeeds()).containsAll(ExposedSeedsRegistry.historicalCohortSeeds());
+        assertThat(ExposedSeedsRegistry.allExposedSeeds()).containsAll(ExposedSeedsRegistry.heldOutV2CohortSeeds());
+        assertThat(ExposedSeedsRegistry.allExposedSeeds()).hasSize(1_430);
         assertThat(ExposedSeedsRegistry.sha256()).matches("[0-9a-f]{64}");
         for (long seed : required) {
             assertThat(ExposedSeedsRegistry.isExposed(seed)).isTrue();
