@@ -189,7 +189,7 @@ An opt-in paired-seed qualification harness (`qualification-harness-v2`, policy 
 - **Schema v2 artefacts:** `cohort-manifest.json` (`UNIFORM_WITHOUT_REPLACEMENT_UINT32_MINUS_EXPOSED`, `policySourceSha256` freeze lock against `ExposedSeedsRegistry`), `cohort-report.json`, `cohort-report.md`, `cohort-summary.md`, profile-scoped `failures/{classic,enhanced}/`, and offline human-reviewed `triage.json`.
 - **Non-circular adjudication:** separates `ExecutionOutcome` from `RunAdjudication` (`VERIFIED_VICTORY`, `INVARIANT_CLEAN_DEFEAT`, `ENGINE_DEFECT`, `UNADJUDICATED_ANOMALY`, `INFRASTRUCTURE_BLOCKED`) under the settled-boundary `SessionInvariantObserver`, failing closed on unexpected `CommandStatus.REJECTED` outcomes.
 - **Stratified live `LoadSave`:** exercises live save/reload round-trips on `10%` of paired seeds (`entryIndex % 10 == 0`; Act 2 and Act 4 manual saves on `CLASSIC`, `QuickSave` and midnight-committed rolling `AUTOSAVE` on `ENHANCED`).
-- **Media modes:** supports clean-room `ProceduralSyntheticMediaFixture` (`procedural`, deterministic CI proxy with zero original game assets) alongside user-supplied English Floppy (`floppy`) and Official English CD (`cd`) directories; media-backed tests skip cleanly via JUnit `Assumptions` when unset.
+- **Media modes:** supports synthetic `ProceduralSyntheticMediaFixture` (`procedural`, deterministic CI proxy with zero original game assets) alongside user-supplied English Floppy (`floppy`) and Official English CD (`cd`) directories; media-backed tests skip cleanly via JUnit `Assumptions` when unset.
 
 ```sh
 ./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.CampaignCohortQualificationTest' -Dopenreunion.cohort.mediaMode=procedural -Dopenreunion.cohort.seeds=100 -Dopenreunion.cohort.profile=both
@@ -198,7 +198,7 @@ An opt-in paired-seed qualification harness (`qualification-harness-v2`, policy 
 ./gradlew :headless:qualifyCampaignCohort --tests 'org.openreunion.headless.playthrough.DualEditionCohortParityTest' -Dopenreunion.mediaDir=/path/to/floppy -Dopenreunion.cdMediaDir=/path/to/cd -Dopenreunion.cohort.manifest=build/reports/heldout/cohort-manifest.json -Dopenreunion.cohort.seeds=10
 ```
 
-Routine media-free `:headless:test` also runs the deterministic Gate A/B checks (`CanonicalProfilesPlaythroughTest`, `MultiActDifferentialPersistenceTest`, parameterised across Procedural-Synthetic, Floppy, and Official English CD), clean-room frozen `v1.0.0` golden-save regression checks (`FrozenV1GoldenSaveRegressionTest`), `EXTENDED_BUILDINGS` (`> 100` facilities, `ExtendedBuildingsIntegrationTest`), and the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`).
+Routine media-free `:headless:test` also runs the deterministic Gate A/B checks (`CanonicalProfilesPlaythroughTest`, `MultiActDifferentialPersistenceTest`, parameterised across Procedural-Synthetic, Floppy, and Official English CD), synthetic frozen `v1.0.0` golden-save regression checks (`FrozenV1GoldenSaveRegressionTest`), `EXTENDED_BUILDINGS` (`> 100` facilities, `ExtendedBuildingsIntegrationTest`), and the targeted alternate-branch and colony crisis suite (`AlternateBranchAndCrisisPlaythroughTest`).
 
 Supported system properties:
 
